@@ -1,7 +1,7 @@
 // Parked cars (merged into the scenery) and a few that cruise the two roads.
 // Cars are purely visual: they never block walking.
 import * as THREE from 'three';
-import { createBatch } from './batch.js';
+import { createBatch, rngFor } from './batch.js';
 import { EW_ROAD, NS_ROAD, ROAD_Y } from './layout.js';
 
 const TEAL = 0x3f8488;
@@ -11,56 +11,174 @@ const NAVY = 0x35476e;
 const AMBER = 0xe6a845;
 const SLATE = 0x767f8f;
 const PLUM = 0x7d5a7a;
+const SAGE = 0x8aa583;
+const BRICK = 0xa8483f;
+const SKY = 0x7fb2cf;
+const TAXI = 0xf2bd33;
 const GLASS = 0x1c2a44;
 const TYRE = 0x1d1b26;
+const METAL = 0x8d94a3;
+const HALF_PI = Math.PI / 2;
 
-/** A car facing +z, built at the batch's current origin. */
-function carModel(b, color, kind = 'sedan') {
-  const van = kind === 'van';
-  b.round(1.16, 0.42, 2.5, 0.14, 0, 0.53, 0, color, { bucket: 'metal', ao: 0.8 });
-  b.box(1.1, 0.16, 2.4, 0, 0.3, 0, TYRE);
-  const cabin = van ? { l: 1.75, h: 0.62, z: -0.28 } : kind === 'hatch' ? { l: 1.4, h: 0.46, z: -0.38 } : { l: 1.28, h: 0.44, z: -0.18 };
-  b.round(1.04, cabin.h, cabin.l, 0.17, 0, 0.72 + cabin.h / 2, cabin.z, GLASS, { bucket: 'metal' });
-  b.round(0.98, 0.09, cabin.l - 0.32, 0.04, 0, 0.75 + cabin.h, cabin.z - 0.03, color, { bucket: 'metal' });
-  for (const x of [-0.515, 0.515]) b.box(0.03, cabin.h - 0.08, 0.09, x, 0.72 + cabin.h / 2, cabin.z, color, { bucket: 'metal' });
-  for (const x of [-0.53, 0.53]) {
-    for (const z of [-0.8, 0.8]) {
-      b.cyl(0.27, 0.27, 0.2, 10, x, 0.27, z, TYRE, { rz: Math.PI / 2 });
-      b.cyl(0.13, 0.13, 0.22, 8, x * 1.01, 0.27, z, 0xc8c6cf, { rz: Math.PI / 2, bucket: 'metal' });
+/** Overall length and width of each body style. */
+const SIZES = {
+  hatch: [2.1, 1.12], sedan: [2.6, 1.14], taxi: [2.6, 1.14], suv: [2.55, 1.24],
+  pickup: [2.9, 1.2], van: [2.65, 1.22], truck: [3.7, 1.3], bus: [4.7, 1.32],
+};
+
+function wheels(b, w, axles, r = 0.27) {
+  for (const x of [-w / 2 + 0.05, w / 2 - 0.05]) {
+    for (const z of axles) {
+      b.cyl(r, r, 0.2, 10, x, r, z, TYRE, { rz: HALF_PI });
+      b.cyl(r * 0.48, r * 0.48, 0.22, 8, x * 1.012, r, z, 0xc8c6cf, { rz: HALF_PI, bucket: 'metal' });
     }
-    b.box(0.09, 0.09, 0.16, x * 1.14, 0.8, cabin.z + cabin.l / 2 - 0.05, color, { bucket: 'metal' });
   }
-  for (const x of [-0.36, 0.36]) {
-    b.box(0.26, 0.11, 0.05, x, 0.57, 1.25, 0xfff0cc, { bucket: 'glow', boost: 2.4 });
-    b.box(0.28, 0.09, 0.05, x, 0.6, -1.25, 0xff4452, { bucket: 'glow', boost: 1.9 });
-  }
-  b.box(0.4, 0.1, 0.04, 0, 0.5, 1.255, TYRE);
-  b.box(0.3, 0.12, 0.04, 0, 0.45, -1.255, BONE);
-  if (kind === 'taxi') b.box(0.42, 0.17, 0.24, 0, 1.33, -0.2, 0xffd36e, { bucket: 'glow', boost: 1.7 });
 }
 
-const HALF_PI = Math.PI / 2;
+function lamps(b, w, length, y = 0.6) {
+  const z = length / 2 + 0.01;
+  for (const x of [-w * 0.31, w * 0.31]) {
+    b.box(0.26, 0.11, 0.05, x, y, z, 0xfff0cc, { bucket: 'glow', boost: 2.4 });
+    b.box(0.22, 0.12, 0.05, x, y, -z, 0xff4452, { bucket: 'glow', boost: 1.9 });
+  }
+  b.box(w * 0.34, 0.1, 0.04, 0, y - 0.1, z, TYRE);
+  b.box(0.3, 0.12, 0.04, 0, y - 0.16, -z, BONE);
+}
+
+const paint = { bucket: 'metal', ao: 0.8 };
+
+/** Lower body from a side profile, plus the dark skirt under it. */
+function hull(b, color, w, points) {
+  b.prism(points, w, 0, 0, 0, color, paint);
+  const length = Math.max(...points.map((p) => p[0])) - Math.min(...points.map((p) => p[0]));
+  b.box(w - 0.06, 0.14, length - 0.1, 0, 0.3, 0, TYRE);
+}
+
+/** Glasshouse trapezoid with a painted roof skin and centre pillar. */
+function cabin(b, color, w, [rear, front, topFront, topRear], y0, y1) {
+  b.prism([[rear, y0], [front, y0], [topFront, y1], [topRear, y1]], w - 0.12, 0, 0, 0, GLASS, { bucket: 'metal' });
+  b.prism([[topRear - 0.04, y1 - 0.02], [topFront + 0.04, y1 - 0.02], [topFront, y1 + 0.07], [topRear, y1 + 0.07]], w - 0.15, 0, 0, 0, color, paint);
+  const mid = (topFront + topRear) / 2;
+  for (const x of [-w / 2 + 0.058, w / 2 - 0.058]) b.box(0.03, y1 - y0, 0.09, x, (y0 + y1) / 2, mid, color, paint);
+  for (const x of [-w / 2 - 0.04, w / 2 + 0.04]) b.box(0.09, 0.09, 0.15, x, y0 + 0.08, front - 0.1, color, paint);
+}
+
+const MODELS = {
+  hatch(b, color, w) {
+    hull(b, color, w, [[-1.05, 0.34], [1.05, 0.34], [1.05, 0.62], [0.9, 0.74], [0.5, 0.79], [-1.05, 0.8]]);
+    cabin(b, color, w, [-1.04, 0.52, 0.12, -0.93], 0.78, 1.28);
+    b.box(w - 0.2, 0.05, 0.16, 0, 1.34, -0.95, TYRE);
+    wheels(b, w, [-0.68, 0.7], 0.25);
+  },
+  sedan(b, color, w) {
+    hull(b, color, w, [[-1.3, 0.34], [1.3, 0.34], [1.3, 0.62], [1.18, 0.72], [0.55, 0.79], [-0.88, 0.82], [-1.3, 0.76]]);
+    cabin(b, color, w, [-0.84, 0.6, 0.16, -0.5], 0.79, 1.18);
+    wheels(b, w, [-0.82, 0.82]);
+  },
+  taxi(b, color, w) {
+    MODELS.sedan(b, color, w);
+    for (const x of [-w / 2 - 0.006, w / 2 + 0.006]) {
+      for (let k = 0; k < 10; k++) b.box(0.015, 0.09, 0.15, x, 0.62 - (k % 2) * 0.09, -0.68 + k * 0.15, TYRE);
+    }
+    b.box(0.52, 0.06, 0.28, 0, 1.28, -0.17, TYRE);
+    b.box(0.44, 0.18, 0.22, 0, 1.39, -0.17, 0xffe08a, { bucket: 'glow', boost: 1.8 });
+  },
+  suv(b, color, w) {
+    hull(b, color, w, [[-1.27, 0.38], [1.27, 0.38], [1.27, 0.8], [1.12, 0.92], [-1.27, 0.96]]);
+    cabin(b, color, w, [-1.26, 0.55, 0.28, -1.22], 0.93, 1.5);
+    for (const x of [-w * 0.34, w * 0.34]) b.box(0.07, 0.07, 1.3, x, 1.66, -0.47, TYRE);
+    for (const z of [-1, 0.05]) b.box(w * 0.75, 0.05, 0.07, 0, 1.63, z, TYRE);
+    b.cyl(0.29, 0.29, 0.16, 12, 0, 0.82, -1.35, TYRE, { rx: HALF_PI });
+    for (const x of [-w / 2, w / 2]) b.box(0.07, 0.14, 2.45, x, 0.42, 0, TYRE);
+    wheels(b, w + 0.05, [-0.8, 0.82], 0.32);
+  },
+  pickup(b, color, w, rng) {
+    hull(b, color, w, [[-1.45, 0.38], [1.45, 0.38], [1.45, 0.7], [1.38, 0.73], [-1.45, 0.69]]);
+    b.box(w, 0.24, 1.3, 0, 0.74, 0.62, color, paint);
+    cabin(b, color, w, [-0.06, 0.88, 0.66, 0.02], 0.85, 1.48);
+    for (const x of [-w / 2 + 0.05, w / 2 - 0.05]) b.box(0.1, 0.38, 1.38, x, 0.84, -0.75, color, paint);
+    b.box(w, 0.38, 0.1, 0, 0.84, -1.4, color, paint);
+    b.box(w - 0.18, 0.04, 1.3, 0, 0.7, -0.74, 0x3a3844);
+    b.box(w - 0.1, 0.07, 0.07, 0, 1.3, -0.12, TYRE);
+    if (rng() > 0.35) {
+      b.box(0.5, 0.4, 0.5, -0.17, 0.93, -0.6, 0xb67a58, { ry: 0.2, jitter: 0.15 });
+      b.cyl(0.2, 0.2, 0.45, 9, 0.26, 0.95, -1.05, 0x4f8288);
+    }
+    wheels(b, w + 0.06, [-0.9, 0.95], 0.32);
+  },
+  van(b, color, w) {
+    hull(b, color, w, [[-1.32, 0.36], [1.32, 0.36], [1.32, 0.82], [1.14, 0.98], [0.68, 1.66], [-1.32, 1.66]]);
+    b.prism([[1.1, 1.06], [1.14, 1.08], [0.76, 1.65], [0.72, 1.63]], w - 0.14, 0, 0, 0, GLASS, { bucket: 'metal' });
+    for (const x of [-w / 2 - 0.005, w / 2 + 0.005]) {
+      b.box(0.02, 0.42, 0.52, x, 1.32, 0.42, GLASS, { bucket: 'metal' });
+      b.box(0.02, 0.09, 1.55, x, 0.8, -0.45, BONE);
+      b.box(0.02, 0.9, 0.03, x, 1.1, -0.08, TYRE);
+    }
+    b.box(w - 0.25, 0.4, 0.02, 0, 1.33, -1.33, GLASS, { bucket: 'metal' });
+    for (const x of [-0.35, 0.35]) b.box(0.05, 0.05, 1.5, x, 1.75, -0.4, METAL);
+    b.box(0.22, 0.05, 1.7, 0.1, 1.82, -0.35, AMBER);
+    wheels(b, w, [-0.85, 0.85], 0.28);
+  },
+  truck(b, color, w, rng) {
+    b.box(w - 0.4, 0.18, 3.5, 0, 0.45, 0, TYRE);
+    b.prism([[0.82, 0.48], [1.85, 0.48], [1.85, 1.08], [1.68, 1.68], [0.82, 1.68]], w - 0.06, 0, 0, 0, color, paint);
+    b.prism([[1.81, 1.14], [1.86, 1.16], [1.72, 1.64], [1.67, 1.62]], w - 0.2, 0, 0, 0, GLASS, { bucket: 'metal' });
+    for (const x of [-w / 2 + 0.025, w / 2 - 0.025]) b.box(0.02, 0.42, 0.48, x, 1.35, 1.3, GLASS, { bucket: 'metal' });
+    const box = rng.pick([BONE, 0xf1ede6, 0xd8e4e8]);
+    b.round(w + 0.14, 1.65, 2.5, 0.07, 0, 1.46, -0.6, box, { ao: 0.78 });
+    for (const x of [-w / 2 - 0.078, w / 2 + 0.078]) {
+      b.box(0.015, 0.34, 2.3, x, 1.2, -0.6, color);
+      b.cyl(0.27, 0.27, 0.016, 12, x * 1.004, 1.58, -0.6, AMBER, { rz: HALF_PI });
+    }
+    b.box(0.03, 1.45, 0.02, 0, 1.46, -1.86, TYRE);
+    wheels(b, w + 0.04, [-1.35, -0.72, 1.32], 0.3);
+  },
+  bus(b, color, w) {
+    b.round(w, 0.72, 4.7, 0.13, 0, 0.74, 0, color, paint);
+    b.box(w - 0.07, 0.62, 4.6, 0, 1.37, 0, GLASS, { bucket: 'metal' });
+    b.round(w, 0.28, 4.7, 0.11, 0, 1.78, 0, BONE, paint);
+    for (const z of [-2.27, -1.55, -0.8, -0.05, 0.7, 1.45, 2.27]) {
+      for (const x of [-w / 2 + 0.035, w / 2 - 0.035]) b.box(0.055, 0.64, 0.11, x, 1.37, z, color, paint);
+    }
+    for (const x of [-w / 2 - 0.008, w / 2 + 0.008]) {
+      b.box(0.015, 0.11, 4.4, x, 0.9, 0, BONE);
+      b.box(0.02, 1.18, 0.5, x, 1.05, 1.82, GLASS, { bucket: 'metal' });
+    }
+    b.box(0.8, 0.17, 0.04, 0, 1.78, 2.36, 0xffc46a, { bucket: 'glow', boost: 2 });
+    b.round(0.82, 0.18, 1.35, 0.06, 0, 2, -0.9, 0xb9bec8);
+    b.round(0.7, 0.13, 0.7, 0.05, 0, 1.98, 0.9, 0xb9bec8);
+    wheels(b, w + 0.02, [-1.45, 1.5], 0.32);
+  },
+};
+
+/** A vehicle facing +z, built at the batch's current origin. */
+function carModel(b, color, kind, rng) {
+  const [length, w] = SIZES[kind];
+  MODELS[kind](b, color, w, rng);
+  lamps(b, w, kind === 'truck' ? length : length + 0.005, kind === 'bus' || kind === 'truck' ? 0.62 : 0.6);
+}
+
 const PARKED = [
   // [x, z, heading, colour, kind]
-  [2, -5.3, -HALF_PI, CORAL, 'hatch'], [8.7, -5.3, -HALF_PI, NAVY], [15.2, -5.3, -HALF_PI, BONE, 'van'],
-  [-14.5, -5.3, -HALF_PI, SLATE], [11, -0.7, HALF_PI, TEAL], [16.6, -0.7, HALF_PI, AMBER, 'taxi'],
-  [-16.5, -0.7, HALF_PI, PLUM, 'hatch'], [-8.3, -12, Math.PI, BONE], [-8.3, 8, Math.PI, TEAL, 'hatch'],
-  [-8.3, 14, Math.PI, CORAL], [-3.7, -17, 0, SLATE, 'van'], [-3.7, 11, 0, NAVY, 'hatch'],
+  [2, -5.3, -HALF_PI, CORAL, 'hatch'], [8.7, -5.3, -HALF_PI, NAVY, 'suv'], [15.2, -5.3, -HALF_PI, TEAL, 'truck'],
+  [-14.5, -5.3, -HALF_PI, BRICK, 'pickup'], [11, -0.7, HALF_PI, SAGE, 'sedan'], [16.6, -0.7, HALF_PI, TAXI, 'taxi'],
+  [-16.5, -0.7, HALF_PI, SKY, 'van'], [-8.3, -12, Math.PI, BONE, 'sedan'], [-8.3, 8, Math.PI, TEAL, 'hatch'],
+  [-8.3, 14, Math.PI, AMBER, 'pickup'], [-3.7, -17, 0, PLUM, 'van'], [-3.7, 11, 0, SLATE, 'suv'],
 ];
 
 export function addParkedCars(b, grid) {
   for (const [x, z, heading, color, kind] of PARKED) {
-    b.at(x, ROAD_Y, z, heading, () => carModel(b, color, kind));
+    const [length, width] = SIZES[kind];
+    b.at(x, ROAD_Y, z, heading, () => carModel(b, color, kind, rngFor('parked', x, z)));
     const along = Math.abs(Math.sin(heading)) > 0.5;
-    const w = along ? 2.6 : 1.2;
-    const d = along ? 1.2 : 2.6;
+    const w = along ? length : width;
+    const d = along ? width : length;
     b.decal(w + 0.7, d + 0.7, x, ROAD_Y + 0.012, z, 0x0d0a18, 'ao');
     // Walkable, but paths prefer to go around.
     grid.penalizeWhere((px, pz) => Math.abs(px - x) < w / 2 && Math.abs(pz - z) < d / 2);
   }
 }
 
-const HALF_LENGTH = 1.3;
 const RANGE = 46;
 
 export function createTraffic(materials) {
@@ -68,17 +186,19 @@ export function createTraffic(materials) {
   const mz = (EW_ROAD.z0 + EW_ROAD.z1) / 2;
   const mx = (NS_ROAD.x0 + NS_ROAD.x1) / 2;
   const cars = [
-    { axis: 'x', dir: 1, lane: mz + 0.78, pos: -24, cruise: 4.2, color: AMBER, kind: 'taxi' },
-    { axis: 'x', dir: -1, lane: mz - 0.78, pos: 9, cruise: 3.6, color: TEAL, kind: 'sedan' },
+    { axis: 'x', dir: 1, lane: mz + 0.78, pos: -24, cruise: 4.2, color: TAXI, kind: 'taxi' },
+    { axis: 'x', dir: -1, lane: mz - 0.78, pos: 9, cruise: 3.3, color: TEAL, kind: 'bus' },
     { axis: 'z', dir: 1, lane: mx - 0.78, pos: -30, cruise: 3.9, color: CORAL, kind: 'hatch' },
-    { axis: 'z', dir: -1, lane: mx + 0.78, pos: 17, cruise: 3.2, color: BONE, kind: 'van' },
+    { axis: 'z', dir: -1, lane: mx + 0.78, pos: 17, cruise: 3.2, color: PLUM, kind: 'truck' },
   ];
   const b = createBatch();
   for (const car of cars) {
-    carModel(b, car.color, car.kind);
-    b.decal(1.9, 3.2, 0, 0.012, 0, 0x0d0a18, 'ao');
-    b.decal(2.4, 3.6, 0, 0.03, 3, 0x6b4c2c, 'pool'); // headlight throw
-    b.decal(1.6, 1.2, 0, 0.03, -1.7, 0x5a1020, 'pool');
+    const [length, width] = SIZES[car.kind];
+    car.half = length / 2;
+    carModel(b, car.color, car.kind, rngFor('traffic', car.kind));
+    b.decal(width + 0.75, length + 0.7, 0, 0.012, 0, 0x0d0a18, 'ao');
+    b.decal(2.4, 3.6, 0, 0.03, car.half + 1.7, 0x6b4c2c, 'pool'); // headlight throw
+    b.decal(1.6, 1.2, 0, 0.03, -car.half - 0.4, 0x5a1020, 'pool');
     car.model = b.build(materials.shared);
     car.model.rotation.y = car.axis === 'x' ? car.dir * HALF_PI : car.dir > 0 ? 0 : Math.PI;
     car.speed = car.cruise;
@@ -91,19 +211,19 @@ export function createTraffic(materials) {
     for (const car of cars) {
       const along = car.axis === 'x';
       const [lo, hi] = along ? [NS_ROAD.x0, NS_ROAD.x1] : [EW_ROAD.z0, EW_ROAD.z1];
-      const front = car.pos + car.dir * HALF_LENGTH;
+      const front = car.pos + car.dir * car.half;
       const gap = car.dir > 0 ? lo - front : front - hi; // distance to the junction
-      const past = car.dir > 0 ? car.pos - HALF_LENGTH > hi : car.pos + HALF_LENGTH < lo;
+      const past = car.dir > 0 ? car.pos - car.half > hi : car.pos + car.half < lo;
       let desired = car.cruise;
       if (past || gap > 4) crossing.delete(car);
       else if (!crossing.has(car)) {
         if ([...crossing].every((other) => other.axis === car.axis)) crossing.add(car);
         else desired *= THREE.MathUtils.clamp((gap - 1.9) / 2, 0, 1);
       }
-      // Stop politely for the player.
-      const ahead = ((along ? player.x : player.z) - car.pos) * car.dir;
+      // Stop politely for the player, measured from the front bumper.
+      const ahead = ((along ? player.x : player.z) - front) * car.dir;
       const off = Math.abs((along ? player.z : player.x) - car.lane);
-      if (off < 1 && ahead > 0 && ahead < 4.2) desired *= THREE.MathUtils.clamp((ahead - 2) / 2, 0, 1);
+      if (off < 1 && ahead > -1.3 && ahead < 2.9) desired *= THREE.MathUtils.clamp((ahead - 0.7) / 2, 0, 1);
 
       car.speed += (desired - car.speed) * Math.min(1, dt * 5);
       car.pos += car.dir * car.speed * dt;

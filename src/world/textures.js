@@ -34,6 +34,14 @@ const FACADES = {
   facade2: { wall: '#bfa393', glass: ['#38445c', '#2f3b52', '#46516a'], frame: '#efe1d0', lit: 0.34, inset: [7, 6, 7, 6], seed: 37 },
   // pale stone with tall windows
   facade3: { wall: '#d2c3ac', glass: ['#33485a', '#3c5568', '#2b3d4e'], frame: '#8d7f6c', lit: 0.3, inset: [9, 3, 9, 4], seed: 51 },
+  // red brick walk-up with stone lintels
+  facade4: { wall: '#a8604e', glass: ['#2f3a50', '#3a465e', '#283246'], frame: '#ecdcc8', lit: 0.36, inset: [8, 7, 8, 6], seed: 67, detail: 'brick' },
+  // raw concrete with long ribbon windows
+  facade5: { wall: '#aaa8a6', glass: ['#2b3b46', '#344653', '#25323d'], frame: '#4d5258', lit: 0.24, inset: [0, 9, 0, 8], seed: 71, detail: 'board' },
+  // dark bronze glass
+  facade6: { wall: '#3b2f33', glass: ['#7a5a48', '#8b6a50', '#654a42'], frame: '#d3ad77', lit: 0.2, inset: [2, 1, 2, 2], seed: 83 },
+  // painted stucco with shutters
+  facade7: { wall: '#eaded2', glass: ['#3a4a60', '#46586f', '#31405a'], frame: '#fdf6ea', lit: 0.3, inset: [10, 7, 10, 5], seed: 97, detail: 'shutter' },
 };
 
 function facadeTextures(style) {
@@ -47,6 +55,25 @@ function facadeTextures(style) {
   eg.fillStyle = '#000';
   eg.fillRect(0, 0, e.width, e.height);
   const [l, t, r, b] = style.inset;
+  if (style.detail === 'brick') {
+    for (let y = 0; y < c.height; y += 4) {
+      for (let x = (y / 4) % 2 ? -4 : 0; x < c.width; x += 8) {
+        g.fillStyle = pick(rng, ['rgba(60,20,20,0.22)', 'rgba(255,190,150,0.14)', 'rgba(0,0,0,0)']);
+        g.fillRect(x, y, 7, 3);
+      }
+      g.fillStyle = 'rgba(235,215,200,0.22)';
+      g.fillRect(0, y + 3, c.width, 1);
+    }
+  } else if (style.detail === 'board') {
+    for (let y = 0; y < c.height; y += CH) {
+      g.fillStyle = 'rgba(60,55,60,0.35)';
+      g.fillRect(0, y, c.width, 2);
+      for (let x = 3; x < c.width; x += 7) {
+        g.fillStyle = 'rgba(70,65,70,0.12)';
+        g.fillRect(x, y + 2, 2, CH - 2);
+      }
+    }
+  }
   for (let row = 0; row < 16; row++) {
     const busy = rng() < 0.12; // a floor where people are working late
     let run = null;
@@ -86,7 +113,16 @@ function facadeTextures(style) {
         g.globalAlpha = 1;
       } else run = null;
       g.fillStyle = style.frame;
-      if (w > 20) g.fillRect(x + w / 2 - 1, y, 2, h);
+      if (w > 20 || style.detail === 'shutter') g.fillRect(x + w / 2 - 1, y, 2, h);
+      if (style.detail === 'brick') {
+        g.fillRect(x - 2, y - 3, w + 4, 3); // lintel
+        g.fillRect(x - 1, y + h, w + 2, 2); // sill
+      } else if (style.detail === 'shutter') {
+        g.fillStyle = col % 3 ? '#5f938c' : '#4f847f';
+        for (const sx of [x - 6, x + w + 1]) g.fillRect(sx, y, 5, h);
+        g.fillStyle = '#c9b6a6';
+        g.fillRect(x - 6, y + h, w + 12, 2);
+      }
     }
   }
   return { map: texture(c, { repeat: true }), glow: texture(e, { repeat: true }) };

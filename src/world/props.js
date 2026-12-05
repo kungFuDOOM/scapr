@@ -1,10 +1,12 @@
 // Street furniture, the plaza, the park and its fountain. All static geometry
 // goes into one batch.
 import * as THREE from 'three';
-import { createBatch, seeded } from './batch.js';
+import { createBatch, rngFor } from './batch.js';
 import { toCell, cellCenter } from './grid.js';
 import { FOUNTAIN, PARK, ROAD_Y, TREES, ROCKS, onRoad } from './layout.js';
 import { addParkedCars } from './cars.js';
+import { DECOR_KINDS, decorTree } from './flora.js';
+import { LIGHTS, BENCHES, PLANTERS, BINS, PATH_LAMPS, SIGNPOSTS, cafeTable } from './furniture.js';
 
 const DARK = 0x2c2d40;
 const STEEL = 0x747b8e;
@@ -19,7 +21,7 @@ const HALF_PI = Math.PI / 2;
 
 export function createProps(grid, materials) {
   const b = createBatch();
-  const rng = seeded(1234);
+  const rng = rngFor('lawns');
 
   const block = (x, z) => {
     const c = toCell(x, z);
@@ -31,19 +33,13 @@ export function createProps(grid, materials) {
   const bush = (x, y, z, r, hex = LEAVES[Math.floor(rng() * 3)]) =>
     b.ico(r, 0, x, y, z, hex, { bucket: 'leaf', ao: 0.55, jitter: 0.18, ry: rng() * 6 });
 
-  /** Pole at (x, z) with an arm reaching toward `ry`. */
-  function streetlight(x, z, ry) {
+  /** Pole at (x, z) with its head reaching toward `ry`. */
+  function streetlight(x, z, ry, style) {
     block(x, z);
-    const dx = Math.sin(ry);
-    const dz = Math.cos(ry);
-    b.at(x, 0, z, ry, () => {
-      b.cyl(0.14, 0.18, 0.35, 8, 0, 0.17, 0, DARK);
-      b.cyl(0.055, 0.085, 3.7, 6, 0, 1.95, 0, DARK, { bucket: 'metal' });
-      b.box(0.08, 0.08, 0.95, 0, 3.8, 0.45, DARK, { bucket: 'metal' });
-      b.round(0.34, 0.15, 0.58, 0.06, 0, 3.78, 0.98, DARK, { bucket: 'metal' });
-      b.box(0.25, 0.06, 0.45, 0, 3.69, 0.98, WARM, { bucket: 'glow', boost: 3.4 });
-    });
-    pool(x + dx * 1.2, z + dz * 1.2, 5.2, 0x7d4a26);
+    let reach = 0;
+    b.at(x, 0, z, ry, () => { reach = LIGHTS[style](b); });
+    const tint = style === 'curve' ? 0x4f5f74 : 0x7d4a26;
+    pool(x + Math.sin(ry) * reach, z + Math.cos(ry) * reach, 5.2, tint);
     shadow(x, z, 0.9, 0.9);
   }
 
@@ -61,27 +57,22 @@ export function createProps(grid, materials) {
     shadow(x, z, 0.7, 0.7);
   }
 
-  function bench(x, z, ry) {
+  function bench(x, z, ry, style) {
     block(x, z);
-    b.at(x, 0, z, ry, () => {
-      for (const dz of [-0.12, 0.04, 0.2]) b.box(0.95, 0.06, 0.13, 0, 0.44, dz, WOOD, { jitter: 0.12 });
-      for (const y of [0.62, 0.79]) b.box(0.95, 0.12, 0.05, 0, y, -0.24, WOOD, { rx: -0.14 });
-      for (const dx of [-0.38, 0.38]) {
-        b.box(0.07, 0.44, 0.42, dx, 0.22, 0.03, DARK, { bucket: 'metal' });
-        b.box(0.07, 0.45, 0.06, dx, 0.66, -0.25, DARK, { bucket: 'metal', rx: -0.14 });
-      }
-    });
+    const hex = rngFor('bench', x, z).pick([TEAL, CORAL, AMBER, 0x55607c]);
+    b.at(x, 0, z, ry, () => BENCHES[style](b, hex));
     shadow(x, z, 1.4, 1);
   }
 
-  function planter(x, z, hex = STONE) {
+  function planter(x, z, style, hex = STONE) {
     block(x, z);
-    b.round(0.86, 0.46, 0.86, 0.07, x, 0.23, z, hex, { ao: 0.72 });
-    b.box(0.7, 0.04, 0.7, x, 0.47, z, 0x4d3a3c);
-    bush(x - 0.1, 0.68, z - 0.05, 0.33);
-    bush(x + 0.2, 0.6, z + 0.16, 0.22);
-    for (let k = 0; k < 4; k++) b.ico(0.06, 0, x + rng() * 0.6 - 0.3, 0.7 + rng() * 0.2, z + rng() * 0.6 - 0.15, k % 2 ? CORAL : 0xf6d58a);
+    b.at(x, 0, z, 0, () => PLANTERS[style](b, rngFor('planter', x, z), hex));
     shadow(x, z, 1.5, 1.5);
+  }
+
+  function sign(x, z, style, ry = 0, hex = AMBER) {
+    b.at(x, 0, z, ry, () => SIGNPOSTS[style](b, hex));
+    shadow(x, z, 0.6, 0.6);
   }
 
   function bollard(x, z) {
@@ -89,27 +80,30 @@ export function createProps(grid, materials) {
     b.cyl(0.082, 0.082, 0.07, 8, x, 0.47, z, WARM, { bucket: 'glow', boost: 1.8 });
   }
 
-  function bin(x, z) {
+  function bin(x, z, style) {
     block(x, z);
-    b.cyl(0.27, 0.23, 0.66, 10, x, 0.33, z, TEAL, { ao: 0.7 });
-    b.cyl(0.3, 0.3, 0.1, 10, x, 0.72, z, DARK, { bucket: 'metal' });
+    b.at(x, 0, z, 0, () => BINS[style](b));
     shadow(x, z, 0.8, 0.8);
   }
 
-  function hydrant(x, z) {
+  function hydrant(x, z, hex = CORAL) {
     block(x, z);
-    b.cyl(0.17, 0.19, 0.08, 8, x, 0.04, z, CORAL);
-    b.cyl(0.12, 0.13, 0.42, 8, x, 0.28, z, CORAL, { ao: 0.7 });
-    b.ico(0.13, 0, x, 0.5, z, CORAL);
+    b.cyl(0.17, 0.19, 0.08, 8, x, 0.04, z, hex);
+    b.cyl(0.12, 0.13, 0.42, 8, x, 0.28, z, hex, { ao: 0.7 });
+    b.ico(0.13, 0, x, 0.5, z, hex);
     b.cyl(0.055, 0.055, 0.36, 6, x, 0.33, z, 0xf0cdb2, { rz: HALF_PI });
     shadow(x, z, 0.6, 0.6);
   }
 
-  // ---- street lighting and signals
-  for (const x of [-15.5, 4.5, 11.5, 18.5]) streetlight(x, -6.5, 0);
-  for (const x of [-14.5, 9.5, 18.5]) streetlight(x, 0.5, Math.PI);
-  for (const z of [-15.5, 7.5, 15.5]) streetlight(-9.5, z, HALF_PI);
-  for (const z of [-15.5, 7.5, 17.5]) streetlight(-2.5, z, -HALF_PI);
+  // ---- street lighting and signals; each stretch of street has its own post
+  streetlight(-15.5, -6.5, 0, 'twin');
+  for (const x of [4.5, 11.5, 18.5]) streetlight(x, -6.5, 0, 'heritage');
+  streetlight(-14.5, 0.5, Math.PI, 'twin');
+  for (const x of [9.5, 18.5]) streetlight(x, 0.5, Math.PI, 'curve');
+  streetlight(-9.5, -15.5, HALF_PI, 'arm');
+  for (const z of [7.5, 15.5]) streetlight(-9.5, z, HALF_PI, 'arm');
+  streetlight(-2.5, -15.5, -HALF_PI, 'heritage');
+  for (const z of [7.5, 17.5]) streetlight(-2.5, z, -HALF_PI, 'curve');
   trafficLight(-9.5, -6.5, -HALF_PI, true);
   trafficLight(-2.5, -6.5, Math.PI, false);
   trafficLight(-9.5, 0.5, 0, false);
@@ -169,13 +163,15 @@ export function createProps(grid, materials) {
   shadow(cx, cz, 2.8, 1.9);
 
   // ---- plaza furniture and festoon lights
-  planter(-0.5, 2.5);
-  planter(9.5, 2.5);
-  planter(-0.5, 6.5);
-  bench(2.5, 9.5, Math.PI);
-  bench(6.5, 9.5, Math.PI);
-  bench(9.5, 8.5, -HALF_PI);
-  bin(3.5, 1.5);
+  planter(-0.5, 2.5, 'tree', 0xd2c4b6);
+  planter(9.5, 2.5, 'pot');
+  planter(-0.5, 6.5, 'square');
+  bench(2.5, 9.5, Math.PI, 'stone');
+  bench(6.5, 9.5, Math.PI, 'stone');
+  bench(9.5, 8.5, -HALF_PI, 'loop');
+  bin(3.5, 1.5, 'twin');
+  sign(-0.65, 4.4, 'wayfinder');
+  sign(7.1, 6.55, 'aframe', 0.5, CORAL);
 
   const posts = [[-0.6, 2.4], [-0.6, 9.7], [9.7, 9.7], [9.7, 2.4]];
   for (const [x, z] of posts) {
@@ -205,50 +201,57 @@ export function createProps(grid, materials) {
   }
 
   // ---- pavement life by the shops
-  for (const [x, z, hex] of [[-0.5, -7.5, CORAL], [3.5, -7.5, TEAL]]) {
+  for (const [x, z, shape, hex] of [[-0.5, -7.5, 'dome', CORAL], [3.5, -7.5, 'square', TEAL]]) {
     block(x, z);
-    b.cyl(0.34, 0.34, 0.05, 12, x, 0.72, z, 0xf0e2cf);
-    b.cyl(0.035, 0.035, 2, 6, x, 1, z, STEEL, { bucket: 'metal' });
-    b.cyl(0.22, 0.24, 0.05, 10, x, 0.03, z, DARK);
-    b.cone(0.72, 0.32, 8, x, 2.1, z, hex);
-    b.cyl(0.07, 0.055, 0.13, 8, x + 0.17, 0.81, z + 0.05, 0xffffff);
-    for (const s of [-0.5, 0.5]) {
-      b.box(0.28, 0.06, 0.28, x + s, 0.43, z, WOOD);
-      b.box(0.05, 0.4, 0.28, x + s * 1.27, 0.64, z, WOOD);
-      b.box(0.2, 0.42, 0.2, x + s, 0.21, z, DARK);
-    }
+    b.at(x, 0, z, 0, () => cafeTable(b, shape, hex));
     shadow(x, z, 1.8, 1.3);
   }
-  planter(4.5, -7.5, 0x55607c);
-  planter(11.5, -7.5, 0x55607c);
-  planter(-11.5, -7.5, 0x55607c);
-  planter(17.5, -7.5, 0x55607c);
-  bin(10.5, -6.5);
-  bin(-9.5, -9.5);
-  bin(-10.5, 6.5);
+  planter(4.5, -7.5, 'trough', 0x55607c);
+  planter(11.5, -7.5, 'topiary', 0x55607c);
+  planter(-11.5, -7.5, 'trough', 0xe9a23b);
+  planter(17.5, -7.5, 'topiary', 0xcdbfa8);
+  sign(0.75, -7.6, 'aframe', 0.25, CORAL);
+  sign(7, -7.55, 'aframe', -0.3, 0x4ff0e0);
+  sign(-13.2, -7.5, 'aframe', 0.2);
+  sign(-10.4, -6.45, 'street');
+  sign(-2.6, 1.4, 'street');
+  sign(13.4, 0.35, 'parking', HALF_PI);
+  sign(-9.3, 11.2, 'parking');
+  bin(10.5, -6.5, 'slats');
+  bin(-9.5, -9.5, 'drum');
+  bin(-10.5, 6.5, 'twin');
   hydrant(-2.5, -9.5);
-  hydrant(14.5, 0.5);
-  hydrant(-9.5, 4.5);
-  hydrant(-12.5, -6.5);
-  bench(-9.5, -11.5, HALF_PI);
-  bench(-2.5, 12.5, HALF_PI);
-  bench(15.5, 1.5, Math.PI);
-  bench(-13.5, 1.5, Math.PI);
+  hydrant(14.5, 0.5, AMBER);
+  hydrant(-9.5, 4.5, 0xc9554a);
+  hydrant(-12.5, -6.5, AMBER);
+  bench(-9.5, -11.5, HALF_PI, 'slat');
+  bench(-2.5, 12.5, HALF_PI, 'loop');
+  bench(15.5, 1.5, Math.PI, 'slat');
+  bench(-13.5, 1.5, Math.PI, 'loop');
 
   // ---- alleys: bins and crates
   for (const [x, z, hex] of [[1.5, -14.5, TEAL], [8.5, -14.5, 0x55607c], [-15.5, -14.5, CORAL], [16.5, -14.5, TEAL]]) {
     block(x - 0.4, z);
     block(x + 0.4, z);
+    const lid = rngFor('dumpster', x, z).range(0.04, 0.14);
     b.round(1.5, 0.8, 0.72, 0.07, x, 0.55, z, hex, { ao: 0.65 });
-    b.box(1.58, 0.1, 0.8, x, 1, z, DARK, { rx: 0.08 });
+    b.box(1.58, 0.1, 0.8, x, 1, z, DARK, { rx: lid });
     shadow(x, z, 2.3, 1.4);
   }
-  for (const [x, z] of [[4.5, -13.5], [-11.5, -13.5], [11.5, -14.5]]) {
+  [[4.5, -13.5, 'crates'], [-11.5, -13.5, 'barrels'], [11.5, -14.5, 'crates']].forEach(([x, z, kind]) => {
     block(x, z);
-    b.box(0.66, 0.66, 0.66, x, 0.33, z, WOOD, { jitter: 0.15, ao: 0.7 });
-    b.box(0.46, 0.46, 0.46, x + 0.08, 0.89, z, 0xc89468, { ry: 0.4, jitter: 0.15 });
+    if (kind === 'barrels') {
+      for (const [dx, dz, hex] of [[-0.2, 0.05, 0x4f8288], [0.22, -0.08, 0xb5604e]]) {
+        b.cyl(0.22, 0.22, 0.72, 10, x + dx, 0.36, z + dz, hex, { ao: 0.7 });
+        b.cyl(0.235, 0.235, 0.05, 10, x + dx, 0.52, z + dz, DARK, { bucket: 'metal' });
+      }
+    } else {
+      const turn = rngFor('crates', x, z).range(0.2, 0.8);
+      b.box(0.66, 0.66, 0.66, x, 0.33, z, WOOD, { jitter: 0.15, ao: 0.7 });
+      b.box(0.46, 0.46, 0.46, x + 0.08, 0.89, z, 0xc89468, { ry: turn, jitter: 0.15 });
+    }
     shadow(x, z, 1.2, 1.2);
-  }
+  });
 
   // ---- fountain
   const { x: fx, z: fz, r } = FOUNTAIN;
@@ -298,17 +301,22 @@ export function createProps(grid, materials) {
       }
     }
   }
-  bench(4.5, 15.5, HALF_PI);
-  bench(9.5, 15.5, -HALF_PI);
-  bench(7.5, 17.5, Math.PI);
-  for (const [x, z] of [[3.5, 11.5], [10.5, 13.5], [5.5, 18.5], [15.5, 15.5], [-11.5, 10.5]]) {
+  bench(4.5, 15.5, HALF_PI, 'log');
+  bench(9.5, 15.5, -HALF_PI, 'log');
+  bench(7.5, 17.5, Math.PI, 'slat');
+  sign(4.9, 10.45, 'wayfinder', 1.1);
+  [[3.5, 11.5, 1], [10.5, 13.5, 1], [5.5, 18.5, 2], [15.5, 15.5, 2], [-11.5, 10.5, 0]].forEach(([x, z, style]) => {
     // low path lamps
     block(x, z);
-    b.cyl(0.05, 0.07, 1, 6, x, 0.5, z, DARK, { bucket: 'metal' });
-    b.ico(0.15, 0, x, 1.08, z, WARM, { bucket: 'glow', boost: 2.8 });
-    b.cone(0.22, 0.12, 8, x, 1.28, z, DARK);
+    b.at(x, 0, z, 0, () => PATH_LAMPS[style](b));
     pool(x, z, 3.2, 0x74472a);
-  }
+  });
+  // scenery trees just past the walkable edge, where nobody will try to chop them
+  [[21.2, 11], [21.6, 14.5], [21.1, 18], [22, 21.6], [17, 21.4], [13.5, 22], [3, 21.3], [-0.5, 22.2],
+    [-12.5, 21.4], [-17, 21.8], [-21.4, 16], [-21.2, 11.5], [21.3, -17], [22.4, 2.5]].forEach(([x, z], k) => {
+    const tree = rngFor('edge', x, z);
+    decorTree(b, DECOR_KINDS[k % DECOR_KINDS.length], x, 0, z, tree.range(0.75, 1.05), tree);
+  });
 
   // ---- rock garden dressing
   for (let k = 0; k < 40; k++) {

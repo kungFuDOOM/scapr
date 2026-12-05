@@ -1,0 +1,236 @@
+// Street furniture models, several of each. They are drawn at the batch origin
+// and merged into the scenery, so extra styles cost no extra draw calls.
+import { decorTree } from './flora.js';
+
+const DARK = 0x2c2d40;
+const STEEL = 0x747b8e;
+const STONE = 0xd2c4b6;
+const WOOD = 0xb67a58;
+const TEAL = 0x2f7f83;
+const CORAL = 0xdd7260;
+const AMBER = 0xeaa740;
+const WARM = 0xffc17a;
+const IRON = 0x2f4a48;
+const HALF_PI = Math.PI / 2;
+const FLOWERS = [CORAL, 0xf6d58a, 0xf3ece4, 0xc58fc4];
+
+/** Street lights. The head reaches toward +z; returns how far the pool sits. */
+export const LIGHTS = {
+  arm(b) {
+    b.cyl(0.14, 0.18, 0.35, 8, 0, 0.17, 0, DARK);
+    b.cyl(0.055, 0.085, 3.7, 6, 0, 1.95, 0, DARK, { bucket: 'metal' });
+    b.box(0.08, 0.08, 0.95, 0, 3.8, 0.45, DARK, { bucket: 'metal' });
+    b.round(0.34, 0.15, 0.58, 0.06, 0, 3.78, 0.98, DARK, { bucket: 'metal' });
+    b.box(0.25, 0.06, 0.45, 0, 3.69, 0.98, WARM, { bucket: 'glow', boost: 3.4 });
+    return 1.2;
+  },
+  heritage(b) {
+    b.cyl(0.16, 0.22, 0.5, 8, 0, 0.25, 0, IRON);
+    b.cyl(0.05, 0.08, 2.7, 8, 0, 1.8, 0, IRON, { bucket: 'metal' });
+    b.box(0.72, 0.05, 0.05, 0, 2.75, 0, IRON, { bucket: 'metal' });
+    b.cyl(0.23, 0.14, 0.42, 6, 0, 3.36, 0, 0xffd9a0, { bucket: 'glow', boost: 2.2, ao: 0.6 });
+    b.cyl(0.16, 0.13, 0.07, 6, 0, 3.12, 0, IRON);
+    b.cone(0.34, 0.24, 6, 0, 3.69, 0, IRON, { bucket: 'metal' });
+    b.ico(0.06, 0, 0, 3.86, 0, AMBER);
+    return 0.35;
+  },
+  curve(b) {
+    b.cyl(0.13, 0.15, 0.25, 10, 0, 0.12, 0, 0x4f8288);
+    b.cyl(0.06, 0.08, 3, 8, 0, 1.6, 0, 0x4f8288, { bucket: 'metal' });
+    b.cyl(0.05, 0.06, 0.6, 8, 0, 3.33, 0.17, 0x4f8288, { bucket: 'metal', rx: 0.62 });
+    b.cyl(0.04, 0.05, 0.6, 8, 0, 3.6, 0.62, 0x4f8288, { bucket: 'metal', rx: 1.3 });
+    b.cyl(0.12, 0.32, 0.2, 10, 0, 3.6, 0.98, 0x4f8288, { bucket: 'metal' });
+    b.cyl(0.22, 0.22, 0.05, 10, 0, 3.48, 0.98, 0xd8f4ff, { bucket: 'glow', boost: 3 });
+    return 1.15;
+  },
+  twin(b) {
+    b.box(0.3, 0.3, 0.3, 0, 0.15, 0, DARK);
+    b.box(0.13, 3.9, 0.13, 0, 2.05, 0, STEEL, { bucket: 'metal' });
+    b.box(1.5, 0.07, 0.07, 0, 3.85, 0, STEEL, { bucket: 'metal' });
+    for (const x of [-0.72, 0.72]) {
+      b.box(0.42, 0.11, 0.3, x, 3.9, 0.08, DARK, { bucket: 'metal' });
+      b.box(0.34, 0.05, 0.22, x, 3.82, 0.08, WARM, { bucket: 'glow', boost: 3.2 });
+    }
+    b.box(0.04, 0.75, 0.42, 0, 2.75, 0.3, CORAL);
+    return 0.6;
+  },
+};
+
+export const BENCHES = {
+  slat(b) {
+    for (const dz of [-0.12, 0.04, 0.2]) b.box(0.95, 0.06, 0.13, 0, 0.44, dz, WOOD, { jitter: 0.12 });
+    for (const y of [0.62, 0.79]) b.box(0.95, 0.12, 0.05, 0, y, -0.24, WOOD, { rx: -0.14 });
+    for (const x of [-0.38, 0.38]) {
+      b.box(0.07, 0.44, 0.42, x, 0.22, 0.03, DARK, { bucket: 'metal' });
+      b.box(0.07, 0.45, 0.06, x, 0.66, -0.25, DARK, { bucket: 'metal', rx: -0.14 });
+    }
+  },
+  stone(b) {
+    b.round(1, 0.16, 0.46, 0.05, 0, 0.42, 0, STONE, { ao: 0.85 });
+    for (const x of [-0.32, 0.32]) b.box(0.18, 0.36, 0.36, x, 0.18, 0, 0xa99d98, { ao: 0.7 });
+    b.box(0.86, 0.04, 0.3, 0, 0.52, 0, 0x8a5c46);
+  },
+  loop(b, hex) {
+    b.box(0.98, 0.07, 0.42, 0, 0.44, 0.02, hex, { bucket: 'metal' });
+    for (let k = 0; k < 6; k++) b.box(0.08, 0.38, 0.05, -0.42 + k * 0.168, 0.7, -0.22, hex, { bucket: 'metal', rx: -0.12 });
+    b.cyl(0.04, 0.04, 1, 6, 0, 0.9, -0.25, hex, { bucket: 'metal', rz: HALF_PI });
+    for (const x of [-0.49, 0.49]) {
+      b.cyl(0.23, 0.23, 0.06, 10, x, 0.28, 0, DARK, { bucket: 'metal', rz: HALF_PI });
+      b.box(0.07, 0.06, 0.4, x, 0.62, 0, DARK, { bucket: 'metal' });
+    }
+  },
+  log(b) {
+    b.cyl(0.19, 0.19, 1.05, 8, 0, 0.34, 0.04, 0x8a604c, { rz: HALF_PI, ao: 0.7 });
+    b.box(1, 0.06, 0.3, 0, 0.52, 0.04, 0xd6a877);
+    b.cyl(0.1, 0.1, 1.05, 7, 0, 0.82, -0.24, 0x8a604c, { rz: HALF_PI });
+    for (const x of [-0.34, 0.34]) {
+      b.box(0.16, 0.2, 0.4, x, 0.1, 0.02, 0x6b4a42);
+      b.box(0.09, 0.8, 0.09, x, 0.45, -0.25, 0x6b4a42);
+    }
+  },
+};
+
+function bloom(b, rng, x, y, z, spread, n) {
+  const hex = rng.pick(FLOWERS);
+  for (let k = 0; k < n; k++) b.ico(0.06, 0, x + rng.range(-spread, spread), y + rng() * 0.16, z + rng.range(-spread, spread), hex);
+}
+
+const bush = (b, rng, x, y, z, r) =>
+  b.ico(r, 0, x, y, z, rng.pick([0x5f8f68, 0x78a06a, 0x4d8070]), { bucket: 'leaf', ao: 0.55, jitter: 0.18, ry: rng() * 6 });
+
+/** Planters; all stay within one walk tile. */
+export const PLANTERS = {
+  square(b, rng, hex) {
+    b.round(0.86, 0.46, 0.86, 0.07, 0, 0.23, 0, hex, { ao: 0.72 });
+    b.box(0.7, 0.04, 0.7, 0, 0.47, 0, 0x4d3a3c);
+    bush(b, rng, -0.1, 0.68, -0.05, 0.33);
+    bush(b, rng, 0.2, 0.6, 0.16, 0.22);
+    bloom(b, rng, 0, 0.7, 0.05, 0.3, 4);
+  },
+  pot(b, rng) {
+    b.cyl(0.45, 0.3, 0.56, 12, 0, 0.28, 0, 0xc4745a, { ao: 0.7 });
+    b.cyl(0.49, 0.49, 0.09, 12, 0, 0.57, 0, 0xd9896c);
+    bush(b, rng, 0, 0.8, 0, 0.36);
+    bloom(b, rng, 0, 1, 0, 0.25, 6);
+  },
+  trough(b, rng, hex) {
+    b.box(0.96, 0.36, 0.5, 0, 0.26, 0, 0x8a5c46, { ao: 0.7, jitter: 0.1 });
+    for (const x of [-0.36, 0.36]) b.box(0.12, 0.09, 0.56, x, 0.045, 0, DARK);
+    b.box(1.02, 0.06, 0.56, 0, 0.45, 0, hex);
+    for (const x of [-0.3, 0, 0.3]) bush(b, rng, x, 0.57, 0, 0.17);
+    bloom(b, rng, 0, 0.66, 0, 0.35, 7);
+  },
+  topiary(b, rng, hex) {
+    b.box(0.6, 0.6, 0.6, 0, 0.3, 0, hex, { ao: 0.7 });
+    b.box(0.68, 0.08, 0.68, 0, 0.62, 0, STONE);
+    b.cyl(0.04, 0.05, 0.9, 5, 0, 1.05, 0, 0x6b4a42);
+    for (const [y, r] of [[1.0, 0.3], [1.5, 0.22], [1.87, 0.14]]) b.ico(r, 1, 0, y, 0, 0x4d8070, { bucket: 'leaf', ao: 0.55 });
+  },
+  tree(b, rng, hex) {
+    b.cyl(0.46, 0.42, 0.44, 8, 0, 0.22, 0, hex, { ao: 0.72 });
+    b.cyl(0.38, 0.38, 0.04, 8, 0, 0.45, 0, 0x4d3a3c);
+    decorTree(b, rng.pick(['palm', 'columnar', 'blossom']), 0, 0.4, 0, rng.range(0.68, 0.82), rng);
+  },
+};
+
+export const BINS = {
+  drum(b) {
+    b.cyl(0.27, 0.23, 0.66, 10, 0, 0.33, 0, TEAL, { ao: 0.7 });
+    b.cyl(0.3, 0.3, 0.1, 10, 0, 0.72, 0, DARK, { bucket: 'metal' });
+  },
+  twin(b) {
+    for (const [x, hex] of [[-0.19, 0x4f77a8], [0.19, 0x6f9a5c]]) {
+      b.box(0.34, 0.74, 0.4, x, 0.37, 0, hex, { ao: 0.7 });
+      b.box(0.36, 0.08, 0.44, x, 0.8, 0, DARK, { rx: 0.14 });
+      b.box(0.18, 0.05, 0.02, x, 0.62, 0.21, 0xf0e8dc);
+    }
+  },
+  slats(b) {
+    for (let k = 0; k < 10; k++) {
+      const a = (k / 10) * Math.PI * 2;
+      b.box(0.11, 0.68, 0.045, Math.sin(a) * 0.26, 0.38, Math.cos(a) * 0.26, WOOD, { ry: a, jitter: 0.12 });
+    }
+    b.cyl(0.22, 0.22, 0.62, 8, 0, 0.35, 0, DARK);
+    b.cyl(0.32, 0.32, 0.07, 10, 0, 0.76, 0, IRON, { bucket: 'metal' });
+  },
+};
+
+/** Low park path lamps. */
+export const PATH_LAMPS = [
+  (b) => {
+    b.cyl(0.05, 0.07, 1, 6, 0, 0.5, 0, DARK, { bucket: 'metal' });
+    b.ico(0.15, 0, 0, 1.08, 0, WARM, { bucket: 'glow', boost: 2.8 });
+    b.cone(0.22, 0.12, 8, 0, 1.28, 0, DARK);
+  },
+  (b) => {
+    b.cyl(0.08, 0.11, 0.68, 8, 0, 0.34, 0, 0xe8dccb);
+    b.cyl(0.13, 0.13, 0.16, 8, 0, 0.76, 0, WARM, { bucket: 'glow', boost: 2.4 });
+    b.cone(0.31, 0.24, 10, 0, 0.96, 0, CORAL);
+  },
+  (b) => {
+    b.box(0.1, 1.15, 0.1, 0, 0.57, 0, 0x8a5c46);
+    b.box(0.26, 0.28, 0.26, 0, 1.28, 0, 0xffd9a0, { bucket: 'glow', boost: 2.2 });
+    for (const x of [-0.13, 0.13]) for (const z of [-0.13, 0.13]) b.box(0.035, 0.3, 0.035, x, 1.28, z, DARK);
+    b.box(0.36, 0.06, 0.36, 0, 1.46, 0, DARK);
+  },
+];
+
+/** Café table with two seats under a 'square' or 'dome' parasol. */
+export function cafeTable(b, shape, hex) {
+  b.cyl(0.34, 0.34, 0.05, 12, 0, 0.72, 0, 0xf0e2cf);
+  b.cyl(0.035, 0.035, 2, 6, 0, 1, 0, STEEL, { bucket: 'metal' });
+  b.cyl(0.22, 0.24, 0.05, 10, 0, 0.03, 0, DARK);
+  if (shape === 'square') {
+    b.cone(0.82, 0.3, 4, 0, 2.1, 0, hex, { ry: Math.PI / 4 });
+    b.box(1.18, 0.09, 1.18, 0, 1.93, 0, 0xf3ead9);
+  } else {
+    b.ico(0.7, 1, 0, 1.98, 0, hex, { scale: [1, 0.5, 1] });
+    b.ico(0.08, 0, 0, 2.38, 0, 0xf3ead9);
+  }
+  b.cyl(0.07, 0.055, 0.13, 8, 0.17, 0.81, 0.05, 0xffffff);
+  for (const s of [-0.5, 0.5]) {
+    if (shape === 'dome') {
+      b.cyl(0.15, 0.15, 0.07, 10, s, 0.45, 0, hex);
+      b.cyl(0.035, 0.1, 0.42, 6, s, 0.21, 0, DARK, { bucket: 'metal' });
+    } else {
+      b.box(0.28, 0.06, 0.28, s, 0.43, 0, WOOD);
+      b.box(0.05, 0.4, 0.28, s * 1.27, 0.64, 0, WOOD);
+      b.box(0.2, 0.42, 0.2, s, 0.21, 0, DARK);
+    }
+  }
+}
+
+/** Slim signs. None of them block a tile. */
+export const SIGNPOSTS = {
+  aframe(b, hex) {
+    for (const s of [-1, 1]) {
+      b.box(0.4, 0.62, 0.04, 0, 0.3, s * 0.11, 0x8a5c46, { rx: -s * 0.33 });
+      b.box(0.31, 0.42, 0.015, 0, 0.33, s * 0.128, 0x2c3140, { rx: -s * 0.33 });
+      b.box(0.2, 0.05, 0.012, 0, 0.42, s * 0.108, hex, { rx: -s * 0.33 });
+    }
+  },
+  wayfinder(b) {
+    b.cyl(0.045, 0.06, 2.2, 6, 0, 1.1, 0, DARK, { bucket: 'metal' });
+    [[2.08, 0.3, TEAL], [1.84, -1.2, CORAL], [1.6, 1.9, AMBER]].forEach(([y, ry, hex]) => {
+      b.at(0, y, 0, ry, () => {
+        b.box(0.62, 0.18, 0.05, 0.31, 0, 0, hex);
+        b.cone(0.127, 0.14, 4, 0.69, 0, 0, hex, { rz: -HALF_PI, scale: [1, 1, 0.3] });
+        b.box(0.38, 0.035, 0.06, 0.31, 0, 0, 0xf3ead9);
+      });
+    });
+    b.ico(0.08, 0, 0, 2.26, 0, AMBER);
+  },
+  street(b) {
+    b.cyl(0.035, 0.045, 2.35, 6, 0, 1.17, 0, STEEL, { bucket: 'metal' });
+    b.box(0.74, 0.17, 0.045, 0, 2.38, 0, 0x2f6f55);
+    b.box(0.045, 0.17, 0.74, 0, 2.19, 0, 0x2f6f55);
+    b.box(0.5, 0.035, 0.055, 0, 2.38, 0, 0xf3ead9);
+    b.box(0.055, 0.035, 0.5, 0, 2.19, 0, 0xf3ead9);
+  },
+  parking(b) {
+    b.cyl(0.035, 0.045, 1.75, 6, 0, 0.87, 0, STEEL, { bucket: 'metal' });
+    b.cyl(0.25, 0.25, 0.06, 14, 0, 1.9, 0, 0x3d5f9c, { rx: HALF_PI });
+    b.box(0.07, 0.28, 0.08, -0.06, 1.9, 0, 0xf3ead9);
+    b.box(0.13, 0.13, 0.08, 0.04, 1.96, 0, 0xf3ead9);
+  },
+};

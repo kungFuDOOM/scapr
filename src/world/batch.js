@@ -14,7 +14,23 @@ export function seeded(seed) {
   };
 }
 
-const NO_SHADOW = /^(glow|blink|sign|shop|pool|ao|clear)/;
+/** One seed for the whole city. Change it to reshuffle the seeded cosmetics. */
+export const WORLD_SEED = 1234;
+
+/**
+ * RNG tied to the world seed and a stable id, e.g. rngFor('bench', x, z). Each
+ * prop gets its own stream, so adding one never reshuffles the others.
+ */
+export function rngFor(...keys) {
+  let h = 0x811c9dc5 ^ WORLD_SEED;
+  for (const ch of keys.join('|')) h = Math.imul(h ^ ch.charCodeAt(0), 0x01000193);
+  const rng = seeded(h);
+  rng.pick = (list) => list[Math.floor(rng() * list.length)];
+  rng.range = (lo, hi) => lo + rng() * (hi - lo);
+  return rng;
+}
+
+const NO_SHADOW =/^(glow|blink|sign|shop|pool|ao|clear)/;
 const color = new THREE.Color();
 const euler = new THREE.Euler();
 const quat = new THREE.Quaternion();
@@ -81,22 +97,57 @@ export function createBatch() {
     add(g, x, y, z, hex, { ...opts, bucket });
   }
 
-  /**
-   * Four walls with window-grid UVs. The texture holds 8 x 16 cells; each wall
-   * gets a whole number of windows.
-   */
-  function facade(w, h, d, x, y, z, bucket, hex, opts = {}) {
+  /** Side profile [[z, y], ...] extruded along x, centred on (x, y, z). */
+  function prism(points, width, x, y, z, hex, opts) {
+    const shape = new THREE.Shape(points.map(([u, v]) => new THREE.Vector2(u, v)));
+    const g = new THREE.ExtrudeGeometry(shape, { depth: width, bevelEnabled: false });
+    g.rotateY(-Math.PI / 2);
+    g.translate(width / 2, 0, 0);
+    add(g, x, y, z, hex, opts);
+  }
+
+  /** Floor plan [[x, z], ...] extruded upward from y by h. */
+  function slab(points, h, y, hex, opts) {
+    const shape = new THREE.Shape(points.map(([u, v]) => new THREE.Vector2(u, -v)));
+    const g = new THREE.ExtrudeGeometry(shape, { depth: h, bevelEnabled: false });
+    g.rotateX(-Math.PI / 2);
+    add(g, 0, y, 0, hex, opts);
+  }
+
+  /** One window-grid wall. The texture holds 8 x 16 cells. */
+  function wall(width, h, x, y, z, ry, bucket, hex, opts, k) {
     const rows = Math.max(1, Math.round(h / 0.9));
+    const cols = Math.max(1, Math.round(width / 0.8)); // whole windows only
+    const seed = Math.abs(Math.round(opts.seed ?? 0));
+    const du = (seed * 3 + k * 5) % 8;
+    const dv = (seed * 7 + k * 3) % 16;
+    const g = new THREE.PlaneGeometry(width, h);
+    const uv = g.attributes.uv;
+    for (let v = 0; v < uv.count; v++) uv.setXY(v, (uv.getX(v) * cols + du) / 8, (uv.getY(v) * rows + dv) / 16);
+    add(g, x, y + h / 2, z, hex, { bucket, ry, ao: opts.ao ?? 0.62 });
+  }
+
+  /** Four window walls around a box standing on y. */
+  function facade(w, h, d, x, y, z, bucket, hex, opts = {}) {
     const walls = [[w, 0, 0, d / 2], [d, Math.PI / 2, w / 2, 0], [w, Math.PI, 0, -d / 2], [d, -Math.PI / 2, -w / 2, 0]];
-    walls.forEach(([width, ry, ox, oz], k) => {
-      const g = new THREE.PlaneGeometry(width, h);
-      const cols = Math.max(1, Math.round(width / 0.8));
-      const seed = Math.abs(Math.round(opts.seed ?? 0));
-      const du = (seed * 3 + k * 5) % 8;
-      const dv = (seed * 7 + k * 3) % 16;
-      const uv = g.attributes.uv;
-      for (let v = 0; v < uv.count; v++) uv.setXY(v, (uv.getX(v) * cols + du) / 8, (uv.getY(v) * rows + dv) / 16);
-      add(g, x + ox, y + h / 2, z + oz, hex, { bucket, ry, ao: opts.ao ?? 0.62 });
+    walls.forEach(([width, ry, ox, oz], k) => wall(width, h, x + ox, y, z + oz, ry, bucket, hex, opts, k));
+  }
+
+  /** Window walls around any convex floor plan [[x, z], ...]. */
+  function facadePoly(points, h, y, bucket, hex, opts = {}) {
+    const cx = points.reduce((s, p) => s + p[0], 0) / points.length;
+    const cz = points.reduce((s, p) => s + p[1], 0) / points.length;
+    points.forEach(([ax, az], k) => {
+      const [bx, bz] = points[(k + 1) % points.length];
+      const mx = (ax + bx) / 2;
+      const mz = (az + bz) / 2;
+      let nx = bz - az;
+      let nz = ax - bx;
+      if (nx * (mx - cx) + nz * (mz - cz) < 0) {
+        nx = -nx;
+        nz = -nz;
+      }
+      wall(Math.hypot(bx - ax, bz - az), h, mx, y, mz, Math.atan2(nx, nz), bucket, hex, opts, k);
     });
   }
 
@@ -123,5 +174,5 @@ export function createBatch() {
     return group;
   }
 
-  return { add, box, round, cyl, cone, ico, rock, panel, decal, facade, at, build };
+  return { add, box, round, cyl, cone, ico, rock, panel, decal, prism, slab, facade, facadePoly, at, build };
 }

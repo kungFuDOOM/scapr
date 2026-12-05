@@ -11,7 +11,7 @@ export function createMaterials(textures) {
     const [kind, key] = bucket.split(':');
     if (textures.facades[kind]) {
       const { map, glow } = textures.facades[kind];
-      const glassy = kind === 'facade0' || kind === 'facade1';
+      const glassy = kind === 'facade0' || kind === 'facade1' || kind === 'facade6';
       return standard({
         map, emissiveMap: glow, emissive: 0xffffff, emissiveIntensity: 1.3,
         roughness: glassy ? 0.24 : 0.7, metalness: glassy ? 0.42 : 0.08,

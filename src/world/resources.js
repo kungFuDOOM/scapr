@@ -1,6 +1,7 @@
 // Gatherable trees and rocks: model, hit area, depletion and respawn.
 import * as THREE from 'three';
-import { createBatch, seeded } from './batch.js';
+import { createBatch, rngFor } from './batch.js';
+import { CHOPPABLE, choppableTree } from './flora.js';
 import { TREES, ROCKS } from './layout.js';
 
 export const RESOURCE_TYPES = {
@@ -15,47 +16,35 @@ export const RESOURCE_TYPES = {
 };
 
 const TRUNK = 0x7a5348;
-const CANOPIES = [
-  [0x4f8a6c, 0x6aa377, 0x86b57c],
-  [0x6f9a5c, 0x8db068, 0xb0c274],
-  [0xd9894a, 0xeaa65a, 0xf2c274], // amber
-  [0x3f7c78, 0x549590, 0x74aea0],
-  [0xcf6f66, 0xe58a78, 0xf0aa92], // coral
-];
-const PALETTE_ORDER = [0, 2, 1, 3, 0, 4, 1, 0, 3, 2];
 
-function treeModel(b, rng, index, materials) {
-  const [low, mid, high] = CANOPIES[PALETTE_ORDER[index % PALETTE_ORDER.length]];
-  const tall = index % 3 === 1;
-  const leaf = (r, x, y, z, hex, sy = 1) =>
-    b.ico(r, 1, x, y, z, hex, { bucket: 'leaf', ao: 0.6, jitter: 0.13, scale: [1, sy, 1], ry: rng() * 6 });
-
-  b.cyl(0.12, 0.2, 1.35, 7, 0, 0.67, 0, TRUNK, { ao: 0.65 });
-  b.cyl(0.05, 0.08, 0.65, 5, 0.2, 1.3, 0, TRUNK, { rz: -0.7 });
-  b.cyl(0.04, 0.07, 0.5, 5, -0.17, 1.15, 0.05, TRUNK, { rz: 0.8 });
-  if (tall) {
-    leaf(0.82, 0, 2.05, 0, low, 1.15);
-    leaf(0.62, 0.05, 2.85, 0, mid, 1.1);
-    leaf(0.36, -0.02, 3.45, 0.02, high, 1.15);
-  } else {
-    leaf(0.82, 0, 2.05, 0, low, 0.9);
-    leaf(0.6, 0.5, 1.9, 0.22, mid);
-    leaf(0.55, -0.52, 1.95, -0.14, low);
-    leaf(0.58, 0.05, 2.68, -0.04, high, 0.92);
-    leaf(0.4, -0.18, 2.2, 0.55, mid);
-  }
-  const full = b.build(materials.shared);
-
+/** Builds each tree shape once; every tree is a clone sharing its geometry. */
+function treeFactory(b, materials) {
+  const shapes = new Map();
   b.cyl(0.2, 0.27, 0.34, 9, 0, 0.17, 0, TRUNK, { ao: 0.7 });
   b.cyl(0.185, 0.185, 0.03, 9, 0, 0.355, 0, 0xe6c093);
   b.cyl(0.08, 0.08, 0.032, 9, 0, 0.36, 0, 0xc79a72);
   b.box(0.13, 0.08, 0.4, 0.3, 0.05, 0.25, 0xd6a877, { ry: 0.8 });
   b.box(0.08, 0.05, 0.24, -0.28, 0.03, 0.2, 0xe6c093, { ry: -0.5 });
-  const empty = b.build(materials.shared);
-  return { full, empty, hit: [1.3, 3.3], shade: 2.5 };
+  const stump = b.build(materials.shared);
+
+  return (rng, index) => {
+    const k = index % CHOPPABLE.length;
+    if (!shapes.has(k)) {
+      choppableTree(b, CHOPPABLE[k], rngFor('canopy', k));
+      shapes.set(k, b.build(materials.shared));
+    }
+    const full = shapes.get(k).clone();
+    const empty = stump.clone();
+    const size = rng.range(0.9, 1.08);
+    full.scale.set(size, size * rng.range(0.92, 1.08), size);
+    full.rotation.y = rng() * Math.PI * 2;
+    empty.rotation.y = rng() * Math.PI * 2;
+    // The hit box is the same for every tree, whatever it looks like.
+    return { full, empty, hit: [1.3, 3.3], shade: 2.5 * size };
+  };
 }
 
-function rockModel(b, rng, _index, materials) {
+function rockModel(b, rng, materials) {
   const spin = rng() * 6;
   const stone = (r, x, y, z, hex, scale) => b.rock(r, x, y, z, hex, { scale, ry: rng() * 6, rx: rng() * 0.5, ao: 0.62, jitter: 0.16 });
   b.at(0, 0, 0, spin, () => {
@@ -82,14 +71,15 @@ const hitMaterial = new THREE.MeshBasicMaterial();
 
 export function createResources(grid, materials) {
   const group = new THREE.Group();
-  const rng = seeded(99);
   const list = [];
   const batch = createBatch();
   const ground = createBatch();
+  const treeModel = treeFactory(batch, materials);
 
   function add(type, x, z, index) {
     const def = RESOURCE_TYPES[type];
-    const model = (type === 'tree' ? treeModel : rockModel)(batch, rng, index, materials);
+    const rng = rngFor(type, x, z);
+    const model = type === 'tree' ? treeModel(rng, index) : rockModel(batch, rng, materials);
     const root = new THREE.Group();
     root.add(model.full, model.empty);
     const [width, height] = model.hit;

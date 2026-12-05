@@ -1,153 +1,260 @@
-// Chunky low-poly character in modern clothes: model, path following, animation.
+// The player: a rigged glTF character, path following and animation.
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { ConvexGeometry } from 'three/examples/jsm/geometries/ConvexGeometry.js';
 import { createBatch } from './world/batch.js';
 import { heightAt, SPAWN } from './world/layout.js';
 
+const MODEL_URL = `${import.meta.env.BASE_URL}models/player.glb`;
 const SPEED = 4.2;
-const SKIN = 0xf0bd98;
-const HAIR = 0x4a2c2c;
-const HOODIE = 0x16d3bd; // bright teal body with deep trim, to stand off the pavement
-const HOODIE_DARK = 0x0b5360;
-const SCALE = 1.25; // visual only: movement and pathfinding ignore it
-const JEANS = 0x3d5a8c;
-const SHOE = 0xe8685a;
-const SOLE = 0xfbf6ee;
-const PACK = 0xf0a63c;
-const PACK_DARK = 0xb87430;
-const HIP = 0.74;
+// World units. The shop doors top out at about 1.84, car roofs at about 1.25.
+const HEIGHT = 1.6;
+// Other materials keep their colour. Skin is set a touch light so it lands near #e8b796 at dusk.
+const TINTS = { Shirt: 0x2c8f86, Pants: 0x4b6a9b, Skin: 0xf6cbaa };
+const FADE = 0.2; // seconds to blend between animations
+const SWING = 0.8; // seconds per chop; gather.js counts strikes at the same pace
+const IMPACT = 0.75; // seconds into each swing at which the blow lands
+const MAX_WALK_RATE = 1.9; // any faster and the walk turns frantic, so run instead
+const TOOL_SCALE = 1.22; // makes the hatchet about 0.7 long
 
-function buildModel(materials) {
+/** The batcher merges these with built-in primitives, which all carry UVs. */
+function withUv(geometry) {
+  const uv = new Float32Array(geometry.attributes.position.count * 2);
+  geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  return geometry;
+}
+
+/** Angular solid spanning a handful of corner points. */
+const hull = (points) => withUv(new ConvexGeometry(points.map((p) => new THREE.Vector3(...p))));
+
+/** Mirror points with x > 0 to the other side, keeping those on the centre line. */
+const both = (points) => points.flatMap(([x, y, z]) => (x ? [[x, y, z], [-x, y, z]] : [[x, y, z]]));
+
+const IRON = { bucket: 'metal' };
+
+/**
+ * A hand tool with its grip at the origin: the haft runs along +z and the
+ * working end hangs toward -y. `head` adds the iron parts.
+ */
+function buildTool(materials, head) {
+  const WOOD = 0x8f6c48;
+  const WRAP = 0x4f3d2e;
   const b = createBatch();
-  const root = new THREE.Group();
-  const body = new THREE.Group();
-  root.add(body);
+  const wedge = (points, hex) => b.add(hull(points), 0, 0, 0, hex, { jitter: 0.07, ...IRON });
+  b.cyl(0.019, 0.022, 0.52, 6, 0, 0, 0.17, WOOD, { rx: Math.PI / 2 });
+  b.cyl(0.027, 0.027, 0.1, 6, 0, 0, 0, WRAP, { rx: Math.PI / 2 });
+  b.cyl(0.029, 0.024, 0.035, 6, 0, 0, -0.095, WRAP, { rx: Math.PI / 2 });
+  head(wedge);
+  return b.build(materials.shared);
+}
 
-  function part(parent, x, y, z, draw) {
-    const pivot = new THREE.Group();
-    pivot.position.set(x, y, z);
-    draw();
-    pivot.add(b.build(materials.shared));
-    parent.add(pivot);
-    return pivot;
+/** Short poll behind the eye, bearded blade, pale honed edge. */
+const buildHatchet = (materials) => buildTool(materials, (wedge) => {
+  wedge(both([[0.024, 0.055, 0.352], [0.024, 0.055, 0.418], [0.028, -0.035, 0.346], [0.028, -0.035, 0.422]]), 0x575b63);
+  wedge(both([[0.019, -0.025, 0.35], [0.019, -0.025, 0.418], [0.009, -0.15, 0.3], [0.008, -0.138, 0.452], [0.009, -0.162, 0.39]]), 0x7d828b);
+  wedge([[0.01, -0.148, 0.299], [-0.01, -0.148, 0.299], [0, -0.19, 0.29], [0, -0.205, 0.39], [0.01, -0.16, 0.39], [-0.01, -0.16, 0.39], [0, -0.17, 0.462], [0.009, -0.136, 0.453], [-0.009, -0.136, 0.453]], 0xcfd3d6);
+});
+
+const buildPickaxe = (materials) => buildTool(materials, (wedge) => {
+  wedge(both([[0.028, 0.045, 0.358], [0.028, 0.045, 0.432], [0.028, -0.045, 0.358], [0.028, -0.045, 0.432]]), 0x575b63);
+  for (const s of [-1, 1]) {
+    const m = (points) => points.map(([x, y, z]) => [x, s * y, z]);
+    wedge(m(both([[0.021, 0.035, 0.365], [0.021, 0.035, 0.425], [0.012, 0.15, 0.352], [0.012, 0.15, 0.398]])), 0x7d828b);
+    wedge(m(both([[0.012, 0.145, 0.352], [0.012, 0.145, 0.398], [0, 0.255, 0.318]])), 0xcfd3d6);
+  }
+});
+
+/** Soft contact shadow, so the feet always read as grounded. */
+function buildBlobShadow(materials) {
+  const b = createBatch();
+  b.decal(0.9, 0.9, 0, 0.012, 0, 0x090714, 'ao:round');
+  b.decal(0.5, 0.5, 0, 0.0135, 0, 0x090714, 'ao:round');
+  return b.build(materials.shared);
+}
+
+/** Find a node by name, ignoring the punctuation GLTFLoader strips or keeps. */
+function findNode(root, name) {
+  const plain = (s) => s.replace(/[^a-z0-9]/gi, '').toLowerCase();
+  let found = null;
+  root.traverse((node) => {
+    if (!found && plain(node.name) === plain(name)) found = node;
+  });
+  if (!found) throw new Error(`Player model has no node "${name}"`);
+  return found;
+}
+
+/** Match clips by suffix, so "HumanArmature|Man_Walk" answers to "Walk". */
+function findClip(clips, name) {
+  const clip = clips.find((c) => new RegExp(`(^|[|_])${name}$`, 'i').test(c.name));
+  if (!clip) throw new Error(`Player model has no "${name}" animation`);
+  return clip;
+}
+
+/** World positions of `node` at even steps through `clip`. */
+function trace(model, mixer, clip, node, steps = 48) {
+  const action = mixer.clipAction(clip).play();
+  const points = [];
+  for (let i = 0; i < steps; i++) {
+    action.time = (i / steps) * clip.duration;
+    mixer.update(0);
+    model.updateMatrixWorld(true);
+    points.push(node.getWorldPosition(new THREE.Vector3()));
+  }
+  action.stop();
+  return points;
+}
+
+/** Scale to HEIGHT and stand the feet on the ground, measured in the idle pose. */
+function fitToGround(model, mixer, idle) {
+  const action = mixer.clipAction(idle).play();
+  mixer.update(0);
+  model.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(model);
+  action.stop();
+  const scale = HEIGHT / (box.max.y - box.min.y);
+  model.scale.multiplyScalar(scale);
+  model.position.y = -box.min.y * scale;
+  model.updateMatrixWorld(true);
+}
+
+function restyle(model) {
+  model.traverse((mesh) => {
+    if (!mesh.isMesh) return;
+    mesh.castShadow = true;
+    mesh.receiveShadow = false;
+    if (mesh.isSkinnedMesh) mesh.frustumCulled = false; // bind-pose bounds don't follow the bones
+    const material = mesh.material.clone();
+    if (material.name in TINTS) material.color.set(TINTS[material.name]);
+    material.flatShading = true;
+    material.metalness = 0; // the export is faintly metallic, which reads muddy here
+    material.roughness = 0.86;
+    mesh.material = material;
+  });
+}
+
+/** Put a tool in the right fist: haft out past the thumb, blade past the knuckles. */
+function grip(model, tool) {
+  model.updateMatrixWorld(true);
+  const hand = findNode(model, 'MiddleHand.R');
+  const inHand = (name) => hand.worldToLocal(findNode(model, name).getWorldPosition(new THREE.Vector3()));
+  const knuckles = inHand('Fingers.R');
+  const along = knuckles.clone().normalize();
+  const thumb = inHand('Thumb1.R');
+  thumb.addScaledVector(along, -thumb.dot(along)).normalize(); // square to the fingers
+  const down = along.clone().negate(); // the tool's +y
+  tool.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(down.clone().cross(thumb), down, thumb));
+  tool.position.copy(knuckles).multiplyScalar(0.5);
+  tool.scale.setScalar(TOOL_SCALE / hand.getWorldScale(new THREE.Vector3()).x); // bones carry the rig's scale
+  tool.visible = false;
+  hand.add(tool);
+}
+
+/**
+ * Prepare a loaded glTF. Returns `{ model, animate(dt, state) }`; the model
+ * faces +z and is sized in world units.
+ */
+function createCharacter(gltf, materials) {
+  const model = gltf.scene;
+  const mixer = new THREE.AnimationMixer(model);
+  const clip = (name) => findClip(gltf.animations, name);
+  const idle = clip('Idle');
+  restyle(model);
+  fitToGround(model, mixer, idle);
+
+  /** Ground speed a gait clip was drawn for: the foot's reach over its time planted. */
+  const foot = findNode(model, 'Foot.L');
+  const pace = (gait, planted) => {
+    const z = trace(model, mixer, gait, foot).map((p) => p.z);
+    return (Math.max(...z) - Math.min(...z)) / (gait.duration * planted);
+  };
+  let gait = clip('Walk');
+  let rate = SPEED / pace(gait, 0.55);
+  if (rate > MAX_WALK_RATE) {
+    gait = clip('Run');
+    rate = SPEED / pace(gait, 0.4);
   }
 
-  const torso = part(body, 0, HIP, 0, () => {
-    b.round(0.46, 0.17, 0.31, 0.06, 0, 0.04, 0, JEANS);
-    b.round(0.56, 0.58, 0.37, 0.14, 0, 0.35, 0, HOODIE, { ao: 0.8 });
-    b.round(0.54, 0.09, 0.38, 0.03, 0, 0.1, 0, HOODIE_DARK);
-    b.round(0.34, 0.17, 0.05, 0.02, 0, 0.23, 0.19, HOODIE_DARK); // pouch pocket
-    for (const x of [-0.07, 0.07]) {
-      b.box(0.022, 0.2, 0.022, x, 0.48, 0.2, SOLE);
-      b.box(0.035, 0.045, 0.035, x, 0.37, 0.2, SOLE);
-    }
-    // hood, bunched behind the neck
-    b.round(0.46, 0.25, 0.2, 0.09, 0, 0.62, -0.2, HOODIE, { rx: -0.3, ao: 0.8 });
-    b.round(0.32, 0.1, 0.1, 0.04, 0, 0.72, -0.23, HOODIE_DARK, { rx: -0.3 });
-    const collar = new THREE.TorusGeometry(0.15, 0.055, 5, 12);
-    collar.rotateX(Math.PI / 2);
-    b.add(collar, 0, 0.65, 0.01, HOODIE_DARK);
-    // backpack and straps
-    b.round(0.43, 0.46, 0.23, 0.1, 0, 0.29, -0.3, PACK, { ao: 0.75 });
-    b.round(0.3, 0.18, 0.08, 0.03, 0, 0.19, -0.43, PACK_DARK);
-    b.box(0.2, 0.025, 0.02, 0, 0.45, -0.42, SOLE);
-    for (const x of [-0.18, 0.18]) {
-      b.box(0.075, 0.46, 0.03, x, 0.39, 0.19, PACK_DARK);
-      b.box(0.075, 0.03, 0.38, x, 0.645, 0, PACK_DARK);
-    }
-  });
-
-  const head = part(torso, 0, 0.66, 0.01, () => {
-    b.cyl(0.085, 0.095, 0.12, 8, 0, 0.03, 0, SKIN, { ao: 0.7 });
-    b.round(0.52, 0.48, 0.46, 0.17, 0, 0.3, 0, SKIN, { ao: 0.86 });
-    // hair: cap, back, sides and a swept fringe
-    b.round(0.57, 0.2, 0.52, 0.09, 0, 0.52, -0.025, HAIR);
-    b.round(0.55, 0.34, 0.18, 0.08, 0, 0.35, -0.19, HAIR, { ao: 0.75 });
-    for (const x of [-0.255, 0.255]) b.round(0.08, 0.23, 0.28, 0.03, x, 0.4, -0.06, HAIR);
-    b.round(0.36, 0.11, 0.13, 0.05, -0.07, 0.5, 0.2, HAIR, { rz: 0.18 });
-    b.round(0.18, 0.1, 0.11, 0.04, 0.17, 0.53, 0.19, HAIR, { rz: -0.35 });
-    for (const x of [-0.115, 0.115]) {
-      b.round(0.062, 0.082, 0.03, 0.012, x, 0.3, 0.23, 0x231c2e);
-      b.box(0.02, 0.02, 0.01, x + 0.014, 0.32, 0.248, 0xffffff, { bucket: 'glow' });
-      b.box(0.085, 0.025, 0.02, x, 0.385, 0.232, HAIR);
-      b.box(0.075, 0.035, 0.012, x * 1.5, 0.22, 0.229, 0xee9a88);
-      b.round(0.06, 0.1, 0.08, 0.025, x * 2.3, 0.27, 0, SKIN);
-    }
-    b.box(0.09, 0.022, 0.015, 0, 0.17, 0.231, 0x9a5250);
-  });
-
-  const legs = [-0.135, 0.135].map((x) => {
-    const thigh = part(body, x, HIP, 0, () => b.round(0.215, 0.39, 0.235, 0.07, 0, -0.17, 0, JEANS, { ao: 0.88 }));
-    const knee = part(thigh, 0, -0.34, 0, () => {
-      b.round(0.2, 0.31, 0.215, 0.06, 0, -0.13, 0, JEANS, { ao: 0.8 });
-      b.box(0.215, 0.055, 0.23, 0, -0.265, 0, 0x6c87b5); // turn-up
-      b.round(0.23, 0.12, 0.34, 0.05, 0, -0.32, 0.045, SHOE);
-      b.round(0.255, 0.07, 0.37, 0.025, 0, -0.368, 0.05, SOLE);
-      b.box(0.11, 0.015, 0.1, 0, -0.254, 0.09, SOLE, { rx: 0.18 });
-    });
-    return { thigh, knee };
-  });
-
-  const arms = [-0.365, 0.365].map((x) => {
-    const shoulder = part(torso, x, 0.53, 0, () => b.round(0.18, 0.34, 0.21, 0.08, 0, -0.12, 0, HOODIE, { ao: 0.86 }));
-    shoulder.rotation.z = Math.sign(x) * 0.08;
-    const elbow = part(shoulder, 0, -0.27, 0, () => {
-      b.round(0.165, 0.24, 0.19, 0.06, 0, -0.09, 0, HOODIE, { ao: 0.85 });
-      b.round(0.175, 0.065, 0.2, 0.025, 0, -0.2, 0, HOODIE_DARK);
-      b.round(0.13, 0.14, 0.15, 0.055, 0, -0.29, 0.005, SKIN);
-    });
-    return { shoulder, elbow };
-  });
-
-  const tool = (draw) => {
-    const group = part(arms[0].elbow, 0, -0.29, 0.03, () => {
-      b.cyl(0.03, 0.036, 0.68, 6, 0, 0, 0.27, 0xb98259, { rx: Math.PI / 2 });
-      b.cyl(0.042, 0.042, 0.18, 6, 0, 0, 0.02, 0x2c2d40, { rx: Math.PI / 2 });
-      draw();
-    });
-    group.visible = false;
-    return group;
+  /** Where in a swing clip the blow lands: just after the hand moves fastest. */
+  const hand = findNode(model, 'MiddleHand.R');
+  const strikeAt = (swing) => {
+    const points = trace(model, mixer, swing, hand);
+    // No wrap-around step: a clip that ends away from its first pose would win.
+    const speeds = points.slice(1).map((p, i) => p.distanceTo(points[i]));
+    const fastest = speeds.indexOf(Math.max(...speeds));
+    return ((fastest + 2) / points.length) * swing.duration;
   };
-  const tools = {
-    axe: tool(() => {
-      b.box(0.07, 0.26, 0.15, 0, -0.1, 0.54, 0xe56a55, { bucket: 'metal' });
-      b.box(0.045, 0.3, 0.1, 0, -0.24, 0.55, 0xe4e8ee, { bucket: 'metal' });
-      b.box(0.08, 0.1, 0.12, 0, 0.06, 0.54, 0x4a4d61, { bucket: 'metal' });
-    }),
-    pickaxe: tool(() => {
-      b.box(0.1, 0.13, 0.12, 0, 0, 0.6, 0xe9a63c, { bucket: 'metal' });
-      for (const s of [-1, 1]) {
-        b.box(0.07, 0.24, 0.08, 0, s * 0.16, 0.585, 0xaeb6c4, { bucket: 'metal', rx: -s * 0.18 });
-        b.cone(0.042, 0.14, 4, 0, s * 0.33, 0.54, 0xe4e8ee, { bucket: 'metal', rx: s > 0 ? -0.35 : Math.PI + 0.35 });
-      }
-    }),
+  const swing = clip('SwordSlash'); // the overhand chop serves for mining too
+  const strike = strikeAt(swing);
+
+  const tools = { axe: buildHatchet(materials), pickaxe: buildPickaxe(materials) };
+  Object.values(tools).forEach((tool) => grip(model, tool));
+
+  const actions = {
+    idle: mixer.clipAction(idle),
+    move: mixer.clipAction(gait),
+    swing: mixer.clipAction(swing),
   };
+  for (const action of Object.values(actions)) action.play().setEffectiveWeight(0);
+  actions.idle.setEffectiveWeight(1);
+  actions.move.timeScale = rate;
+  actions.swing.timeScale = 0; // scrubbed by hand, to stay in step with gather.js
+  const weights = { idle: 1, move: 0, swing: 0 };
 
-  // Soft contact shadow, so the feet always read as grounded.
-  b.decal(1.15, 1.15, 0, 0.022, 0, 0x090714, 'ao:round');
-  b.decal(0.7, 0.7, 0, 0.024, 0, 0x090714, 'ao:round');
-  root.add(b.build(materials.shared));
+  function animate(dt, { moving, tool, swingClock }) {
+    const state = moving ? 'move' : tool ? 'swing' : 'idle';
+    if (state === 'move' && weights.move === 0) actions.move.time = 0;
+    let total = 0;
+    for (const name in weights) {
+      weights[name] = THREE.MathUtils.clamp(weights[name] + (name === state ? dt : -dt) / FADE, 0, 1);
+      total += weights[name];
+    }
+    // Weights must sum to one, or the bind pose bleeds into the blend.
+    for (const name in weights) actions[name].setEffectiveWeight(weights[name] / total);
+    if (tool) {
+      const t = strike + ((swingClock - IMPACT) / SWING) * swing.duration;
+      actions.swing.time = THREE.MathUtils.euclideanModulo(t, swing.duration);
+    }
+    for (const [name, mesh] of Object.entries(tools)) mesh.visible = name === tool;
+    mixer.update(dt);
+  }
 
-  return { root, body, torso, head, legs, arms, tools };
+  return { model, animate };
 }
 
 export function createPlayer(grid, materials, start = SPAWN) {
-  const { root, body, torso, head, legs, arms, tools } = buildModel(materials);
+  // Usable at once: the character joins this group when it has loaded.
+  const root = new THREE.Group();
   root.position.set(start.x, heightAt(start.x, start.z), start.z);
-  root.scale.setScalar(SCALE);
+  root.add(buildBlobShadow(materials));
 
+  let character = null;
   let path = [];
   let onArrive = null;
   let action = null; // 'axe' | 'pickaxe' while gathering
   let heading = Math.PI / 5;
-  let stride = 0;
-  let gait = 0; // 0 standing, 1 walking
-  let clock = 0;
+  let clock = 0; // seconds since the current swing rhythm began
+  let slip = 0; // leftover swing phase, eased out after the rhythm restarts
   root.rotation.y = heading;
 
+  new GLTFLoader().load(
+    MODEL_URL,
+    (gltf) => {
+      try {
+        character = createCharacter(gltf, materials);
+        root.add(character.model);
+      } catch (error) {
+        console.error('Could not set up the player model:', error);
+      }
+    },
+    undefined,
+    (error) => console.error(`Could not load ${MODEL_URL}:`, error),
+  );
+
   function setAction(tool) {
+    // Restarting the same swing shouldn't make the arm jump.
+    slip = tool && tool === action ? THREE.MathUtils.euclideanModulo(clock + slip + SWING / 2, SWING) - SWING / 2 : 0;
     action = tool;
     clock = 0;
-    for (const [name, model] of Object.entries(tools)) model.visible = name === tool;
   }
 
   function follow(points, arrived = null) {
@@ -191,40 +298,8 @@ export function createPlayer(grid, materials, start = SPAWN) {
     root.rotation.y += turn * Math.min(1, dt * 14);
 
     clock += dt;
-    if (moving) stride += dt * 11;
-    gait += ((moving ? 1 : 0) - gait) * Math.min(1, dt * 12);
-    const wave = Math.sin(stride);
-    const breath = Math.sin(clock * 2.3);
-
-    legs.forEach(({ thigh, knee }, k) => {
-      const side = k ? -1 : 1;
-      thigh.rotation.x = wave * side * 0.65 * gait;
-      knee.rotation.x = Math.max(0, Math.cos(stride) * -side) * 1.05 * gait;
-    });
-    arms.forEach(({ shoulder, elbow }, k) => {
-      const side = k ? 1 : -1;
-      shoulder.rotation.x = wave * side * 0.6 * gait + breath * 0.03 * (1 - gait);
-      elbow.rotation.x = -0.12 - 0.5 * gait;
-    });
-    body.position.y = Math.abs(Math.cos(stride)) * 0.075 * gait + (breath - 1) * 0.008 * (1 - gait);
-    torso.rotation.x = 0.08 * gait;
-    torso.rotation.y = wave * 0.09 * gait;
-    torso.scale.y = 1 + breath * 0.012 * (1 - gait);
-    head.rotation.x = -0.04 * gait + breath * 0.015;
-    head.rotation.y = -torso.rotation.y + Math.sin(clock * 0.55) ** 3 * 0.35 * (1 - gait) * (action ? 0 : 1);
-
-    if (action) {
-      const t = (clock % 0.8) / 0.8;
-      const lift = t < 0.65 ? t / 0.65 : 1 - (t - 0.65) / 0.35; // slow raise, quick strike
-      arms[0].shoulder.rotation.x = -0.45 - lift * 1.9;
-      arms[0].elbow.rotation.x = -0.15 - lift * 0.45;
-      arms[1].shoulder.rotation.x = -0.45 - lift * 1.1;
-      arms[1].elbow.rotation.x = -0.5;
-      torso.rotation.x = (1 - lift) * 0.28 - 0.06;
-      torso.rotation.y = lift * 0.2;
-      legs[0].thigh.rotation.x = -0.25;
-      legs[1].thigh.rotation.x = 0.2;
-    }
+    slip *= Math.exp(-dt * 10);
+    character?.animate(dt, { moving, tool: action, swingClock: clock + slip });
   }
 
   return {

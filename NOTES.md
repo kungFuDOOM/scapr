@@ -65,3 +65,16 @@ Replaces chunk 1's runtime-spot notes: `resources.js`, `gather.js`, `visit()`, `
 - **Exchange**: `exchangePanel.js`, notice plus faux ticker from the shared `ui.market`; `exchange` action on the building and `quote-board`. Windows come from `windows.js`; DOM helpers are in `dom.js`.
 - The Downtown shop (still id `shop-bank`) now trades as Cash Corner (`SHOPS[].sign`). `visit-bank` and `read-quotes` are gone.
 - **QA**: `npcs`, `freezeNPCs`, `talkTo(id, {instant})`, `dialog`, `dialogContinue`, `dialogChoose`, `closeDialog`, `quests`, `startQuest`, `completeQuest`, `resetQuests`, `showQuest(id)`, `openBank`, `closeBank`, `bankPanel`, `setBankQuantity`, `bankDeposit`, `bankWithdraw`, `bankDepositAll`, `clearBank`, `openExchange`, `closeExchange`, `exchangeOpen`.
+
+## Chunk 6: performance, settings, polish
+
+- **Settings tab**: dock key `settings` (`ui.settingsPanel`), filled by `settingsPanel.js`: draw distance, quality note, Show FPS, two-step Reset save. `ui.onPanelClose(key, fn)` is new.
+- **Persistence**: `showFps` lives in `scaper.settings.v1`; draw distance in `scaper.drawDistance` (unset: medium, or low on touch with <= 4 cores or <= 3 GB, `defaultDrawDistance`). `storage.erase(SAVE_KEYS)` wipes progress and ignores later writes until reload; display settings stay.
+- **FPS**: `fps.js`, in `ui.topbar`; `tick(seconds)` each frame, text twice a second.
+- **Props**: gathering trees and rocks are instanced; other repeated props are merged (Downtown batch, 26-unit chunks). Nothing new needed there.
+- **NPCs**: `npcs.update(dt, focus, camera)` hides and stops posing skinned models outside the view; beyond 18 tiles they pose at 20 Hz.
+- **Water**: fountain hidden and still past 40 tiles; fishing ripples still past 36 unless they move or deplete; sea time frozen when out of draw range.
+- **Hot loops**: `toScreen` returns a shared object; player animate, traffic and occlusion no longer allocate their own temporaries per frame; HUD writes only on change. `sun.follow` reads the live shadow-map size.
+- **Unchanged**: touch pixel-ratio cap 1.75, no bloom on touch. NPC context verb is now 'Talk to'.
+- **QA**: `perfReport()` (async, in game), `frameCost()` (includes shadow pass; `stats` does not), `graphics`, `settings`, `openSettings`, `setShowFps`, `fps`, `fpsShown`, `defaultDrawDistance`, `resetSave` (reloads), `npcs[].inView`. Test ids: `draw-low|medium|high`, `show-fps`, `reset-save|cancel|confirm`.
+- **Not yet measured**: the budget (< 250 calls, < 250k triangles at medium, phone viewport) has not been checked in a browser for this chunk.

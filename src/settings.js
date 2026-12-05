@@ -1,4 +1,4 @@
-// Player settings that persist in localStorage. The UI toggle comes later.
+// The draw-distance setting, saved locally. Its buttons are in settingsPanel.js.
 import './storage.js'; // migrates old keys before the read below
 const KEY = 'scaper.drawDistance';
 
@@ -8,14 +8,21 @@ export const DRAW_DISTANCES = {
   medium: { fog: 0.0112, cull: 62 },
   high: { fog: 0.0085, cull: 92 },
 };
-const FALLBACK = 'medium';
+
+/** What a player who has never chosen gets: medium, or low on a weak phone. */
+export function defaultDrawDistance() {
+  const touch = window.matchMedia('(pointer: coarse)').matches;
+  // `deviceMemory` (GB) is not offered everywhere; assume plenty where it isn't.
+  const weak = (navigator.hardwareConcurrency ?? 8) <= 4 || (navigator.deviceMemory ?? 8) <= 3;
+  return touch && weak ? 'low' : 'medium';
+}
 
 function load() {
   try {
     const saved = localStorage.getItem(KEY);
-    return Object.hasOwn(DRAW_DISTANCES, saved) ? saved : FALLBACK;
+    return Object.hasOwn(DRAW_DISTANCES, saved) ? saved : defaultDrawDistance();
   } catch {
-    return FALLBACK; // storage can be unavailable in private modes
+    return defaultDrawDistance(); // storage can be unavailable in private modes
   }
 }
 

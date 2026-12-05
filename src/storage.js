@@ -31,7 +31,29 @@ export function read(key) {
   }
 }
 
+/** Everything that counts as progress. Display settings are not on the list. */
+export const SAVE_KEYS = ['scaper.character.v1', 'scaper.skills', 'scaper.bag', 'scaper.bank', 'scaper.quests'];
+
+const erased = new Set();
+
+/**
+ * Remove these keys for good. Later writes to them are ignored, so nothing still
+ * running can bring them back before the page reloads.
+ */
+export function erase(keys) {
+  for (const key of keys) {
+    erased.add(key);
+    memory.delete(key);
+    try {
+      window.localStorage.removeItem(key);
+    } catch {
+      // Storage is unavailable, so there is nothing saved to remove.
+    }
+  }
+}
+
 export function write(key, value) {
+  if (erased.has(key)) return;
   memory.set(key, value);
   try {
     window.localStorage.setItem(key, JSON.stringify(value));

@@ -24,7 +24,10 @@ import { createMarker } from './marker.js';
 import { createUI } from './ui.js';
 import { createMinimap } from './minimap.js';
 import { createScreens } from './screens.js';
-import { DEFAULT_APPEARANCE, loadCharacter, loadSettings } from './character.js';
+import { DEFAULT_APPEARANCE, loadCharacter, loadSettings, saveSettings } from './character.js';
+import { SAVE_KEYS, erase } from './storage.js';
+import { createSettingsPanel } from './settingsPanel.js';
+import { createFpsCounter } from './fps.js';
 import { SPAWN } from './world/layout.js';
 import { createZones } from './zones.js';
 import { installTestHook } from './testhook.js';
@@ -87,14 +90,15 @@ quests.onAnnounce((title, name, reward) => {
 });
 
 const projected = new THREE.Vector3();
-/** CSS-pixel position of a world point, as seen by the camera. */
+const screenSize = { width: 1, height: 1 }; // CSS px, kept by resize()
+const onScreen = { x: 0, y: 0, visible: false }; // reused: toScreen runs every frame
+/** CSS-pixel position of a world point, as seen by the camera. Returns a shared object. */
 function toScreen(x, y, z) {
   projected.set(x, y, z).project(view.camera);
-  return {
-    x: ((projected.x + 1) / 2) * container.clientWidth,
-    y: ((1 - projected.y) / 2) * container.clientHeight,
-    visible: Math.abs(projected.x) < 1.1 && Math.abs(projected.y) < 1.1 && Math.abs(projected.z) < 1, // false behind the camera
-  };
+  onScreen.x = ((projected.x + 1) / 2) * screenSize.width;
+  onScreen.y = ((1 - projected.y) / 2) * screenSize.height;
+  onScreen.visible = Math.abs(projected.x) < 1.1 && Math.abs(projected.y) < 1.1 && Math.abs(projected.z) < 1; // false behind the camera
+  return onScreen;
 }
 
 function floatAt(spot, text, kind, icon) {
@@ -242,6 +246,8 @@ function resize() {
   const pixelRatio = Math.min(window.devicePixelRatio, lowQuality() ? 1 : maxPixelRatio);
   renderer.setPixelRatio(pixelRatio);
   renderer.setSize(width, height, false);
+  screenSize.width = width;
+  screenSize.height = height;
   postfx?.setSize(width, height, pixelRatio);
   view.resize(width, height);
 }
@@ -262,7 +268,42 @@ function applyQuality() {
   world.scene.fog.color.copy(fogColor(Boolean(postfx)));
   world.setShadowSize(lowQuality() ? shadowSize / 2 : shadowSize);
   resize();
+  settingsPanel.render();
 }
+
+// ---- the Settings panel and the FPS counter
+
+const fps = createFpsCounter(ui.topbar);
+fps.show(settings.showFps);
+
+function setShowFps(value) {
+  settings.showFps = Boolean(value);
+  saveSettings(settings);
+  fps.show(settings.showFps);
+  settingsPanel.render();
+}
+
+function qualityNote() {
+  const ratio = Number(renderer.getPixelRatio().toFixed(2));
+  const bloom = postfx ? 'on' : touchDevice ? 'off on touch screens' : 'off';
+  return `${lowQuality() ? 'Low' : 'High'}: pixel ratio ${ratio}, bloom ${bloom}, shadow map ${world.shadowSize}. `
+    + 'Change it from Home, under Settings.';
+}
+
+/** Erase the save and start over. Display settings are kept. */
+function resetSave() {
+  erase(SAVE_KEYS);
+  location.reload();
+}
+
+const settingsPanel = createSettingsPanel(ui.settingsPanel, {
+  getShowFps: () => settings.showFps,
+  setShowFps,
+  qualityNote,
+  onReset: resetSave,
+});
+ui.onPanelClose('settings', settingsPanel.disarm);
+
 new ResizeObserver(resize).observe(container);
 window.addEventListener('resize', resize);
 applyQuality();
@@ -320,6 +361,7 @@ installTestHook({
   world, player, camera: view.camera, canvas: renderer.domElement, renderer, screens, ui, zones, teleport, walkTo,
   gather, gathering, lifecycle, skills, inventory, bank, menu, interactions, view, minimap,
   npcs, dialog, talk, quests, bankPanel, openBank, exchangePanel, openExchange,
+  fps, setShowFps, settings, resetSave, hasBloom: () => Boolean(postfx),
 });
 
 let last = performance.now();
@@ -331,10 +373,11 @@ renderer.setAnimationLoop((now) => {
   if (state === 'creator') return; // it covers the scene and draws its own preview
   const playing = state === 'game';
   watchFrameRate(elapsed);
+  fps.tick(elapsed);
   player.update(dt);
   world.update(dt, player.position, playing ? player.position : view.plaza);
   lifecycle.update(dt);
-  npcs.update(dt, playing ? player.position : view.plaza);
+  npcs.update(dt, playing ? player.position : view.plaza, view.camera);
   if (playing) {
     dialog.update();
     if (player.moving) bankPanel.close(); // walked away from the counter

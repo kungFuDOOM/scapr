@@ -12,6 +12,9 @@ import { dress } from './outfits.js';
 
 const SPEED = 1.25;
 const ACTIVE = 34; // tiles from the focus within which they move and animate
+const NEAR = 18; // within this the skeleton is posed every frame
+const FAR_STEP = 1 / 20; // seconds between poses beyond it
+const BOUND = 2.5; // radius of the sphere tested against the view, with room to spare
 const FADE = 0.25; // seconds to blend between standing and walking
 const PAUSE = [1.8, 6]; // seconds between strolls
 
@@ -45,6 +48,8 @@ export function createNPCs({ world, player, marker }) {
       walk: null,
       idle: null,
       stride: 0, // blend toward the walk clip, 0 to 1
+      posing: 0, // seconds of animation not yet applied to the skeleton
+      inView: true,
       get moving() { return npc.path.length > 0; },
     };
     root.rotation.y = npc.heading;
@@ -145,15 +150,30 @@ export function createNPCs({ world, player, marker }) {
     }
   }
 
-  /** `focus` is what the camera is looking at; distance is measured from it. */
-  function update(dt, focus) {
+  const frustum = new THREE.Frustum();
+  const viewProjection = new THREE.Matrix4();
+  const bound = new THREE.Sphere(new THREE.Vector3(), BOUND);
+
+  /**
+   * `focus` is what the camera is looking at; distance is measured from it.
+   * Skinned meshes cannot be culled by their own bounds, so those outside
+   * `camera`'s view are hidden (and not posed) here.
+   */
+  function update(dt, focus, camera) {
     const { cull } = drawDistance();
+    if (camera) {
+      // last frame's view, which the sphere's slack covers
+      frustum.setFromProjectionMatrix(viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    }
     for (let k = 0; k < list.length; k++) {
       const npc = list[k];
       const dx = npc.position.x - focus.x;
       const dz = npc.position.z - focus.z;
       const away = dx * dx + dz * dz;
       npc.root.visible = away < cull * cull;
+      bound.center.set(npc.position.x, npc.position.y + 1, npc.position.z);
+      npc.inView = npc.root.visible && (!camera || frustum.intersectsSphere(bound));
+      if (npc.character) npc.character.object.visible = npc.inView;
       if (away > ACTIVE * ACTIVE && !npc.held && !npc.talking) continue;
       if (npc.talking) face(npc, player.position.x, player.position.z);
       else if (!npc.held) {
@@ -172,9 +192,12 @@ export function createNPCs({ world, player, marker }) {
       if (!npc.character) continue;
       const goal = npc.path.length ? 1 : 0;
       npc.stride = Math.min(1, Math.max(0, npc.stride + (goal ? dt : -dt) / FADE));
+      npc.posing = Math.min(0.5, npc.posing + dt);
+      if (!npc.inView || (away > NEAR * NEAR && npc.posing < FAR_STEP)) continue;
       npc.walk.setEffectiveWeight(npc.stride);
       npc.idle.setEffectiveWeight(1 - npc.stride);
-      npc.character.update(dt);
+      npc.character.update(npc.posing);
+      npc.posing = 0;
     }
   }
 
@@ -184,7 +207,7 @@ export function createNPCs({ world, player, marker }) {
    */
   function register({ talk, bank }) {
     for (const npc of list) {
-      const actions = [{ id: 'talk', verb: 'Talk-to', run: () => talk(npc) }];
+      const actions = [{ id: 'talk', verb: 'Talk to', run: () => talk(npc) }];
       if (npc.def.bank) actions.push({ id: 'bank', verb: 'Bank', run: () => bank(npc) });
       entities.add({ id: npc.id, kind: 'npc', name: npc.name, examine: NPC_EXAMINE[npc.id], actions, position: npc.position, size: [0.95, 1.85] });
     }

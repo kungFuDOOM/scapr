@@ -116,7 +116,7 @@ function grip(model, tool) {
 
 /**
  * Fit a freshly built character for play: measure its gait and swing, hand it
- * the tools. Returns `animate(dt, state)`.
+ * the tools. Returns `animate(dt, moving, tool, swingClock)`.
  */
 function createRig({ model, mixer, clip }, tools) {
   mixer.stopAllAction(); // measurements need one clip at a time
@@ -153,22 +153,26 @@ function createRig({ model, mixer, clip }, tools) {
   actions.swing.timeScale = 0; // scrubbed by hand, to stay in step with gather/system.js
   const weights = { idle: 1, move: 0, swing: 0 };
   mixer.update(0);
+  // Listed once: `animate` runs every frame and should not allocate.
+  const states = Object.keys(weights);
+  const held = Object.entries(tools);
 
-  return function animate(dt, { moving, tool, swingClock }) {
+  return function animate(dt, moving, tool, swingClock) {
     const state = moving ? 'move' : SWUNG.has(tool) ? 'swing' : 'idle';
     if (state === 'move' && weights.move === 0) actions.move.time = 0;
     let total = 0;
-    for (const name in weights) {
+    for (let k = 0; k < states.length; k++) {
+      const name = states[k];
       weights[name] = THREE.MathUtils.clamp(weights[name] + (name === state ? dt : -dt) / FADE, 0, 1);
       total += weights[name];
     }
     // Weights must sum to one, or the bind pose bleeds into the blend.
-    for (const name in weights) actions[name].setEffectiveWeight(weights[name] / total);
+    for (let k = 0; k < states.length; k++) actions[states[k]].setEffectiveWeight(weights[states[k]] / total);
     if (tool) {
       const t = strike + ((swingClock - IMPACT) / SWING) * swing.duration;
       actions.swing.time = THREE.MathUtils.euclideanModulo(t, swing.duration);
     }
-    for (const [name, mesh] of Object.entries(tools)) mesh.visible = name === tool;
+    for (let k = 0; k < held.length; k++) held[k][1].visible = held[k][0] === tool;
     mixer.update(dt);
   };
 }
@@ -282,7 +286,7 @@ export function createPlayer(grid, materials, start = SPAWN, appearance = DEFAUL
 
     clock += dt;
     slip *= Math.exp(-dt * 10);
-    animate?.(dt, { moving, tool: action, swingClock: clock + slip });
+    animate?.(dt, moving, action, clock + slip);
   }
 
   return {

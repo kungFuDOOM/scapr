@@ -199,7 +199,7 @@ button:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
   bottom: calc(var(--gap) + var(--safe-b));
   transform: translateX(-50%);
   display: grid;
-  grid-template-columns: repeat(6, 74px);
+  grid-template-columns: repeat(7, 74px);
   gap: 4px;
   height: var(--dock-h);
   padding: 6px;
@@ -228,6 +228,7 @@ button:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
 .glyph.quests { background: linear-gradient(145deg, #d8f5a2, #8fce6a); }
 .glyph.market { background: linear-gradient(145deg, #c9c2ff, #8a86ee); }
 .glyph.log { background: linear-gradient(145deg, #ffc0ae, #f47a6c); }
+.glyph.settings { background: linear-gradient(145deg, #bfe3ff, #6fa8e6); }
 .glyph.home { background: linear-gradient(145deg, #f4eef9, #b9b6d8); }
 .app .label { font-size: 10.5px; font-weight: 600; color: var(--muted); pointer-events: none; }
 .app[aria-pressed="true"] .label { color: var(--ink); }
@@ -328,6 +329,17 @@ button:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
 .log li { padding: 3px 0 3px 10px; border-left: 2px solid rgba(255, 255, 255, 0.16); margin-bottom: 3px; }
 .log li.good { border-color: var(--teal); color: #b9fbe9; }
 .log li.warn { border-color: var(--coral); color: #ffc2b2; }
+
+/* ---- in-game settings panel (rows share the home dialog's .setting look) */
+.panel.settings .panel-body { display: flex; flex-direction: column; gap: 6px; }
+.panel.settings .setting { flex: none; min-height: 48px; }
+.panel.settings .segmented button { padding: 0 10px; }
+.panel.settings .quality-note { flex-direction: column; align-items: flex-start; gap: 3px; min-height: 0; }
+.quality-note small { color: var(--muted); font-size: 11px; font-weight: 500; }
+.reset-actions { display: flex; gap: 6px; margin-left: auto; }
+
+/* ---- FPS counter, in the top bar beside the brand */
+.fps { flex: none; align-self: center; padding: 3px 8px; font-size: 11px; font-weight: 700; white-space: nowrap; border-radius: 9px; }
 
 /* ---- message feed: the newest lines, bottom left above the dock */
 .feed {
@@ -628,8 +640,11 @@ button:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
   .slot-left, .slot-right { width: 100%; }
   .slot-right { padding-top: 0; }
   .status { left: calc(var(--gap) + var(--safe-l)); transform: none; width: min(210px, calc(100% - var(--map) - var(--gap) * 3 - 8px)); }
-  .dock { left: calc(var(--gap) + var(--safe-l)); right: calc(var(--gap) + var(--safe-r)); transform: none; grid-template-columns: repeat(6, 1fr); gap: 2px; }
-  .app .label { font-size: 10px; }
+  .dock { left: calc(var(--gap) + var(--safe-l)); right: calc(var(--gap) + var(--safe-r)); transform: none; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 1px; padding: 6px 4px; }
+  .app .label { font-size: 9.5px; letter-spacing: -0.01em; }
+  .glyph { width: 34px; height: 34px; }
+  /* the brand gives up some padding so the FPS counter fits beside it */
+  .brand { gap: 7px; padding: 0 10px 0 7px; }
   .status { top: calc(70px + var(--safe-t)); }
   .toast { top: calc(134px + var(--safe-t)); width: calc(100% - 24px); }
   .skills .panel-body { grid-template-columns: 1fr 1fr; }
@@ -654,7 +669,7 @@ button:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
   :root { --gap: 8px; --dock-h: 54px; --map: 96px; }
   .minimap canvas { border-radius: 50%; }
   .north { left: -8px; bottom: -4px; width: 30px; height: 30px; padding: 2px; }
-  .dock { grid-template-columns: repeat(6, 58px); padding: 4px; border-radius: 19px; }
+  .dock { grid-template-columns: repeat(7, 56px); padding: 4px; border-radius: 19px; }
   .app { gap: 1px; border-radius: 14px; }
   .glyph { width: 27px; height: 27px; padding: 5px; border-radius: 9px; }
   .app .label { font-size: 9.5px; line-height: 1.1; }
@@ -690,10 +705,14 @@ button:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
   /* activity and messages sit on the left, clear of the panels */
   .status, .toast { left: calc(var(--gap) + var(--safe-l)); }
   .status { top: calc(64px + var(--safe-t)); transform: none; }
-  .toast { top: calc(120px + var(--safe-t)); max-width: min(300px, calc(100% - 380px)); text-align: left; transform: translateY(-6px); }
+  .toast { top: calc(140px + var(--safe-t)); max-width: min(300px, calc(100% - 380px)); text-align: left; transform: translateY(-6px); }
   .toast.show { transform: none; }
   /* an open panel sits further left than it did, so make more room beside it */
   .panel-open .feed, .panel-open .toast { max-width: calc(100% - 380px - var(--map) - var(--gap)); }
+  /* a tall conversation reaches the banner's usual place: lift the banner clear */
+  .dialog-open .banner { top: calc(var(--gap) + var(--safe-t)); }
+  .panel.settings .panel-body { gap: 4px; }
+  .panel.settings .setting { min-height: 40px; padding: 5px 10px; }
 }
 
 @keyframes banner-still { 0%, 100% { opacity: 0; } 10%, 85% { opacity: 1; } }

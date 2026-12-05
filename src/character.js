@@ -42,7 +42,7 @@ export const DEFAULT_APPEARANCE = Object.freeze({
   name: 'Scaper',
 });
 
-const DEFAULT_SETTINGS = Object.freeze({ quality: 'high', sound: true });
+const DEFAULT_SETTINGS = Object.freeze({ quality: 'high', sound: true, showFps: false });
 
 /** Returns a message for a bad name, or '' if it is fine. */
 export function nameError(name) {
@@ -77,6 +77,7 @@ export function loadSettings() {
   return {
     quality: data?.quality === 'low' ? 'low' : DEFAULT_SETTINGS.quality,
     sound: typeof data?.sound === 'boolean' ? data.sound : DEFAULT_SETTINGS.sound,
+    showFps: data?.showFps === true,
   };
 }
 

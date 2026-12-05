@@ -17,9 +17,10 @@ export function createSun(shadowSize) {
 
   const right = new THREE.Vector3(0, 1, 0).cross(SUN_DIR).normalize();
   const up = new THREE.Vector3().crossVectors(SUN_DIR, right).normalize();
-  const texel = (REACH * 2) / shadowSize;
 
   function follow(position) {
+    // Read each time: the graphics setting can resize the map.
+    const texel = (REACH * 2) / light.shadow.mapSize.x;
     const a = position.x * right.x + position.z * right.z;
     const b = position.x * up.x + position.z * up.z;
     light.target.position.set(position.x, 0, position.z)

@@ -235,6 +235,7 @@ export function createSea() {
 
 const RINGS = 3;
 const BUBBLES = 4;
+const RIPPLE_REACH = 36; // tiles from the focus within which the markers move
 
 /**
  * Rings and bubbles over every fishing spot, in two instanced meshes, coloured
@@ -264,11 +265,26 @@ export function createFishingMarkers(spots, locations) {
     for (let k = 0; k < BUBBLES; k++) bubbles.setColorAt(s * BUBBLES + k, color);
   });
 
-  function update(time) {
+  // Where each spot was last drawn, so a far one is redrawn only if it changes.
+  const drawn = spots.map(() => ({ x: NaN, z: NaN, shown: -1 }));
+
+  /** Without a `focus`, everything is drawn. */
+  function update(time, focus) {
     if (!group.visible) return;
+    let touched = false;
     for (let s = 0; s < spots.length; s++) {
       const { x, z, depleted } = spots[s];
       const shown = depleted ? 0 : 1;
+      const last = drawn[s];
+      if (focus && last.x === x && last.z === z && last.shown === shown) {
+        const dx = x - focus.x;
+        const dz = z - focus.z;
+        if (!shown || dx * dx + dz * dz > RIPPLE_REACH * RIPPLE_REACH) continue; // left still
+      }
+      last.x = x;
+      last.z = z;
+      last.shown = shown;
+      touched = true;
       for (let k = 0; k < RINGS; k++) {
         const t = (time * 0.55 + k / RINGS + s * 0.17) % 1;
         const n = s * RINGS + k;
@@ -287,6 +303,7 @@ export function createFishingMarkers(spots, locations) {
         bubbles.setMatrixAt(s * BUBBLES + k, dummy.matrix);
       }
     }
+    if (!touched) return;
     rings.instanceMatrix.needsUpdate = bubbles.instanceMatrix.needsUpdate = true;
     rings.instanceColor.needsUpdate = true;
   }

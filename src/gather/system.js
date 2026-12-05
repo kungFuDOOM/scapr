@@ -38,7 +38,7 @@ export function createGathering({ player, grid, skills, inventory, lifecycle, ui
     if (tooLow(def)) return log(gate(def), 'warn');
     if (!inventory.canAdd(def.item)) return bagFull();
     player.setAction(def.tool);
-    job = { node, elapsed: 0, swung: 0 };
+    job = { node, elapsed: 0, swung: 0, status: `${def.verb}…` };
     log(`${def.start} ${def.name.toLowerCase()}.`);
   }
 
@@ -102,7 +102,7 @@ export function createGathering({ player, grid, skills, inventory, lifecycle, ui
       job.swung = strikes;
       node.shake?.();
     }
-    ui.setStatus(`${def.verb}…`, Math.min(1, job.elapsed / TICK), def.skill);
+    ui.setStatus(job.status, Math.min(1, job.elapsed / TICK), def.skill);
     if (job.elapsed < TICK) return;
     job.elapsed -= TICK;
     job.swung = 0;

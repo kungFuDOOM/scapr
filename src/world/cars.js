@@ -230,6 +230,13 @@ export function createTraffic(materials) {
   }
 
   const crossing = new Set(); // cars currently granted the intersection
+  /** May `car` enter, given who already has? (No allocation: it runs every frame.) */
+  function junctionFree(car) {
+    for (let k = 0; k < cars.length; k++) {
+      if (cars[k].axis !== car.axis && crossing.has(cars[k])) return false;
+    }
+    return true;
+  }
 
   /** Half circle from the southbound lane round to the northbound one. */
   function turnRound(car, dt) {
@@ -247,7 +254,8 @@ export function createTraffic(materials) {
 
   function update(dt, player) {
     const { cull } = drawDistance();
-    for (const car of cars) {
+    for (let k = 0; k < cars.length; k++) {
+      const car = cars[k];
       const { position } = car.model;
       car.model.visible = Math.hypot(position.x - player.x, position.z - player.z) < cull;
       if (car.turn !== null) {
@@ -255,14 +263,15 @@ export function createTraffic(materials) {
         continue;
       }
       const along = car.axis === 'x';
-      const [lo, hi] = along ? [NS_ROAD.x0, NS_ROAD.x1] : [EW_ROAD.z0, EW_ROAD.z1];
+      const lo = along ? NS_ROAD.x0 : EW_ROAD.z0;
+      const hi = along ? NS_ROAD.x1 : EW_ROAD.z1;
       const front = car.pos + car.dir * car.half;
       const gap = car.dir > 0 ? lo - front : front - hi; // distance to the junction
       const past = car.dir > 0 ? car.pos - car.half > hi : car.pos + car.half < lo;
       let desired = car.cruise;
       if (past || gap > 4) crossing.delete(car);
       else if (!crossing.has(car)) {
-        if ([...crossing].every((other) => other.axis === car.axis)) crossing.add(car);
+        if (junctionFree(car)) crossing.add(car);
         else desired *= THREE.MathUtils.clamp((gap - 1.9) / 2, 0, 1);
       }
       // Stop politely for the player, measured from the front bumper.

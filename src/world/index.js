@@ -18,13 +18,15 @@ import { buildPark } from './park.js';
 import { buildQuarry } from './quarry.js';
 import { buildMarketSquare } from './marketSquare.js';
 import { createSpots } from './spots.js';
-import { FISHING_LOCATIONS, OUTSKIRTS } from './districts.js';
+import { FISHING_LOCATIONS, OUTSKIRTS, WATER } from './districts.js';
+import { FOUNTAIN } from './layout.js';
 import { drawDistance, onDrawDistance } from '../settings.js';
 import { createEntities, registerLandmarks, registerNodes } from '../entities.js';
 
 // A building's volume still counts when the wall hit is this close to it:
 // awnings and canopies stick out past the footprint.
 const WALL_SLACK = 1;
+const FOUNTAIN_REACH = 40; // tiles from the focus within which the fountain plays
 
 export function createWorld({ renderer, shadowSize = 2048, textureSize = 2048, postProcessed = false }) {
   const scene = new THREE.Scene();
@@ -122,9 +124,13 @@ export function createWorld({ renderer, shadowSize = 2048, textureSize = 2048, p
     time += dt;
     culler.update(focus);
     sun.follow(focus);
-    if (downtown.visible) water.update(time);
-    sea.update(time);
-    fishing.update(time);
+    // Water is only animated where it can be made out through the haze.
+    const dx = FOUNTAIN.x - focus.x;
+    const dz = FOUNTAIN.z - focus.z;
+    water.group.visible = dx * dx + dz * dz < FOUNTAIN_REACH * FOUNTAIN_REACH;
+    if (water.group.visible && downtown.visible) water.update(time);
+    if (WATER.z0 - focus.z < drawDistance().cull) sea.update(time);
+    fishing.update(time, focus);
     materials.update(time);
     // Cars give way to a player near the view; they are only drawn near what they are given.
     const nearby = Math.hypot(playerPosition.x - focus.x, playerPosition.z - focus.z) < drawDistance().cull / 2;
@@ -141,5 +147,11 @@ export function createWorld({ renderer, shadowSize = 2048, textureSize = 2048, p
     shadow.map = null;
   }
 
-  return { scene, grid, materials, spots, entities, culler, pick, update, setShadowSize, fadeOccluders: occluders.update };
+  return {
+    scene, grid, materials, spots, entities, culler, pick, update, setShadowSize, fadeOccluders: occluders.update,
+    get shadowSize() { return sun.light.shadow.mapSize.x; },
+    /** Where the shadow box is centred, and whether the fountain is playing. For tests. */
+    get shadowCenter() { return { x: sun.light.target.position.x, z: sun.light.target.position.z }; },
+    get fountainActive() { return water.group.visible; },
+  };
 }

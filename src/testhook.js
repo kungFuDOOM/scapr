@@ -9,14 +9,25 @@ import { SLOTS } from './inventory.js';
 import { ITEMS } from './items.js';
 import { history, log } from './messages.js';
 import { DIALOGS } from './dialog/trees.js';
-import { getDrawDistance, setDrawDistance } from './settings.js';
+import { defaultDrawDistance, getDrawDistance, setDrawDistance } from './settings.js';
+
+/** Where `perfReport` measures: [name, x, z], at least two to a district. */
+const PERF_SPOTS = [
+  ['plaza', 4, 5], ['junction', -6, -3], ['harbor', 12, 31], ['pier', 8, 46], ['park', 36, 6],
+  ['wood', 40, -30], ['quarry', -40, 15], ['quarryNorth', -40, -5], ['market', -6, -33], ['marketEast', 8, -36],
+];
 
 export function installTestHook({
   world, player, camera, canvas, renderer, screens, ui, zones, teleport, walkTo,
   gather, gathering, lifecycle, skills, inventory, bank, menu, interactions, view, minimap,
   npcs, dialog, talk, quests, bankPanel, openBank, exchangePanel, openExchange,
+  fps, setShowFps, settings, resetSave, hasBloom,
 }) {
   const point = new THREE.Vector3();
+  const nextFrames = (n) => new Promise((resolve) => {
+    const step = () => (n-- > 0 ? requestAnimationFrame(step) : resolve());
+    step();
+  });
   const distance = (n) => Math.hypot(n.x - player.position.x, n.z - player.position.z);
   const byId = (id) => world.spots.list.find((s) => s.id === id);
 
@@ -245,13 +256,13 @@ export function installTestHook({
       return npcs.list.map((n) => ({
         id: n.id, name: n.name, district: n.def.district, x: n.position.x, z: n.position.z,
         home: { ...n.home }, radius: n.def.radius, moving: n.moving, talking: n.talking, held: n.held,
-        loaded: Boolean(n.character), visible: n.root.visible,
+        loaded: Boolean(n.character), visible: n.root.visible, inView: n.inView,
       }));
     },
     /** Hold everyone still (true) or let them potter again (false). */
     freezeNPCs: npcs.freeze,
     /**
-     * As if "Talk-to" was chosen ('npc:ranger' or 'ranger'): walk over, then the
+     * As if "Talk to" was chosen ('npc:ranger' or 'ranger'): walk over, then the
      * dialog opens. `instant: true` teleports beside them and opens it now.
      */
     talkTo(id, { instant = false } = {}) {
@@ -312,5 +323,61 @@ export function installTestHook({
         chunks: world.culler.total,
       };
     },
+    /** { calls, triangles } for one frame, shadow pass included (`stats` leaves it out). */
+    frameCost() {
+      const { info } = renderer;
+      info.autoReset = false;
+      info.reset();
+      renderer.render(world.scene, camera);
+      const cost = { calls: info.render.calls, triangles: info.render.triangles };
+      info.autoReset = true;
+      return cost;
+    },
+    /**
+     * Tour the city, looking four ways from each spot, and return the worst
+     * `stats` and `frameCost` seen at each and overall. Puts the player back.
+     * Call it in the game, on the viewport and draw distance of interest.
+     */
+    async perfReport() {
+      if (screens.state !== 'game') return null;
+      const home = { x: player.position.x, z: player.position.z };
+      const worst = { calls: 0, triangles: 0, totalCalls: 0, totalTriangles: 0 };
+      const spots = [];
+      for (const [name, x, z] of PERF_SPOTS) {
+        teleport(x, z);
+        const here = { name, calls: 0, triangles: 0, totalCalls: 0, totalTriangles: 0 };
+        for (let turn = 0; turn < 4; turn++) {
+          view.twist(Math.PI / 2);
+          view.snap();
+          await nextFrames(3);
+          const { calls, triangles } = window.__scapr.stats;
+          const total = window.__scapr.frameCost();
+          const seen = { calls, triangles, totalCalls: total.calls, totalTriangles: total.triangles };
+          for (const key in seen) {
+            here[key] = Math.max(here[key], seen[key]);
+            worst[key] = Math.max(worst[key], seen[key]);
+          }
+        }
+        spots.push(here);
+      }
+      teleport(home.x, home.z);
+      return { drawDistance: getDrawDistance(), worst, spots };
+    },
+
+    // ---- settings
+    openSettings: () => ui.openPanel('settings'),
+    defaultDrawDistance,
+    get fps() { return fps.value; },
+    get fpsShown() { return fps.visible; },
+    setShowFps,
+    get settings() { return { ...settings, drawDistance: getDrawDistance() }; },
+    get graphics() {
+      return {
+        pixelRatio: renderer.getPixelRatio(), bloom: hasBloom(), shadowMapSize: world.shadowSize,
+        shadowCenter: world.shadowCenter, fountainActive: world.fountainActive,
+      };
+    },
+    /** Erase progress and reload, as the Settings button does once confirmed. */
+    resetSave,
   };
 }

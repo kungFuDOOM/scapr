@@ -218,10 +218,13 @@ export function createUI(root, { skills, inventory, quests, onHome }) {
     while (feed.children.length > FEED_LINES) feed.firstChild.remove();
   }
 
+  // ---- settings: filled by settingsPanel.js
+  const settings = panel('settings', 'Settings', sideSlot);
+
   // ---- dock. Large screens keep the log beside one other panel; small screens
   // show a single panel at a time.
   const dock = el('nav', 'dock glass', root);
-  for (const key of ['skills', 'bag', 'quests', 'market', 'log']) {
+  for (const key of ['skills', 'bag', 'quests', 'market', 'log', 'settings']) {
     const p = panels[key];
     p.button = button('app', dock, '', () => setOpen(key, p.node.hidden));
     p.button.setAttribute('aria-controls', p.node.id);
@@ -240,7 +243,9 @@ export function createUI(root, { skills, inventory, quests, onHome }) {
     // The feed gets out of the way of the log, and of sheets on small screens.
     root.classList.toggle('log-open', !panels.log.node.hidden);
     root.classList.toggle('panel-open', Object.values(panels).some((other) => !other.node.hidden));
+    if (!open) closers.get(key)?.();
   }
+  const closers = new Map(); // panel key -> told when that panel is put away
   function setOpen(key, open) {
     if (open) {
       for (const other of Object.keys(panels)) {
@@ -296,15 +301,20 @@ export function createUI(root, { skills, inventory, quests, onHome }) {
   }
 
   let statusSkill = '';
+  let statusPercent = -1;
   function setStatus(text, progress = 0, skill = '') {
-    status.hidden = !text;
+    if (status.hidden === Boolean(text)) status.hidden = !text;
     if (!text) return;
     if (statusText.textContent !== text) statusText.textContent = text;
     if (skill !== statusSkill) {
       statusSkill = skill;
       statusIcon.innerHTML = ICONS[skill] ?? '';
     }
-    statusFill.style.width = `${progress * 100}%`;
+    // Called every frame while gathering: touch the DOM only on a visible change.
+    const percent = Math.round(progress * 100);
+    if (percent === statusPercent) return;
+    statusPercent = percent;
+    statusFill.style.width = `${percent}%`;
   }
 
   /** Rising pill at a screen position. */
@@ -324,10 +334,15 @@ export function createUI(root, { skills, inventory, quests, onHome }) {
     nameplate.textContent = name;
   }
 
+  let nameX = NaN;
+  let nameY = NaN;
   /** Centre the name above a screen position, or hide it when `spot` is null. */
   function placeNameplate(spot) {
-    nameplate.hidden = !spot;
-    if (spot) nameplate.style.transform = `translate(${spot.x.toFixed(1)}px, ${spot.y.toFixed(1)}px) translate(-50%, -100%)`;
+    if (nameplate.hidden === Boolean(spot)) nameplate.hidden = !spot;
+    if (!spot || (Math.abs(spot.x - nameX) < 0.1 && Math.abs(spot.y - nameY) < 0.1)) return;
+    nameX = spot.x;
+    nameY = spot.y;
+    nameplate.style.transform = `translate(${nameX.toFixed(1)}px, ${nameY.toFixed(1)}px) translate(-50%, -100%)`;
   }
 
   /** For tests and later features: open or close a dock panel by key. */
@@ -338,7 +353,10 @@ export function createUI(root, { skills, inventory, quests, onHome }) {
   };
 
   return {
-    corner, market, questList, toast: showToast, notice, setStatus, floatText, setPlayerName, placeNameplate,
+    topbar: top, corner, market, questList, settingsPanel: settings,
+    /** `fn()` whenever the panel `key` is put away (or found already closed). */
+    onPanelClose: (key, fn) => closers.set(key, fn),
+    toast: showToast, notice, setStatus, floatText, setPlayerName, placeNameplate,
     showBanner, hideBanner, openPanel, closePanels: closeAll,
   };
 }

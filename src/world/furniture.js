@@ -1,18 +1,17 @@
 // Street furniture models, several of each. They are drawn at the batch origin
 // and merged into the scenery, so extra styles cost no extra draw calls.
-import { decorTree } from './flora.js';
 
-const DARK = 0x2c2d40;
-const STEEL = 0x747b8e;
-const STONE = 0xd2c4b6;
-const WOOD = 0xb67a58;
-const TEAL = 0x2f7f83;
-const CORAL = 0xdd7260;
-const AMBER = 0xeaa740;
-const WARM = 0xffc17a;
-const IRON = 0x2f4a48;
+const DARK = 0x292a27;
+const STEEL = 0x6e736f;
+const STONE = 0x948f82;
+const WOOD = 0x7d6246;
+const TEAL = 0x3f5a54;
+const CORAL = 0x8a503e;
+const AMBER = 0xa8802f;
+const WARM = 0xd9a968;
+const IRON = 0x2f3a34;
 const HALF_PI = Math.PI / 2;
-const FLOWERS = [CORAL, 0xf6d58a, 0xf3ece4, 0xc58fc4];
+const FLOWERS = [0xb0a678, 0x9a8c4a, 0x8a8466]; // seed heads more than blooms
 
 /** Street lights. The head reaches toward +z; returns how far the pool sits. */
 export const LIGHTS = {
@@ -96,7 +95,7 @@ function bloom(b, rng, x, y, z, spread, n) {
 }
 
 const bush = (b, rng, x, y, z, r) =>
-  b.ico(r, 0, x, y, z, rng.pick([0x5f8f68, 0x78a06a, 0x4d8070]), { bucket: 'leaf', ao: 0.55, jitter: 0.18, ry: rng() * 6 });
+  b.ico(r, 0, x, y, z, rng.pick([0x445a34, 0x586438, 0x3a4c36]), { bucket: 'leaf', ao: 0.55, jitter: 0.18, ry: rng() * 6 });
 
 /** Planters; all stay within one walk tile. */
 export const PLANTERS = {
@@ -120,16 +119,24 @@ export const PLANTERS = {
     for (const x of [-0.3, 0, 0.3]) bush(b, rng, x, 0.57, 0, 0.17);
     bloom(b, rng, 0, 0.66, 0, 0.35, 7);
   },
+  /** Once a clipped shrub; now a concrete tub gone to scrub. */
   topiary(b, rng, hex) {
-    b.box(0.6, 0.6, 0.6, 0, 0.3, 0, hex, { ao: 0.7 });
-    b.box(0.68, 0.08, 0.68, 0, 0.62, 0, STONE);
-    b.cyl(0.04, 0.05, 0.9, 5, 0, 1.05, 0, 0x6b4a42);
-    for (const [y, r] of [[1.0, 0.3], [1.5, 0.22], [1.87, 0.14]]) b.ico(r, 1, 0, y, 0, 0x4d8070, { bucket: 'leaf', ao: 0.55 });
+    b.box(0.78, 0.55, 0.78, 0, 0.27, 0, hex, { ao: 0.65, tex: 'concrete' });
+    b.box(0.86, 0.1, 0.86, 0, 0.58, 0, STONE, { tex: 'concrete' });
+    bush(b, rng, -0.08, 0.72, 0.04, 0.25);
+    bush(b, rng, 0.2, 0.66, -0.15, 0.15);
+    b.cyl(0.015, 0.025, 0.7, 4, 0.1, 0.95, 0.08, 0x5a4636, { rz: -0.3 });
   },
-  tree(b, rng, hex) {
-    b.cyl(0.46, 0.42, 0.44, 8, 0, 0.22, 0, hex, { ao: 0.72 });
-    b.cyl(0.38, 0.38, 0.04, 8, 0, 0.45, 0, 0x4d3a3c);
-    decorTree(b, rng.pick(['palm', 'columnar', 'blossom']), 0, 0.4, 0, rng.range(0.68, 0.82), rng);
+  /** Not a planter at all: a dented street cabinet on a concrete plinth. */
+  utility(b, rng) {
+    b.box(0.86, 0.12, 0.6, 0, 0.06, 0, STONE, { tex: 'concrete' });
+    b.box(0.72, 1.02, 0.44, 0, 0.63, 0, 0x626a60, { ao: 0.65, jitter: 0.1, tex: 'concrete' });
+    b.box(0.8, 0.08, 0.52, 0, 1.17, 0, 0x494f49, { rx: 0.08 });
+    b.box(0.03, 0.88, 0.02, 0, 0.62, 0.23, DARK);
+    for (const y of [0.9, 0.96, 1.02]) b.box(0.24, 0.025, 0.02, -0.18, y, 0.23, DARK);
+    b.box(0.2, 0.16, 0.015, 0.18, 0.86, 0.228, AMBER);
+    b.box(rng.range(0.18, 0.3), 0.2, 0.012, rng.range(-0.15, 0.15), 0.45, 0.228, 0xa8a290, { rz: rng.range(-0.2, 0.2) });
+    b.cyl(0.025, 0.025, 0.9, 4, 0.4, 0.5, -0.1, DARK, { bucket: 'metal' });
   },
 };
 
@@ -175,29 +182,25 @@ export const PATH_LAMPS = [
   },
 ];
 
-/** Café table with two seats under a 'square' or 'dome' parasol. */
+/** A cheap pavement table with odd seats; 'square' ones get a patched tarp. */
 export function cafeTable(b, shape, hex) {
-  b.cyl(0.34, 0.34, 0.05, 12, 0, 0.72, 0, 0xf0e2cf);
-  b.cyl(0.035, 0.035, 2, 6, 0, 1, 0, STEEL, { bucket: 'metal' });
-  b.cyl(0.22, 0.24, 0.05, 10, 0, 0.03, 0, DARK);
+  b.cyl(0.34, 0.34, 0.05, 7, 0, 0.72, 0, 0x8d877a, { rz: 0.05, jitter: 0.2 });
+  b.cyl(0.035, 0.035, 0.72, 5, 0, 0.36, 0, STEEL, { bucket: 'metal' });
+  b.box(0.42, 0.05, 0.42, 0, 0.03, 0, DARK, { ry: 0.5 });
   if (shape === 'square') {
-    b.cone(0.82, 0.3, 4, 0, 2.1, 0, hex, { ry: Math.PI / 4 });
-    b.box(1.18, 0.09, 1.18, 0, 1.93, 0, 0xf3ead9);
-  } else {
-    b.ico(0.7, 1, 0, 1.98, 0, hex, { scale: [1, 0.5, 1] });
-    b.ico(0.08, 0, 0, 2.38, 0, 0xf3ead9);
+    // a tarp sagging off a bent pole
+    b.cyl(0.03, 0.03, 1.3, 5, 0.03, 1.36, 0, STEEL, { bucket: 'metal', rz: -0.05 });
+    b.box(1.14, 0.05, 1.02, 0.07, 2, 0, hex, { rz: -0.13, rx: 0.07, jitter: 0.16, tex: 'plaster' });
+    b.box(0.34, 0.02, 0.3, 0.3, 2, 0.18, 0x77705e, { rz: -0.13, rx: 0.07 });
+    b.box(0.5, 0.18, 0.03, -0.2, 1.86, 0.55, hex, { rz: -0.2, jitter: 0.2 });
   }
-  b.cyl(0.07, 0.055, 0.13, 8, 0.17, 0.81, 0.05, 0xffffff);
-  for (const s of [-0.5, 0.5]) {
-    if (shape === 'dome') {
-      b.cyl(0.15, 0.15, 0.07, 10, s, 0.45, 0, hex);
-      b.cyl(0.035, 0.1, 0.42, 6, s, 0.21, 0, DARK, { bucket: 'metal' });
-    } else {
-      b.box(0.28, 0.06, 0.28, s, 0.43, 0, WOOD);
-      b.box(0.05, 0.4, 0.28, s * 1.27, 0.64, 0, WOOD);
-      b.box(0.2, 0.42, 0.2, s, 0.21, 0, DARK);
-    }
-  }
+  b.cyl(0.06, 0.05, 0.14, 6, 0.15, 0.81, 0.05, 0x6e5238);
+  b.box(0.16, 0.03, 0.13, -0.12, 0.76, -0.08, 0xa49c86, { ry: 0.7 });
+  // an upturned crate and a plastic chair that does not match it
+  b.box(0.3, 0.36, 0.3, -0.52, 0.18, 0.06, WOOD, { ry: 0.35, jitter: 0.18, tex: 'planks' });
+  b.box(0.28, 0.05, 0.28, 0.52, 0.43, -0.03, 0x55584f);
+  b.box(0.05, 0.36, 0.28, 0.65, 0.64, -0.03, 0x55584f, { rz: -0.12 });
+  for (const x of [0.42, 0.62]) b.box(0.04, 0.42, 0.24, x, 0.21, -0.03, DARK);
 }
 
 /** Slim signs. None of them block a tile. */

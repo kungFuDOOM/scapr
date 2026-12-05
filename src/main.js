@@ -6,14 +6,30 @@ import { createPostFX } from './postfx.js';
 import { createPlayer } from './player.js';
 import { createFollowCamera } from './camera.js';
 import { createInput } from './input.js';
+import { createContextMenu } from './contextMenu.js';
+import { createInteractions } from './interactions.js';
 import { createSkills } from './skills.js';
 import { createInventory } from './inventory.js';
-import { createGathering } from './gather.js';
+import { createBank } from './bank.js';
+import { createBankPanel } from './bankPanel.js';
+import { createExchangePanel, EXCHANGE_NOTICE } from './exchangePanel.js';
+import { createNPCs } from './npc/system.js';
+import { createDialog } from './dialog/box.js';
+import { DIALOGS } from './dialog/trees.js';
+import { createQuests } from './quests/system.js';
+import { createGathering } from './gather/system.js';
+import { createLifecycle } from './gather/lifecycle.js';
+import { log } from './messages.js';
 import { createMarker } from './marker.js';
 import { createUI } from './ui.js';
+import { createMinimap } from './minimap.js';
 import { createScreens } from './screens.js';
-import { DEFAULT_APPEARANCE, loadCharacter, loadSettings } from './character.js';
+import { DEFAULT_APPEARANCE, loadCharacter, loadSettings, saveSettings } from './character.js';
+import { SAVE_KEYS, erase } from './storage.js';
+import { createSettingsPanel } from './settingsPanel.js';
+import { createFpsCounter } from './fps.js';
 import { SPAWN } from './world/layout.js';
+import { createZones } from './zones.js';
 import { installTestHook } from './testhook.js';
 
 const container = document.getElementById('game');
@@ -40,9 +56,8 @@ renderer.shadowMap.type = THREE.PCFShadowMap;
 container.append(renderer.domElement);
 
 const touchDevice = window.matchMedia('(pointer: coarse)').matches;
-const weakDevice = (navigator.hardwareConcurrency ?? 8) < 4;
-const bloomParam = new URLSearchParams(location.search).get('bloom'); // ?bloom=0 or 1 to force
-const wantBloom = bloomParam ? bloomParam === '1' : !touchDevice && !weakDevice;
+const bloomParam = new URLSearchParams(location.search).get('bloom'); // ?bloom=1 turns it on
+const wantBloom = bloomParam === '1';
 const maxPixelRatio = touchDevice ? 1.75 : 2;
 const shadowSize = touchDevice ? 1024 : 2048;
 
@@ -64,18 +79,25 @@ let postfx = null; // created by applyQuality
 let bloomTooSlow = false;
 const skills = createSkills();
 const inventory = createInventory();
-const ui = createUI(hud, { skills, inventory, onResetCamera: view.reset, onHome: () => screens.show('home') });
+const bank = createBank(inventory);
+const quests = createQuests({ inventory, skills });
+const ui = createUI(hud, { skills, inventory, quests, onHome: () => screens.show('home') });
 ui.setPlayerName(appearance.name);
+quests.onAnnounce((title, name, reward) => {
+  ui.showBanner(title, name);
+  if (reward) ui.toast(reward, 'good');
+});
 
 const projected = new THREE.Vector3();
-/** CSS-pixel position of a world point, as seen by the camera. */
+const screenSize = { width: 1, height: 1 }; // CSS px, kept by resize()
+const onScreen = { x: 0, y: 0, visible: false }; // reused: toScreen runs every frame
+/** CSS-pixel position of a world point, as seen by the camera. Returns a shared object. */
 function toScreen(x, y, z) {
   projected.set(x, y, z).project(view.camera);
-  return {
-    x: ((projected.x + 1) / 2) * container.clientWidth,
-    y: ((1 - projected.y) / 2) * container.clientHeight,
-    visible: Math.abs(projected.x) < 1.1 && Math.abs(projected.y) < 1.1 && Math.abs(projected.z) < 1, // false behind the camera
-  };
+  onScreen.x = ((projected.x + 1) / 2) * screenSize.width;
+  onScreen.y = ((1 - projected.y) / 2) * screenSize.height;
+  onScreen.visible = Math.abs(projected.x) < 1.1 && Math.abs(projected.y) < 1.1 && Math.abs(projected.z) < 1; // false behind the camera
+  return onScreen;
 }
 
 function floatAt(spot, text, kind, icon) {
@@ -90,27 +112,130 @@ function placeNameplate() {
   ui.placeNameplate(spot.visible ? spot : null);
 }
 
-const gathering = createGathering({ player, grid: world.grid, skills, inventory, ui, floatAt });
+const lifecycle = createLifecycle(world.spots);
+const gathering = createGathering({ player, grid: world.grid, skills, inventory, lifecycle, ui, floatAt });
+
+const zones = createZones((district) => ui.showBanner(district.name, district.subtitle));
+
+function walkTo(target) {
+  gathering.stop();
+  const { path, reached } = world.grid.findPath(player.position, target);
+  player.follow(path);
+  const end = reached ? target : path.at(-1);
+  if (end) marker.show(end.x, end.z);
+  return reached;
+}
+
+/** Go and work a gathering node. */
+function gather(node) {
+  if (gathering.interact(node)) marker.show(node.x, node.z, 'act');
+}
+
+const menu = createContextMenu(hud);
+
+// ---- townsfolk, conversations and the bigger windows
+
+const npcs = createNPCs({ world, player, marker });
+const dialog = createDialog(hud, {
+  player,
+  npcs,
+  context: {
+    quests,
+    inventory,
+    get player() { return appearance.name; },
+    openBank: () => openBank(),
+  },
+  onOpen: clearScreen,
+});
+const bankPanel = createBankPanel(hud, { bank, inventory, onOpen: clearScreen });
+const exchangePanel = createExchangePanel(hud, { market: ui.market, onOpen: clearScreen });
+
+/** Put away whatever would sit under, or fight with, a conversation or window. */
+function clearScreen() {
+  menu.close();
+  gathering.stop();
+  ui.closePanels();
+}
+
+function closeOverlays() {
+  dialog.close();
+  bankPanel.close();
+  exchangePanel.close();
+}
+
+function openBank() {
+  closeOverlays();
+  player.follow([]); // walking off is what shuts it again
+  bankPanel.open();
+}
+
+function openExchange() {
+  closeOverlays();
+  log(EXCHANGE_NOTICE);
+  exchangePanel.open();
+}
+
+/** Walk up to an NPC, who waits, then call `arrived`. */
+function visit(npc, arrived) {
+  closeOverlays();
+  gathering.stop();
+  return npcs.visit(npc, arrived);
+}
+
+const talk = (npc) => visit(npc, () => dialog.open(npc, DIALOGS[npc.id]));
+npcs.register({ talk, bank: (npc) => visit(npc, openBank) });
+
+const interactions = createInteractions({
+  world, camera: view.camera, canvas: renderer.domElement, player, ui, menu, marker, walkTo, gather, gathering,
+  openBank, openExchange,
+});
 
 createInput(renderer.domElement, {
   enabled: () => screens.state === 'game',
   onRotate: view.rotate,
   onTwist: view.twist,
   onZoom: view.zoom,
-  onTap(ndc) {
-    const hit = world.pick(ndc, view.camera);
-    if (!hit) return;
-    if (hit.resource) {
-      if (gathering.interact(hit.resource)) marker.show(hit.resource.x, hit.resource.z, 'act');
-      return;
-    }
-    gathering.stop();
-    const { path, reached } = world.grid.findPath(player.position, hit.point);
-    player.follow(path);
-    const end = reached ? hit.point : path.at(-1);
-    if (end) marker.show(end.x, end.z);
+  onPress: menu.close,
+  // A tap outside a conversation only ends it; dragging the camera leaves it be.
+  onTap(x, y) {
+    if (!dialog.close()) interactions.tap(x, y);
+  },
+  onContext(x, y, touch) {
+    dialog.close();
+    interactions.context(x, y, touch);
   },
 });
+
+const minimap = createMinimap(ui.corner, {
+  world,
+  player,
+  view,
+  onPress() {
+    dialog.close();
+    return menu.close();
+  },
+  onWalk: (x, z) => walkTo(world.grid.nearestWalkable(x, z)),
+  onNorth: () => {
+    menu.close();
+    view.reset(0);
+  },
+});
+
+function teleport(x, z) {
+  menu.close();
+  closeOverlays();
+  gathering.stop();
+  const spot = world.grid.nearestWalkable(x, z);
+  player.warp(spot.x, spot.z);
+  marker.hide();
+  view.snap();
+  world.culler.refresh();
+  world.update(0, player.position);
+  zones.reset();
+  zones.update(player.position);
+  minimap.refresh();
+  return spot;
+}
 
 const lowQuality = () => settings.quality === 'low';
 
@@ -120,6 +245,8 @@ function resize() {
   const pixelRatio = Math.min(window.devicePixelRatio, lowQuality() ? 1 : maxPixelRatio);
   renderer.setPixelRatio(pixelRatio);
   renderer.setSize(width, height, false);
+  screenSize.width = width;
+  screenSize.height = height;
   postfx?.setSize(width, height, pixelRatio);
   view.resize(width, height);
 }
@@ -140,7 +267,42 @@ function applyQuality() {
   world.scene.fog.color.copy(fogColor(Boolean(postfx)));
   world.setShadowSize(lowQuality() ? shadowSize / 2 : shadowSize);
   resize();
+  settingsPanel.render();
 }
+
+// ---- the Settings panel and the FPS counter
+
+const fps = createFpsCounter(ui.topbar);
+fps.show(settings.showFps);
+
+function setShowFps(value) {
+  settings.showFps = Boolean(value);
+  saveSettings(settings);
+  fps.show(settings.showFps);
+  settingsPanel.render();
+}
+
+function qualityNote() {
+  const ratio = Number(renderer.getPixelRatio().toFixed(2));
+  const bloom = postfx ? 'on' : touchDevice ? 'off on touch screens' : 'off';
+  return `${lowQuality() ? 'Low' : 'High'}: pixel ratio ${ratio}, bloom ${bloom}, shadow map ${world.shadowSize}. `
+    + 'Change it from Home, under Settings.';
+}
+
+/** Erase the save and start over. Display settings are kept. */
+function resetSave() {
+  erase(SAVE_KEYS);
+  location.reload();
+}
+
+const settingsPanel = createSettingsPanel(ui.settingsPanel, {
+  getShowFps: () => settings.showFps,
+  setShowFps,
+  qualityNote,
+  onReset: resetSave,
+});
+ui.onPanelClose('settings', settingsPanel.disarm);
+
 new ResizeObserver(resize).observe(container);
 window.addEventListener('resize', resize);
 applyQuality();
@@ -163,18 +325,22 @@ let welcomed = false;
 function onScreenChange(state, previous) {
   if (previous === 'game') {
     // Stop where we stand; skills, bag and position are all kept.
+    menu.close();
+    closeOverlays();
     gathering.stop();
     player.follow([]);
     marker.hide();
     ui.closePanels();
+    ui.hideBanner();
     ui.placeNameplate(null);
   }
   if (state !== 'game') return;
   view.arrive();
   if (welcomed) return;
   welcomed = true;
-  ui.log('Welcome to Scaper! Tap the street to walk.', 'good');
-  ui.log('Tap a tree to chop it, or a rock to mine it.');
+  log('Welcome to Scaper! Tap the street to walk.', 'good');
+  log('Tap a tree, a rock or a fishing spot to gather.');
+  log(touchDevice ? 'Press and hold anything for more options.' : 'Right-click anything for more options.');
 }
 
 const screens = createScreens({
@@ -190,7 +356,12 @@ const screens = createScreens({
   onSettings: applyQuality,
   onChange: onScreenChange,
 });
-installTestHook({ world, player, camera: view.camera, canvas: renderer.domElement, screens });
+installTestHook({
+  world, player, camera: view.camera, canvas: renderer.domElement, renderer, screens, ui, zones, teleport, walkTo,
+  gather, gathering, lifecycle, skills, inventory, bank, menu, interactions, view, minimap,
+  npcs, dialog, talk, quests, bankPanel, openBank, exchangePanel, openExchange,
+  fps, setShowFps, settings, resetSave, hasBloom: () => Boolean(postfx),
+});
 
 let last = performance.now();
 renderer.setAnimationLoop((now) => {
@@ -201,12 +372,19 @@ renderer.setAnimationLoop((now) => {
   if (state === 'creator') return; // it covers the scene and draws its own preview
   const playing = state === 'game';
   watchFrameRate(elapsed);
+  fps.tick(elapsed);
   player.update(dt);
-  world.update(dt, player.position);
+  world.update(dt, player.position, playing ? player.position : view.plaza);
+  lifecycle.update(dt);
+  npcs.update(dt, playing ? player.position : view.plaza, view.camera);
   if (playing) {
+    dialog.update();
+    if (player.moving) bankPanel.close(); // walked away from the counter
     gathering.update(dt);
     marker.update(dt);
+    zones.update(player.position);
     view.update(dt);
+    minimap.update(dt);
   } else {
     view.orbit(dt);
   }

@@ -1,14 +1,14 @@
 // The player: a rigged glTF character, path following and animation.
 import * as THREE from 'three';
 import { ConvexGeometry } from 'three/examples/jsm/geometries/ConvexGeometry.js';
-import { createCharacterModel, findNode, MODELS } from './character-model.js';
+import { createCharacterModel, findNode, gaitPace, trace, MODELS } from './character-model.js';
 import { DEFAULT_APPEARANCE } from './character.js';
 import { createBatch } from './world/batch.js';
 import { heightAt, SPAWN } from './world/layout.js';
 
 const SPEED = 4.2;
 const FADE = 0.2; // seconds to blend between animations
-const SWING = 0.8; // seconds per chop; gather.js counts strikes at the same pace
+const SWING = 0.8; // seconds per chop; gather/system.js counts strikes at the same pace
 const IMPACT = 0.75; // seconds into each swing at which the blow lands
 const MAX_WALK_RATE = 1.9; // any faster and the walk turns frantic, so run instead
 const TOOL_SCALE = 1.22; // makes the hatchet about 0.7 long
@@ -35,7 +35,7 @@ const IRON = { bucket: 'metal' };
 function buildTool(materials, head) {
   const WOOD = 0x8f6c48;
   const WRAP = 0x4f3d2e;
-  const b = createBatch();
+  const b = createBatch({ graded: false });
   const wedge = (points, hex) => b.add(hull(points), 0, 0, 0, hex, { jitter: 0.07, ...IRON });
   b.cyl(0.019, 0.022, 0.52, 6, 0, 0, 0.17, WOOD, { rx: Math.PI / 2 });
   b.cyl(0.027, 0.027, 0.1, 6, 0, 0, 0, WRAP, { rx: Math.PI / 2 });
@@ -60,26 +60,41 @@ const buildPickaxe = (materials) => buildTool(materials, (wedge) => {
   }
 });
 
-/** Soft contact shadow, so the feet always read as grounded. */
-function buildBlobShadow(materials) {
-  const b = createBatch();
-  b.decal(0.9, 0.9, 0, 0.012, 0, 0x090714, 'ao:round');
-  b.decal(0.5, 0.5, 0, 0.0135, 0, 0x090714, 'ao:round');
+/** A long rod with its line hanging from the tip. */
+function buildRod(materials) {
+  const b = createBatch({ graded: false });
+  const LIFT = 0.38; // radians above level
+  const tipY = Math.sin(LIFT) * 1.3;
+  const tipZ = Math.cos(LIFT) * 1.3;
+  b.cyl(0.011, 0.024, 1.3, 6, 0, tipY / 2, tipZ / 2, 0xc58a4c, { rx: Math.PI / 2 - LIFT });
+  b.cyl(0.029, 0.029, 0.14, 6, 0, 0, 0, 0x3a3d52, { rx: Math.PI / 2 - LIFT });
+  b.cyl(0.05, 0.05, 0.035, 8, 0, -0.025, 0.13, 0xcfd3d6, { rz: Math.PI / 2, ...IRON });
+  b.cyl(0.004, 0.004, 1.05, 3, 0, tipY - 0.525, tipZ, 0xe8f4ff);
+  b.ico(0.04, 0, 0, tipY - 1.05, tipZ, 0xff6f5c);
   return b.build(materials.shared);
 }
 
-/** World positions of `node` at even steps through `clip`. */
-function trace(model, mixer, clip, node, steps = 48) {
-  const action = mixer.clipAction(clip).play();
-  const points = [];
-  for (let i = 0; i < steps; i++) {
-    action.time = (i / steps) * clip.duration;
-    mixer.update(0);
-    model.updateMatrixWorld(true);
-    points.push(node.getWorldPosition(new THREE.Vector3()));
+/** A hoop net on a short pole. */
+function buildNet(materials) {
+  const b = createBatch({ graded: false });
+  b.cyl(0.018, 0.022, 0.8, 6, 0, 0, 0.3, 0x8f6c48, { rx: Math.PI / 2 });
+  b.add(new THREE.TorusGeometry(0.2, 0.018, 5, 12), 0, 0, 0.9, 0xcfd3d6, { rx: Math.PI / 2, ...IRON });
+  for (const k of [-0.12, -0.04, 0.04, 0.12]) {
+    b.box(0.008, 0.008, 0.34, k, -0.07, 0.9, 0x9fd8cc);
+    b.box(0.34, 0.008, 0.008, 0, -0.07, 0.9 + k, 0x9fd8cc);
   }
-  action.stop();
-  return points;
+  return b.build(materials.shared);
+}
+
+/** Tools worked with an overhead swing; the others are simply held out. */
+const SWUNG = new Set(['axe', 'pickaxe']);
+
+/** Soft contact shadow, so the feet always read as grounded. */
+export function buildBlobShadow(materials) {
+  const b = createBatch({ graded: false });
+  b.decal(0.9, 0.9, 0, 0.012, 0, 0x090714, 'ao:round');
+  b.decal(0.5, 0.5, 0, 0.0135, 0, 0x090714, 'ao:round');
+  return b.build(materials.shared);
 }
 
 /** Put a tool in the right fist: haft out past the thumb, blade past the knuckles. */
@@ -101,22 +116,16 @@ function grip(model, tool) {
 
 /**
  * Fit a freshly built character for play: measure its gait and swing, hand it
- * the tools. Returns `animate(dt, state)`.
+ * the tools. Returns `animate(dt, moving, tool, swingClock)`.
  */
 function createRig({ model, mixer, clip }, tools) {
   mixer.stopAllAction(); // measurements need one clip at a time
 
-  /** Ground speed a gait clip was drawn for: the foot's reach over its time planted. */
-  const foot = findNode(model, 'Foot.L');
-  const pace = (gait, planted) => {
-    const z = trace(model, mixer, gait, foot).map((p) => p.z);
-    return (Math.max(...z) - Math.min(...z)) / (gait.duration * planted);
-  };
   let gait = clip('Walk');
-  let rate = SPEED / pace(gait, 0.55);
+  let rate = SPEED / gaitPace(model, mixer, gait, 0.55);
   if (rate > MAX_WALK_RATE) {
     gait = clip('Run');
-    rate = SPEED / pace(gait, 0.4);
+    rate = SPEED / gaitPace(model, mixer, gait, 0.4);
   }
 
   /** Where in a swing clip the blow lands: just after the hand moves fastest. */
@@ -141,25 +150,29 @@ function createRig({ model, mixer, clip }, tools) {
   for (const action of Object.values(actions)) action.play().setEffectiveWeight(0);
   actions.idle.setEffectiveWeight(1);
   actions.move.timeScale = rate;
-  actions.swing.timeScale = 0; // scrubbed by hand, to stay in step with gather.js
+  actions.swing.timeScale = 0; // scrubbed by hand, to stay in step with gather/system.js
   const weights = { idle: 1, move: 0, swing: 0 };
   mixer.update(0);
+  // Listed once: `animate` runs every frame and should not allocate.
+  const states = Object.keys(weights);
+  const held = Object.entries(tools);
 
-  return function animate(dt, { moving, tool, swingClock }) {
-    const state = moving ? 'move' : tool ? 'swing' : 'idle';
+  return function animate(dt, moving, tool, swingClock) {
+    const state = moving ? 'move' : SWUNG.has(tool) ? 'swing' : 'idle';
     if (state === 'move' && weights.move === 0) actions.move.time = 0;
     let total = 0;
-    for (const name in weights) {
+    for (let k = 0; k < states.length; k++) {
+      const name = states[k];
       weights[name] = THREE.MathUtils.clamp(weights[name] + (name === state ? dt : -dt) / FADE, 0, 1);
       total += weights[name];
     }
     // Weights must sum to one, or the bind pose bleeds into the blend.
-    for (const name in weights) actions[name].setEffectiveWeight(weights[name] / total);
+    for (let k = 0; k < states.length; k++) actions[states[k]].setEffectiveWeight(weights[states[k]] / total);
     if (tool) {
       const t = strike + ((swingClock - IMPACT) / SWING) * swing.duration;
       actions.swing.time = THREE.MathUtils.euclideanModulo(t, swing.duration);
     }
-    for (const [name, mesh] of Object.entries(tools)) mesh.visible = name === tool;
+    for (let k = 0; k < held.length; k++) held[k][1].visible = held[k][0] === tool;
     mixer.update(dt);
   };
 }
@@ -171,13 +184,16 @@ export function createPlayer(grid, materials, start = SPAWN, appearance = DEFAUL
   root.add(buildBlobShadow(materials));
 
   // One set of tools, passed from hand to hand when the character is swapped.
-  const tools = { axe: buildHatchet(materials), pickaxe: buildPickaxe(materials) };
+  const tools = {
+    axe: buildHatchet(materials), pickaxe: buildPickaxe(materials), rod: buildRod(materials), net: buildNet(materials),
+  };
   let character = null;
   let animate = null;
   let latest = 0; // so that only the newest requested appearance is applied
   let path = [];
   let onArrive = null;
-  let action = null; // 'axe' | 'pickaxe' while gathering
+  let onCancel = null; // told if the pending arrival is dropped for something else
+  let action = null; // 'axe' | 'pickaxe' | 'rod' | 'net' while gathering
   let heading = Math.PI / 5;
   let clock = 0; // seconds since the current swing rhythm began
   let slip = 0; // leftover swing phase, eased out after the rhythm restarts
@@ -215,13 +231,26 @@ export function createPlayer(grid, materials, start = SPAWN, appearance = DEFAUL
     clock = 0;
   }
 
-  function follow(points, arrived = null) {
+  /**
+   * Walk the points, then call `arrived`. If another walk (or a warp) replaces
+   * this one first, `cancelled` is called instead.
+   */
+  function follow(points, arrived = null, cancelled = null) {
+    const dropped = onCancel;
     setAction(null);
     path = points.slice();
     onArrive = arrived;
+    onCancel = cancelled;
+    dropped?.();
   }
 
   const face = (x, z) => { heading = Math.atan2(x - root.position.x, z - root.position.z); };
+
+  /** Jump straight to (x, z), dropping any path or action. */
+  function warp(x, z) {
+    follow([]);
+    root.position.set(x, heightAt(x, z), z);
+  }
 
   function update(dt) {
     let step = SPEED * dt;
@@ -245,7 +274,7 @@ export function createPlayer(grid, materials, start = SPAWN, appearance = DEFAUL
     }
     if (!path.length && onArrive) {
       const done = onArrive;
-      onArrive = null;
+      onArrive = onCancel = null;
       done();
     }
     // Step up and down the curbs.
@@ -257,18 +286,20 @@ export function createPlayer(grid, materials, start = SPAWN, appearance = DEFAUL
 
     clock += dt;
     slip *= Math.exp(-dt * 10);
-    animate?.(dt, { moving, tool: action, swingClock: clock + slip });
+    animate?.(dt, moving, action, clock + slip);
   }
 
   return {
     object: root,
     position: root.position,
     follow,
+    warp,
     face,
     setAction,
     setAppearance,
     update,
     get height() { return (character ?? MODELS[appearance.gender]).height; },
     get moving() { return path.length > 0; },
+    get action() { return action; },
   };
 }

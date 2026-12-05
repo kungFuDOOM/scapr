@@ -1,10 +1,10 @@
-// Dusk sky dome, the matching fog colour and a reflection environment.
+// Hazy overcast-evening sky dome, the matching fog colour and a reflection environment.
 import * as THREE from 'three';
 
-export const EXPOSURE = 1.08;
+export const EXPOSURE = 1.04;
 export const SUN_DIR = new THREE.Vector3(-0.62, 0.6, 0.68).normalize();
 
-const HORIZON = new THREE.Color(0xe9a894);
+const HORIZON = new THREE.Color(0x979286);
 
 function skyMaterial() {
   return new THREE.ShaderMaterial({
@@ -12,10 +12,10 @@ function skyMaterial() {
     depthWrite: false,
     uniforms: {
       horizon: { value: HORIZON },
-      peach: { value: new THREE.Color(0xffc59a) },
-      rose: { value: new THREE.Color(0xb98aa6) },
-      teal: { value: new THREE.Color(0x4f7f9c) },
-      indigo: { value: new THREE.Color(0x232a58) },
+      haze: { value: new THREE.Color(0xa8a596) },
+      mid: { value: new THREE.Color(0x7f8887) },
+      upper: { value: new THREE.Color(0x586873) },
+      zenith: { value: new THREE.Color(0x33414f) },
       sunDir: { value: new THREE.Vector3(-0.8, 0.16, -0.35).normalize() },
     },
     vertexShader: `
@@ -25,19 +25,19 @@ function skyMaterial() {
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
       }`,
     fragmentShader: `
-      uniform vec3 horizon, peach, rose, teal, indigo, sunDir;
+      uniform vec3 horizon, haze, mid, upper, zenith, sunDir;
       varying vec3 vDir;
       void main() {
         vec3 d = normalize(vDir);
         float h = d.y;
-        vec3 color = mix(horizon, peach, smoothstep(0.0, 0.07, h));
-        color = mix(color, rose, smoothstep(0.06, 0.2, h));
-        color = mix(color, teal, smoothstep(0.17, 0.42, h));
-        color = mix(color, indigo, smoothstep(0.38, 0.9, h));
+        vec3 color = mix(horizon, haze, smoothstep(0.0, 0.07, h));
+        color = mix(color, mid, smoothstep(0.06, 0.2, h));
+        color = mix(color, upper, smoothstep(0.17, 0.42, h));
+        color = mix(color, zenith, smoothstep(0.38, 0.9, h));
         float streak = sin(d.x * 7.0 + sin(d.z * 5.0) * 2.0) * sin(h * 70.0 + d.z * 4.0);
-        color = mix(color, peach * 1.15, smoothstep(0.45, 0.95, streak) * smoothstep(0.04, 0.14, h) * (1.0 - smoothstep(0.2, 0.34, h)) * 0.55);
+        color = mix(color, mid * 0.82, smoothstep(0.35, 0.9, streak) * smoothstep(0.04, 0.14, h) * (1.0 - smoothstep(0.24, 0.42, h)) * 0.7);
         float sun = max(dot(d, sunDir), 0.0);
-        color += vec3(1.0, 0.55, 0.28) * (pow(sun, 14.0) * 0.55 + smoothstep(0.9985, 0.9992, sun) * 3.0);
+        color += vec3(0.75, 0.62, 0.4) * (pow(sun, 18.0) * 0.28 + smoothstep(0.9985, 0.9992, sun) * 1.4);
         gl_FragColor = vec4(color, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -56,13 +56,13 @@ export function createSky() {
   return dome;
 }
 
-/** Prefiltered sky, so glass and car paint pick up the sunset. */
+/** Prefiltered sky, so glass and car paint pick up the light. */
 export function createEnvironment(renderer) {
   const scene = new THREE.Scene();
   scene.add(new THREE.Mesh(new THREE.SphereGeometry(50, 32, 16), skyMaterial()));
-  const glow = new THREE.Mesh(new THREE.SphereGeometry(5, 12, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(9, 5, 2.6) }));
+  const glow = new THREE.Mesh(new THREE.SphereGeometry(5, 12, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 4.2, 3) }));
   glow.position.copy(SUN_DIR).multiplyScalar(40);
-  const floor = new THREE.Mesh(new THREE.CircleGeometry(49, 24), new THREE.MeshBasicMaterial({ color: 0x4d3f55 }));
+  const floor = new THREE.Mesh(new THREE.CircleGeometry(49, 24), new THREE.MeshBasicMaterial({ color: 0x4a443a }));
   floor.rotation.x = -Math.PI / 2;
   floor.position.y = -4;
   scene.add(glow, floor);
@@ -95,6 +95,6 @@ function aces(color) {
  * before tone mapping; when drawing straight to screen it is mixed after.
  */
 export function fogColor(postProcessed) {
-  const base = HORIZON.clone().lerp(new THREE.Color(0x8d7aa4), 0.35);
+  const base = HORIZON.clone().lerp(new THREE.Color(0x716d66), 0.3);
   return postProcessed ? base : aces(base);
 }

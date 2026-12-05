@@ -6,6 +6,23 @@ const line = (body, width = 2) => svg(
   24,
 );
 
+/** Two stacked logs: top and bottom bark, pale cut ends, and an optional extra. */
+function logs(top, bottom, end, extra = '') {
+  return svg(
+    '<g stroke="#3b2330" stroke-width=".8" stroke-linejoin="round">'
+    + `<path d="M9 8.500 24 5a5 5 0 0 1 2 9.500L12 18.500Z" fill="${top}"/><ellipse cx="10.500" cy="13.500" rx="4.300" ry="5.200" transform="rotate(-14 10.500 13.500)" fill="${end}"/>`
+    + `<path d="M9.500 18.500 25 15a5 5 0 0 1 2 9.500L12.500 28.500Z" fill="${bottom}"/><ellipse cx="11" cy="23.500" rx="4.300" ry="5.200" transform="rotate(-14 11 23.500)" fill="${end}"/></g>`
+    + '<g fill="none" stroke="#7a5236" stroke-opacity=".6" stroke-width="1"><ellipse cx="10.500" cy="13.500" rx="2" ry="2.600"/><ellipse cx="11" cy="23.500" rx="2" ry="2.600"/></g>'
+    + extra,
+  );
+}
+
+/** A small fish facing left with its nose at (x, y). */
+function fish(x, y, size, body, fin) {
+  return `<g transform="translate(${x} ${y}) scale(${size})"><path d="M0 0c4-7 13-8 18-2l6-5V7l-6-5c-5 6-14 5-18-2Z" fill="${body}"/>`
+    + `<path d="M18-2 24-7V7l-6-5Z" fill="${fin}"/><circle cx="5" cy="-1" r="1.700" fill="#17203a"/></g>`;
+}
+
 export const ICONS = {
   home: line('<path d="m4 11 8-7 8 7"/><path d="M6.500 9.500V20h11V9.500M10 20v-5h4v5"/>'),
   settings: line('<path d="M4 7h9m4 0h3M4 17h3m4 0h9"/><circle cx="15" cy="7" r="2.300"/><circle cx="9" cy="17" r="2.300"/>'),
@@ -39,29 +56,61 @@ export const ICONS = {
     + '<path d="M10 13.500h11l-3.500-3.500M22 18.500H11l3.500 3.500" fill="none" stroke="#7a4a1c" stroke-width="2.300" stroke-linecap="round" stroke-linejoin="round"/>',
   ),
   // items
-  logs: svg(
-    '<g stroke="#3b2330" stroke-width=".8" stroke-linejoin="round">'
-    + '<path d="M9 8.500 24 5a5 5 0 0 1 2 9.500L12 18.500Z" fill="#b4764f"/><ellipse cx="10.500" cy="13.500" rx="4.300" ry="5.200" transform="rotate(-14 10.500 13.500)" fill="#f0cc9b"/>'
-    + '<path d="M9.500 18.500 25 15a5 5 0 0 1 2 9.500L12.500 28.500Z" fill="#9a6044"/><ellipse cx="11" cy="23.500" rx="4.300" ry="5.200" transform="rotate(-14 11 23.500)" fill="#e6bb88"/></g>'
-    + '<g fill="none" stroke="#b9865c" stroke-width="1"><ellipse cx="10.500" cy="13.500" rx="2" ry="2.600"/><ellipse cx="11" cy="23.500" rx="2" ry="2.600"/></g>'
-    + '<path d="M17 9.500 23 8m-4 12 6-1.400" stroke="#f0cc9b" stroke-opacity=".45" stroke-width="1.400" stroke-linecap="round"/>',
+  logs: logs('#b4764f', '#9a6044', '#f0cc9b'),
+  oak_logs: logs('#6f5240', '#5a4132', '#d6ac72',
+    '<path d="M20 22c5-1 9 2 9 6-4 1-8.500-1-9-6Z" fill="#7fae5a"/><ellipse cx="25" cy="22" rx="2.400" ry="3" fill="#d9a84e"/><path d="M22.300 21q2.700-3.500 5.400 0Z" fill="#7a5436"/>'),
+  pine_logs: svg(
+    '<g stroke="#2e2230" stroke-width=".8"><path d="M5 20 21 6a2.800 2.800 0 0 1 4 4L9 24Z" fill="#8a5a44"/><path d="M10 25 26 11a2.800 2.800 0 0 1 4 4L14 29Z" fill="#74483a"/>'
+    + '<circle cx="7" cy="22" r="3" fill="#edc694"/><circle cx="12" cy="27" r="3" fill="#dcb180"/></g>'
+    + '<path d="m8 3 1.500 10M8 4 3.500 8.500M8 4l5 4m-4.500 0L5 12.500M9 8.500l4 3.500" fill="none" stroke="#63b98a" stroke-width="1.700" stroke-linecap="round"/>',
   ),
-  ore: svg(
-    '<path d="M3.500 22 8 11l9-5.500L27 12l2 10-8 6.500-13-1Z" fill="#857d99"/>'
-    + '<path d="M8 11l9-5.500L27 12l-9 3.500Z" fill="#b4acc4"/><path d="m18 15.500 9-3.500 2 10-8 6.500Z" fill="#665e7e"/>'
-    + '<path d="m10 15.500 4-1.500 2.500 4.500-3.500 3.500-4-2Zm11 2 3.500 1.500-1 4.500-3.500-1.500ZM16 8.500l3.500 1-2 3-3-1.500Z" fill="#ffb054"/>'
-    + '<path d="m10 15.500 4-1.500 1 2-4 1.500Z" fill="#ffe0a6"/>',
+  gold_logs: logs('#e6ac30', '#c4871f', '#fff0b0',
+    '<path d="m24 19 1.400 3.600L29 24l-3.600 1.400L24 29l-1.400-3.600L19 24l3.600-1.400ZM7 2l.9 2.600 2.600.9-2.600.9L7 9l-.9-2.600-2.600-.9 2.6-.9Z" fill="#fffbe0"/>'),
+  grey_stone: svg(
+    '<path d="m3 23 4-10 8-4 8 4 2 10-7 5H8Z" fill="#9a9ba3"/><path d="m7 13 8-4 8 4-8 3Z" fill="#c9cad0"/><path d="m15 16 8-3 2 10-7 5Z" fill="#74767f"/>'
+    + '<path d="m19 24 3-6 6 1 2 6-5 4Z" fill="#b0b1b8"/><path d="m22 18 6 1-4 3Z" fill="#dcdde2"/>',
+  ),
+  copper_ore: svg(
+    '<path d="M3.500 22 8 11l9-5.500L27 12l2 10-8 6.500-13-1Z" fill="#9a6a54"/>'
+    + '<path d="M8 11l9-5.500L27 12l-9 3.500Z" fill="#bd8a6c"/><path d="m18 15.500 9-3.500 2 10-8 6.500Z" fill="#79503f"/>'
+    + '<path d="m10 15.500 4-1.500 2.500 4.500-3.500 3.500-4-2Zm11 2 3.500 1.500-1 4.500-3.500-1.500ZM16 8.500l3.500 1-2 3-3-1.500Z" fill="#ff9a4e"/>'
+    + '<path d="m10 15.500 4-1.500 1 2-4 1.500Z" fill="#ffd9a0"/>',
+  ),
+  iron_ore: svg(
+    '<path d="M4 24 7 9l8-5 6 6 7 3 1 12-9 4-11-1Z" fill="#4d4756"/><path d="m7 9 8-5 6 6-8 4Z" fill="#7a7286"/><path d="m13 14 8-4-1 19-9-1Z" fill="#38333f"/>'
+    + '<path d="m8 16 4 1-1 5-4-1Zm14-2 5 2-2 3-3-1Zm-8 8 5-2 1 5-4 1ZM13 8l4 1-3 3Z" fill="#c8623c"/><path d="m8 16 4 1-3 1.500Zm14-2 5 2-4 .5Z" fill="#f09a6a"/>',
+  ),
+  silver_shard: svg(
+    '<path d="m12 28-5-12 6-13 6 12-2 13Z" fill="#cfe0ff"/><path d="m13 3 6 12-2 13-3-14Z" fill="#8fa6d8"/><path d="m18 28 1-10 6-7 4 8-5 9Z" fill="#a9ecff"/><path d="m25 11 4 8-5 9v-9Z" fill="#6fb6d6"/>'
+    + '<path d="m6 22 4 3 1 4-6-2-1-3Z" fill="#7d7894"/><path d="m25 2 1 3.500 3.500 1-3.500 1-1 3.500-1-3.500-3.500-1 3.500-1Z" fill="#fff"/>',
+  ),
+  minnows: svg(fish(3, 8, 0.52, '#9fe4dc', '#4f9c9c') + fish(14, 16, 0.52, '#d4f6ee', '#5fb0ac') + fish(4, 24, 0.52, '#82cfc8', '#418488')),
+  mackerel: svg(
+    fish(2, 16, 1.18, '#b9d4e6', '#3d7a8c')
+    + '<path d="m11 10 2 5m2-6 2 5.500m2-4.500 1.500 4" fill="none" stroke="#24505e" stroke-width="1.700" stroke-linecap="round"/>',
+  ),
+  tuna: svg(
+    '<path d="M2 16c3-9 15-11.500 22-2l6-7c-1.500 6-1.500 12 0 18l-6-7C17 28 5 25 2 16Z" fill="#4a5fa8"/><path d="M2 16c6 3 15 3 22-1.500C19 27 6 26 2 16Z" fill="#c8d2ee"/>'
+    + '<path d="m11 9 6-6v7Zm2 15 4 5 1-5.500Z" fill="#2e3c74"/><path d="m20.500 11 2-3 .5 4Zm0 10.500 2 3 .5-4Z" fill="#ffcf5c"/>'
+    + '<circle cx="8" cy="14" r="2" fill="#fff"/><circle cx="8" cy="14" r="1" fill="#17203a"/>',
+  ),
+  coins: svg(
+    '<g stroke="#8a5a1c" stroke-width="1"><ellipse cx="12" cy="24" rx="8" ry="4" fill="#d99a30"/><ellipse cx="12" cy="20.500" rx="8" ry="4" fill="#f3b04a"/>'
+    + '<ellipse cx="12" cy="17" rx="8" ry="4" fill="#ffd27e"/><circle cx="21" cy="12" r="8" fill="#f3b04a"/><circle cx="21" cy="12" r="5" fill="#ffd98c"/></g>'
+    + '<path d="M21 9v6m-2-4.500h4" stroke="#8a5a1c" stroke-width="1.500" stroke-linecap="round"/>',
   ),
   // interface
   skills: line('<path d="M5 20v-7M12 20V4M19 20v-11"/>', 2.6),
   bag: line('<path d="M6 9.500A6 6 0 0 1 12 4a6 6 0 0 1 6 5.500V18a3 3 0 0 1-3 3H9a3 3 0 0 1-3-3Z"/><path d="M9 21v-6h6v6M9.500 9h5"/>'),
   market: line('<path d="m3.500 16.500 5.500-6 4 3.500 7-8"/><path d="M15 6h5v5M4 21h16"/>'),
   log: line('<path d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8l-5 4v-4H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z"/><path d="M8 10h8M8 13h5"/>'),
+  quests: line('<path d="M7 4h11v13a3 3 0 0 1-3 3H6"/><path d="M7 4a2 2 0 0 0-2 2v2h2M6 20a2 2 0 0 1-2-2v-1h8v1a2 2 0 0 0 3 2"/><path d="M10 9h5M10 12.500h5"/>'),
   close: line('<path d="m7 7 10 10M17 7 7 17"/>', 2.4),
   lock: line('<rect x="6" y="11" width="12" height="9" rx="2"/><path d="M9 11V8a3 3 0 0 1 6 0v3"/>'),
+  // north is up: the minimap turns the whole mark with the camera
   compass: svg(
-    '<circle cx="16" cy="16" r="11.500" fill="none" stroke="currentColor" stroke-opacity=".45" stroke-width="2"/>'
-    + '<path d="m16 7 4 9h-8Z" fill="#ff8a6b"/><path d="m16 25-4-9h8Z" fill="currentColor"/>',
+    '<path d="M13 10V2.500l6 7.500V2.500" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"/>'
+    + '<path d="m16 12.500 4.500 8h-9Z" fill="#ff8a6b"/><path d="m16 30-4.500-9.500h9Z" fill="currentColor" fill-opacity=".6"/>',
   ),
   brand: svg(
     '<rect width="32" height="32" rx="9" fill="#1d2547"/><circle cx="16" cy="21" r="8" fill="#ff9a78"/>'

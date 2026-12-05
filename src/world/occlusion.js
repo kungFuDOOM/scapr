@@ -52,42 +52,59 @@ export function createOccluders() {
   const sight = new THREE.Vector3();
   const entry = new THREE.Vector3();
   const order = [];
+  const farFirst = (a, b) => b.range - a.range;
 
+  // Runs every frame, so: indexed loops, and no closures or temporaries.
   function update(dt, camera, target) {
     camera.updateMatrixWorld();
-    for (const item of items) item.hiding = item.bounds.containsPoint(camera.position);
-    for (const [height, side] of SIGHTS) {
+    for (let n = 0; n < items.length; n++) items[n].hiding = items[n].bounds.containsPoint(camera.position);
+    for (let s = 0; s < SIGHTS.length; s++) {
+      const height = SIGHTS[s][0];
+      const side = SIGHTS[s][1];
       sight.setFromMatrixColumn(camera.matrixWorld, 0).multiplyScalar(side).add(target);
       sight.y += height;
       const length = camera.position.distanceTo(sight);
       ray.origin.copy(camera.position);
       ray.direction.subVectors(sight, camera.position).normalize();
-      for (const item of items) {
+      for (let n = 0; n < items.length; n++) {
+        const item = items[n];
         if (ray.intersectBox(item.bounds, entry) && entry.distanceTo(camera.position) < length) item.hiding = true;
       }
     }
     const k = 1 - Math.exp(-dt * 9);
     order.length = 0;
-    for (const item of items) {
+    for (let n = 0; n < items.length; n++) {
+      const item = items[n];
       const goal = item.hiding ? FADED : 1;
       if (item.opacity !== goal) {
         item.opacity += (goal - item.opacity) * k;
         if (Math.abs(goal - item.opacity) < 0.01) item.opacity = goal;
         apply(item);
-        if (item.opacity === 1) item.meshes.forEach((m) => { m.renderOrder = 0; });
+        if (item.opacity === 1) setOrder(item.meshes, 0);
       }
-      if (item.opacity < 1) order.push(item);
+      if (item.opacity < 1) {
+        item.range = item.center.distanceToSquared(camera.position);
+        order.push(item);
+      }
     }
     // Ghosts draw far to near, each as a depth pass followed by its colour pass.
-    order.sort((a, b) => b.center.distanceToSquared(camera.position) - a.center.distanceToSquared(camera.position));
-    order.forEach((item, n) => {
-      for (const g of item.ghosts) g.renderOrder = 10 + n * 2;
-      for (const m of item.meshes) m.renderOrder = 11 + n * 2;
-    });
+    if (order.length > 1) order.sort(farFirst);
+    for (let n = 0; n < order.length; n++) {
+      setOrder(order[n].ghosts, 10 + n * 2);
+      setOrder(order[n].meshes, 11 + n * 2);
+    }
+  }
+
+  function setOrder(meshes, renderOrder) {
+    for (let k = 0; k < meshes.length; k++) meshes[k].renderOrder = renderOrder;
   }
 
   /** Meshes that block taps. Faded buildings let taps through. */
   const solid = () => items.filter((item) => !item.hiding).flatMap((item) => item.meshes);
 
-  return { register, update, solid };
+  /** Is the building standing on (x, z) currently faded out of the way? */
+  const fadedAt = (x, z) => items.some(({ hiding, bounds }) => hiding
+    && x > bounds.min.x && x < bounds.max.x && z > bounds.min.z && z < bounds.max.z);
+
+  return { register, update, solid, fadedAt };
 }

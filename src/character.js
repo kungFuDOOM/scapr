@@ -1,4 +1,5 @@
 // Character appearance and player settings: defaults, validation and storage.
+import { read, write } from './storage.js';
 
 const CHARACTER_KEY = 'scaper.character.v1';
 const SETTINGS_KEY = 'scaper.settings.v1';
@@ -41,7 +42,7 @@ export const DEFAULT_APPEARANCE = Object.freeze({
   name: 'Scaper',
 });
 
-const DEFAULT_SETTINGS = Object.freeze({ quality: 'high', sound: true });
+const DEFAULT_SETTINGS = Object.freeze({ quality: 'high', sound: true, showFps: false });
 
 /** Returns a message for a bad name, or '' if it is fine. */
 export function nameError(name) {
@@ -61,28 +62,6 @@ function isAppearance(data) {
     && typeof data.name === 'string' && !nameError(data.name);
 }
 
-// Storage can be blocked (private modes, strict cookie settings), so every
-// access is guarded and the last saved value is also held in memory.
-const memory = new Map();
-
-function read(key) {
-  if (memory.has(key)) return memory.get(key);
-  try {
-    return JSON.parse(window.localStorage.getItem(key));
-  } catch {
-    return null;
-  }
-}
-
-function write(key, value) {
-  memory.set(key, value);
-  try {
-    window.localStorage.setItem(key, JSON.stringify(value));
-  } catch {
-    // Kept for this visit only.
-  }
-}
-
 /** The saved character, or null if there is none (or it is not valid). */
 export function loadCharacter() {
   const data = read(CHARACTER_KEY);
@@ -98,6 +77,7 @@ export function loadSettings() {
   return {
     quality: data?.quality === 'low' ? 'low' : DEFAULT_SETTINGS.quality,
     sound: typeof data?.sound === 'boolean' ? data.sound : DEFAULT_SETTINGS.sound,
+    showFps: data?.showFps === true,
   };
 }
 

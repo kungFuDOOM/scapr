@@ -1,13 +1,34 @@
 // Pointer, touch, wheel and keyboard input on the game canvas.
-import * as THREE from 'three';
-
 const MOUSE_SLOP = 6; // px of travel before a press stops counting as a click
 const TOUCH_SLOP = 10;
+const LONG_PRESS = 450; // ms a still finger takes to open the context menu
+const MAC = /Mac/.test(navigator.platform); // where ctrl+click is a right-click
 
-export function createInput(element, { enabled, onTap, onRotate, onTwist, onZoom }) {
+/**
+ * `onTap(x, y)` and `onContext(x, y, touch)` take client pixels; the latter is a
+ * right-click or a long press. `onPress()` runs on every press and returns true
+ * if the press was spent dismissing something, so it must not also tap.
+ */
+export function createInput(element, { enabled, onPress, onTap, onContext, onRotate, onTwist, onZoom }) {
   const pointers = new Map();
   let gestured = false; // true once this press became a drag or multi-touch
+  let spent = false; // true if this press must not end in a tap
+  let held = false; // true once this press became a long press
+  let holdTimer = 0;
   let pinch = null;
+
+  const cancelHold = () => clearTimeout(holdTimer);
+
+  function startHold(pointer) {
+    holdTimer = setTimeout(() => {
+      if (!enabled() || gestured || pointers.size !== 1) return;
+      held = spent = true;
+      try {
+        navigator.vibrate?.(10);
+      } catch { /* haptics are a nicety */ }
+      onContext(pointer.startX, pointer.startY, true);
+    }, LONG_PRESS);
+  }
 
   const measure = () => {
     const [a, b] = [...pointers.values()];
@@ -22,12 +43,22 @@ export function createInput(element, { enabled, onTap, onRotate, onTwist, onZoom
   function down(e) {
     if (!enabled()) return;
     e.preventDefault();
-    if (pointers.size === 0) gestured = false;
-    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, startX: e.clientX, startY: e.clientY, button: e.button });
+    const dismissed = onPress();
+    if (pointers.size === 0) {
+      gestured = held = false;
+      spent = dismissed;
+    }
+    const button = MAC && e.ctrlKey && e.pointerType === 'mouse' && e.button === 0 ? 2 : e.button;
+    const pointer = { x: e.clientX, y: e.clientY, startX: e.clientX, startY: e.clientY, button };
+    pointers.set(e.pointerId, pointer);
     element.setPointerCapture(e.pointerId);
+    cancelHold();
     if (pointers.size > 1) {
       gestured = true;
+      held = false;
       pinch = measure();
+    } else if (e.pointerType !== 'mouse' && button === 0) {
+      startHold(pointer);
     }
   }
 
@@ -38,6 +69,7 @@ export function createInput(element, { enabled, onTap, onRotate, onTwist, onZoom
     const dy = e.clientY - p.y;
     p.x = e.clientX;
     p.y = e.clientY;
+    if (held) return; // the menu is up; the finger may wander
 
     if (pointers.size > 1) {
       const next = measure();
@@ -53,7 +85,10 @@ export function createInput(element, { enabled, onTap, onRotate, onTwist, onZoom
 
     const touch = e.pointerType !== 'mouse';
     const wasGesture = gestured;
-    if (Math.hypot(p.x - p.startX, p.y - p.startY) > (touch ? TOUCH_SLOP : MOUSE_SLOP)) gestured = true;
+    if (Math.hypot(p.x - p.startX, p.y - p.startY) > (touch ? TOUCH_SLOP : MOUSE_SLOP)) {
+      gestured = true;
+      cancelHold();
+    }
     // Touch drags rotate; with a mouse only the right or middle button does.
     if (gestured && (touch || p.button === 2 || p.button === 1)) {
       if (wasGesture) onRotate(dx, dy);
@@ -65,13 +100,15 @@ export function createInput(element, { enabled, onTap, onRotate, onTwist, onZoom
     const p = pointers.get(e.pointerId);
     if (!p) return;
     pointers.delete(e.pointerId);
+    cancelHold();
     pinch = pointers.size > 1 ? measure() : null;
-    if (cancelled || gestured || pointers.size > 0 || p.button !== 0) return;
-    const rect = element.getBoundingClientRect();
-    onTap(new THREE.Vector2(
-      ((e.clientX - rect.left) / rect.width) * 2 - 1,
-      -((e.clientY - rect.top) / rect.height) * 2 + 1,
-    ));
+    if (cancelled || gestured || pointers.size > 0 || !enabled()) return;
+    // A right button that never dragged opens the menu; one that did, rotated.
+    if (p.button === 2) {
+      if (!held) onContext(e.clientX, e.clientY, false);
+    } else if (p.button === 0 && !spent) {
+      onTap(e.clientX, e.clientY);
+    }
   }
 
   element.addEventListener('pointerdown', down);

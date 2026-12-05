@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { createBatch, rngFor } from './batch.js';
 import { EW_ROAD, NS_ROAD, ROAD_Y } from './layout.js';
+import { drawDistance } from '../settings.js';
 
 const TEAL = 0x3f8488;
 const BONE = 0xe3dacb;
@@ -200,7 +201,8 @@ export function addParkedCars(b, grid) {
   }
 }
 
-const RANGE = 46;
+const RANGE = 76; // cars wrap here, well outside the districts
+const U_TURN = NS_ROAD.end - 0.8; // north-south cars turn round on the quay apron
 
 export function createTraffic(materials) {
   const group = new THREE.Group();
@@ -223,22 +225,53 @@ export function createTraffic(materials) {
     car.model = b.build(materials.shared);
     car.model.rotation.y = car.axis === 'x' ? car.dir * HALF_PI : car.dir > 0 ? 0 : Math.PI;
     car.speed = car.cruise;
+    car.turn = null;
     group.add(car.model);
   }
 
   const crossing = new Set(); // cars currently granted the intersection
+  /** May `car` enter, given who already has? (No allocation: it runs every frame.) */
+  function junctionFree(car) {
+    for (let k = 0; k < cars.length; k++) {
+      if (cars[k].axis !== car.axis && crossing.has(cars[k])) return false;
+    }
+    return true;
+  }
+
+  /** Half circle from the southbound lane round to the northbound one. */
+  function turnRound(car, dt) {
+    car.turn += (2.4 * dt) / 1.5;
+    const t = Math.min(Math.PI, car.turn);
+    car.model.position.set(mx - Math.cos(t) * 0.78, ROAD_Y, U_TURN + Math.sin(t) * 2);
+    car.model.rotation.y = Math.atan2(Math.sin(t) * 0.78, Math.cos(t) * 2);
+    if (car.turn < Math.PI) return;
+    car.turn = null;
+    car.dir = -1;
+    car.lane = mx + 0.78;
+    car.pos = U_TURN;
+    car.speed = 2.4;
+  }
 
   function update(dt, player) {
-    for (const car of cars) {
+    const { cull } = drawDistance();
+    for (let k = 0; k < cars.length; k++) {
+      const car = cars[k];
+      const { position } = car.model;
+      car.model.visible = Math.hypot(position.x - player.x, position.z - player.z) < cull;
+      if (car.turn !== null) {
+        turnRound(car, dt);
+        continue;
+      }
       const along = car.axis === 'x';
-      const [lo, hi] = along ? [NS_ROAD.x0, NS_ROAD.x1] : [EW_ROAD.z0, EW_ROAD.z1];
+      const lo = along ? NS_ROAD.x0 : EW_ROAD.z0;
+      const hi = along ? NS_ROAD.x1 : EW_ROAD.z1;
       const front = car.pos + car.dir * car.half;
       const gap = car.dir > 0 ? lo - front : front - hi; // distance to the junction
       const past = car.dir > 0 ? car.pos - car.half > hi : car.pos + car.half < lo;
       let desired = car.cruise;
       if (past || gap > 4) crossing.delete(car);
       else if (!crossing.has(car)) {
-        if ([...crossing].every((other) => other.axis === car.axis)) crossing.add(car);
+        if (junctionFree(car)) crossing.add(car);
         else desired *= THREE.MathUtils.clamp((gap - 1.9) / 2, 0, 1);
       }
       // Stop politely for the player, measured from the front bumper.
@@ -248,9 +281,20 @@ export function createTraffic(materials) {
 
       car.speed += (desired - car.speed) * Math.min(1, dt * 5);
       car.pos += car.dir * car.speed * dt;
-      if (car.pos * car.dir > RANGE) car.pos = -car.dir * RANGE;
-      if (along) car.model.position.set(car.pos, ROAD_Y, car.lane);
-      else car.model.position.set(car.lane, ROAD_Y, car.pos);
+      if (!along && car.dir > 0 && car.pos >= U_TURN) {
+        car.turn = 0;
+        crossing.delete(car);
+        continue;
+      }
+      if (!along && car.pos < -RANGE) {
+        // Far past the northern edge, out of sight: start south again.
+        car.dir = 1;
+        car.lane = mx - 0.78;
+        car.pos = -RANGE;
+      } else if (along && car.pos * car.dir > RANGE) car.pos = -car.dir * RANGE;
+      if (!along) car.model.rotation.y = car.dir > 0 ? 0 : Math.PI;
+      if (along) position.set(car.pos, ROAD_Y, car.lane);
+      else position.set(car.lane, ROAD_Y, car.pos);
     }
   }
   update(0, { x: 0, z: 99 });

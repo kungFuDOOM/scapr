@@ -89,5 +89,9 @@ export function createOccluders() {
   /** Meshes that block taps. Faded buildings let taps through. */
   const solid = () => items.filter((item) => !item.hiding).flatMap((item) => item.meshes);
 
-  return { register, update, solid };
+  /** Is the building standing on (x, z) currently faded out of the way? */
+  const fadedAt = (x, z) => items.some(({ hiding, bounds }) => hiding
+    && x > bounds.min.x && x < bounds.max.x && z > bounds.min.z && z < bounds.max.z);
+
+  return { register, update, solid, fadedAt };
 }

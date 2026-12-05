@@ -140,7 +140,7 @@ export function createUI(root, { skills, inventory, onResetCamera, onHome }) {
   let selected = -1;
   const held = () => inventory.slots[selected];
   const examine = button('action', actions, 'Examine', () => {
-    if (held()) log(ITEMS[held().id].examine);
+    if (held()) notice(ITEMS[held().id].examine);
   });
   const dropOne = button('action', actions, 'Drop', () => {
     if (!held()) return;
@@ -304,6 +304,12 @@ export function createUI(root, { skills, inventory, onResetCamera, onHome }) {
     toastTimer = setTimeout(() => toast.classList.remove('show'), 2600);
   }
 
+  /** A message the player asked for: logged, and toasted if the feed is covered. */
+  function notice(message) {
+    log(message);
+    if (getComputedStyle(feed).visibility === 'hidden' && panels.log.node.hidden) showToast(message);
+  }
+
   let statusSkill = '';
   function setStatus(text, progress = 0, skill = '') {
     status.hidden = !text;
@@ -346,5 +352,5 @@ export function createUI(root, { skills, inventory, onResetCamera, onHome }) {
     return true;
   };
 
-  return { toast: showToast, setStatus, floatText, setPlayerName, placeNameplate, showBanner, hideBanner, openPanel, closePanels: closeAll };
+  return { toast: showToast, notice, setStatus, floatText, setPlayerName, placeNameplate, showBanner, hideBanner, openPanel, closePanels: closeAll };
 }

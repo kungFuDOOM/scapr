@@ -6,6 +6,8 @@ import { createPostFX } from './postfx.js';
 import { createPlayer } from './player.js';
 import { createFollowCamera } from './camera.js';
 import { createInput } from './input.js';
+import { createContextMenu } from './contextMenu.js';
+import { createInteractions } from './interactions.js';
 import { createSkills } from './skills.js';
 import { createInventory } from './inventory.js';
 import { createBank } from './bank.js';
@@ -114,20 +116,23 @@ function gather(node) {
   if (gathering.interact(node)) marker.show(node.x, node.z, 'act');
 }
 
+const menu = createContextMenu(hud);
+const interactions = createInteractions({
+  world, camera: view.camera, canvas: renderer.domElement, player, ui, menu, marker, walkTo, gather, gathering,
+});
+
 createInput(renderer.domElement, {
   enabled: () => screens.state === 'game',
   onRotate: view.rotate,
   onTwist: view.twist,
   onZoom: view.zoom,
-  onTap(ndc) {
-    const hit = world.pick(ndc, view.camera);
-    if (!hit) return;
-    if (hit.spot) gather(hit.spot);
-    else walkTo(hit.point);
-  },
+  onPress: menu.close,
+  onTap: interactions.tap,
+  onContext: interactions.context,
 });
 
 function teleport(x, z) {
+  menu.close();
   gathering.stop();
   const spot = world.grid.nearestWalkable(x, z);
   player.warp(spot.x, spot.z);
@@ -191,6 +196,7 @@ let welcomed = false;
 function onScreenChange(state, previous) {
   if (previous === 'game') {
     // Stop where we stand; skills, bag and position are all kept.
+    menu.close();
     gathering.stop();
     player.follow([]);
     marker.hide();
@@ -204,6 +210,7 @@ function onScreenChange(state, previous) {
   welcomed = true;
   log('Welcome to Scaper! Tap the street to walk.', 'good');
   log('Tap a tree, a rock or a fishing spot to gather.');
+  log(touchDevice ? 'Press and hold anything for more options.' : 'Right-click anything for more options.');
 }
 
 const screens = createScreens({
@@ -221,7 +228,7 @@ const screens = createScreens({
 });
 installTestHook({
   world, player, camera: view.camera, canvas: renderer.domElement, renderer, screens, ui, zones, teleport, walkTo,
-  gather, gathering, lifecycle, skills, inventory, bank,
+  gather, gathering, lifecycle, skills, inventory, bank, menu, interactions,
 });
 
 let last = performance.now();

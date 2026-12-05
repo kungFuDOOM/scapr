@@ -20,6 +20,11 @@ import { buildMarketSquare } from './marketSquare.js';
 import { createSpots } from './spots.js';
 import { FISHING_LOCATIONS, OUTSKIRTS } from './districts.js';
 import { drawDistance, onDrawDistance } from '../settings.js';
+import { createEntities, registerLandmarks, registerNodes } from '../entities.js';
+
+// A building's volume still counts when the wall hit is this close to it:
+// awnings and canopies stick out past the footprint.
+const WALL_SLACK = 1;
 
 export function createWorld({ renderer, shadowSize = 2048, textureSize = 2048, postProcessed = false }) {
   const scene = new THREE.Scene();
@@ -66,25 +71,49 @@ export function createWorld({ renderer, shadowSize = 2048, textureSize = 2048, p
   const traffic = createTraffic(materials);
   scene.add(ground, downtown, landmarks, scenery, spots.group, sea.mesh, fishing.group, skyline, traffic.group);
 
+  const entities = createEntities();
+  registerNodes(entities, spots.list);
+  registerLandmarks(entities);
+
   const raycaster = new THREE.Raycaster();
   const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   const point = new THREE.Vector3();
-  const targets = spots.hits;
 
-  /** What is under a pointer (normalised device coords)? */
+  /**
+   * What is under a pointer (normalised device coords)? Returns null, or
+   * { entities, primary, point }: every entity stacked there, nearest first;
+   * the one a tap acts on (or null); and the ground point (null for sky).
+   * `primary`, when set, leads the list. Entities that are part of a faded
+   * building come last, so taps pass through them.
+   */
   function pick(ndc, camera) {
     raycaster.setFromCamera(ndc, camera);
-    const first = raycaster.intersectObjects([...targets, ...occluders.solid()], false)[0];
-    if (first?.object.userData.spot) return { spot: first.object.userData.spot };
+    entities.sync();
+    const wall = raycaster.intersectObjects(occluders.solid(), false)[0];
     // A building wall counts as the ground at its foot.
-    if (first) point.copy(first.point);
-    else if (!raycaster.ray.intersectPlane(plane, point)) return null;
-    return {
-      point: {
+    let ground = null;
+    if (wall) point.copy(wall.point);
+    if (wall || raycaster.ray.intersectPlane(plane, point)) {
+      ground = {
         x: THREE.MathUtils.clamp(point.x, -HALF_X + 0.5, HALF_X - 0.5),
         z: THREE.MathUtils.clamp(point.z, -HALF_Z + 0.5, HALF_Z - 0.5),
-      },
-    };
+      };
+    }
+    const found = [];
+    const faded = [];
+    for (const { object, distance } of raycaster.intersectObjects(entities.hits, false)) {
+      const { entity, box } = object.userData;
+      if (found.includes(entity) || faded.includes(entity)) continue;
+      const ghost = Boolean(entity.building) && occluders.fadedAt(entity.position.x, entity.position.z);
+      // Walls hide what is behind them, but not their own building.
+      if (wall && distance > wall.distance
+        && !(entity.building && !ghost && box.distanceToPoint(wall.point) < WALL_SLACK)) continue;
+      (ghost ? faded : found).push(entity);
+    }
+    const primary = found.find((e) => e.defaultAction) ?? null;
+    if (primary) found.unshift(...found.splice(found.indexOf(primary), 1));
+    found.push(...faded);
+    return ground || found.length ? { entities: found, primary, point: ground } : null;
   }
 
   let time = 0;
@@ -112,5 +141,5 @@ export function createWorld({ renderer, shadowSize = 2048, textureSize = 2048, p
     shadow.map = null;
   }
 
-  return { scene, grid, materials, spots, culler, pick, update, setShadowSize, fadeOccluders: occluders.update };
+  return { scene, grid, materials, spots, entities, culler, pick, update, setShadowSize, fadeOccluders: occluders.update };
 }

@@ -34,3 +34,13 @@ Replaces chunk 1's runtime-spot notes: `resources.js`, `gather.js`, `visit()`, `
 - **Bank placeholder**: `bank.js` `{items: {id: qty}, adjust(id, delta), countOf}`; chunk 5 builds the UI.
 - **Saves**: `storage.js` `read/write` (JSON), keys `scaper.skills`, `scaper.bag`, `scaper.bank`; moves any old `scapr.*` keys on import.
 - **QA**: `nodes`, `screenOf(id|type|group)` (`'tree'` basic tree, `'rock'` any rock, `'spot:<type>'` outside Downtown), `interact(id)`, `gathering`, `depleteNode`, `respawnNode`, `fastRespawn`, `bag`, `give`, `clearBag`, `bank`, `bankAdjust`, `skills`, `setLevel`, `log` (strings), `messages`.
+
+## Chunk 3: context menu and examine
+
+- **Entities** (`src/entities.js`, `world.entities`): `{id, kind, name, examine, actions: [{id, verb, run?}], defaultAction, position, hits}`; getters allowed. `add(spec)` takes `hits` (meshes), fixed `boxes` `[x0,y0,z0,x1,y1,z1]`, or `size: [w, h]` for a box that follows `position`; also `remove`, `get`, `handle(actionId, fn)`, `perform(entity, actionId)`. Menu colour comes from `kind` (`.context-menu .tone-<kind>`).
+- **Registered**: every gathering node (same id, `entity.node`; no actions while depleted) and `world/landmarks.js` (`building`, `approach`, `actions`). Landmarks without actions are examine-only and taps pass through them. Keep their volumes in step with the builders.
+- **Picking**: `world.pick` now returns `{entities, primary, point}` (replaces `{spot}`).
+- **Input and menu**: `input.js` reports `onTap` / `onContext` in client pixels (right-click without drag, or a 450 ms still press). `contextMenu.js` is the generic list; `interactions.js` builds its options and handles `gather`, `visit-bank` (chunk 5: open the bank here) and `read-quotes`.
+- **Text**: `examine.js` (nodes, landmarks, ground, `NPC_EXAMINE` ids `npc:guide|teller|broker|fishmonger|ranger|foreman|barista|vendor`); item lines stay in `items.js`. NPCs: `add({id, kind: 'npc', name, examine: NPC_EXAMINE[id], actions: [{id: 'talk', verb: 'Talk to', run}], position, size, approach})`.
+- `ui.notice(text)`: log, plus a toast when the feed is covered.
+- **QA**: `entities`, `entity(id)`, `screenOf(entityId)`, `pickAt(x, y)`, `openContextMenuAt(entityId | {x, y}, {touch})`, `contextMenu`, `chooseOption(index | label)`, `closeContextMenu`, `examine(id)`, `examineText`.

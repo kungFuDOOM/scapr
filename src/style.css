@@ -388,6 +388,51 @@ button:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
   100% { opacity: 0; margin-top: -64px; }
 }
 
+/* ---- context menu */
+.context-menu {
+  position: absolute;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  width: max-content;
+  min-width: 156px;
+  max-width: min(300px, calc(100% - 16px));
+  max-height: calc(100% - 16px);
+  padding: 5px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: 14px;
+  background: rgba(19, 21, 44, 0.84);
+  pointer-events: auto;
+  touch-action: pan-y;
+  outline: none;
+  animation: fade-in 0.12s ease-out;
+}
+@keyframes fade-in { from { opacity: 0; } }
+.context-menu button {
+  flex: none;
+  min-height: 28px;
+  padding: 4px 10px;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-radius: 9px;
+}
+.context-menu .default { font-weight: 800; background: var(--tint); }
+.context-menu button:hover, .context-menu button:focus-visible { background: rgba(255, 255, 255, 0.15); }
+.context-menu button:focus-visible { outline-offset: -2px; }
+.context-menu.touch button { min-height: 40px; padding: 6px 14px; font-size: 14px; }
+.context-menu .tone-tree { color: #a6e98f; }
+.context-menu .tone-rock { color: #ffb782; }
+.context-menu .tone-fishing { color: #7fd2ff; }
+.context-menu .tone-landmark { color: #ffd27a; }
+.context-menu .tone-prop { color: var(--teal); }
+.context-menu .tone-npc { color: #ffe86b; }
+.context-menu .tone-ground { color: var(--muted); }
+@media (max-height: 520px) {
+  .context-menu.touch button { min-height: 34px; padding: 4px 12px; font-size: 13px; }
+}
+
 .fatal { display: grid; place-items: center; height: 100%; margin: 0; padding: 24px; text-align: center; }
 
 /* ---- small screens: one panel at a time */

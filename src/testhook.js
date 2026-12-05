@@ -2,7 +2,7 @@
 // read game state and set it up.
 import * as THREE from 'three';
 import { DISTRICTS, FISHING_LOCATIONS, BANK, EXCHANGE } from './world/districts.js';
-import { SPOT_AIM } from './world/spots.js';
+import { GROUND, LANDMARK_EXAMINE, NODE_EXAMINE, NPC_EXAMINE } from './examine.js';
 import { NODE_TYPES, successChance } from './gather/nodes.js';
 import { SKILLS } from './skills.js';
 import { SLOTS } from './inventory.js';
@@ -12,7 +12,7 @@ import { getDrawDistance, setDrawDistance } from './settings.js';
 
 export function installTestHook({
   world, player, camera, canvas, renderer, screens, ui, zones, teleport, walkTo,
-  gather, gathering, lifecycle, skills, inventory, bank,
+  gather, gathering, lifecycle, skills, inventory, bank, menu, interactions,
 }) {
   const point = new THREE.Vector3();
   const distance = (n) => Math.hypot(n.x - player.position.x, n.z - player.position.z);
@@ -32,12 +32,49 @@ export function installTestHook({
 
   function firstOnScreen(nodes) {
     for (const node of [...nodes].sort((a, b) => distance(a) - distance(b))) {
-      const low = node.depleted && node.def.group !== 'fishing'; // stump or rubble
-      const at = project(node.x, low ? 0.3 : SPOT_AIM[node.type], node.z);
-      // Skip anything covered by something else in the world.
-      if (at && world.pick(at.ndc, camera)?.spot === node) return { x: at.x, y: at.y, id: node.id };
+      const entity = world.entities.get(node.id);
+      const { x, y, z } = entity.position;
+      const at = project(x, y, z);
+      const hit = at && world.pick(at.ndc, camera);
+      // Skip anything covered by something else. A used-up node is never the tap
+      // target, but must still be the nearest thing there.
+      const front = node.depleted ? hit?.entities[0] : hit?.primary;
+      if (front === entity) return { x: at.x, y: at.y, id: node.id };
     }
     return null;
+  }
+
+  /** A point on screen where this landmark or other entity can be pointed at. */
+  function screenOfEntity(entity) {
+    const samples = [entity.position];
+    const steps = [0.5, 0.2, 0.8, 0.05, 0.95];
+    entity.hits.forEach(({ userData: { box } }) => {
+      if (!box) return;
+      const mix = (axis, t) => box.min[axis] + (box.max[axis] - box.min[axis]) * t;
+      for (const ty of [1, 0.5, 0.2]) {
+        for (const tx of steps) for (const tz of steps) samples.push({ x: mix('x', tx), y: mix('y', ty), z: mix('z', tz) });
+      }
+    });
+    for (const { x, y, z } of samples) {
+      const at = project(x, y, z);
+      if (at && world.pick(at.ndc, camera)?.entities.includes(entity)) return { x: at.x, y: at.y, id: entity.id };
+    }
+    return null;
+  }
+
+  const describe = (e) => e && {
+    id: e.id, kind: e.kind, name: e.name, examine: e.examine, defaultAction: e.defaultAction,
+    actions: e.actions.map(({ id, verb }) => ({ id, verb, label: `${verb} ${e.name}` })),
+    position: { ...e.position }, approach: e.approach && { ...e.approach },
+  };
+
+  /** What a tap at a client pixel would find: entity ids, the target, the ground. */
+  function pickAt(x, y) {
+    const rect = canvas.getBoundingClientRect();
+    camera.updateMatrixWorld();
+    const ndc = new THREE.Vector2(((x - rect.left) / rect.width) * 2 - 1, -((y - rect.top) / rect.height) * 2 + 1);
+    const hit = world.pick(ndc, camera);
+    return hit && { entities: hit.entities.map((e) => e.id), primary: hit.primary?.id ?? null, point: hit.point };
   }
 
   /**
@@ -49,6 +86,8 @@ export function installTestHook({
   function screenOf(kind) {
     const exact = byId(kind);
     if (exact) return firstOnScreen([exact]);
+    const entity = world.entities.get(kind);
+    if (entity) return screenOfEntity(entity);
     const outer = kind.startsWith('spot:');
     const key = kind.replace(/^spot:/, '');
     return firstOnScreen(world.spots.list.filter((s) => !s.depleted
@@ -82,6 +121,34 @@ export function installTestHook({
     get district() { return zones.current?.id ?? null; },
     districts: DISTRICTS,
     landmarks: { bank: BANK, exchange: EXCHANGE },
+
+    // ---- entities and the context menu
+    get entities() { return world.entities.list.map(describe); },
+    entity: (id) => describe(world.entities.get(id)),
+    pickAt,
+    /**
+     * Open the menu on an entity id, or at a client pixel {x, y}. `touch: true`
+     * gives the long-press layout. Returns the menu state, or null.
+     */
+    openContextMenuAt(target, { touch = false } = {}) {
+      const opened = typeof target === 'string'
+        ? interactions.contextFor(target, touch)
+        : interactions.context(target.x, target.y, target.touch ?? touch);
+      return opened ? menu.state : null;
+    },
+    /** { open, x, y, rect, touch, entities, point, options: [{ index, label, verb, target, tone, entityId, action, default }] } */
+    get contextMenu() { return menu.state; },
+    /** Pick a menu option by index or exact label. */
+    chooseOption(key) {
+      return menu.choose(typeof key === 'number' ? key : menu.state.options.findIndex((o) => o.label === key));
+    },
+    closeContextMenu: menu.close,
+    examine(id) {
+      const entity = world.entities.get(id);
+      if (entity) interactions.examine(entity);
+      return Boolean(entity);
+    },
+    examineText: { nodes: NODE_EXAMINE, landmarks: LANDMARK_EXAMINE, ground: GROUND, npcs: NPC_EXAMINE },
 
     // ---- gathering nodes
     get nodes() { return world.spots.list.map(plain); },

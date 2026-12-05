@@ -26,15 +26,25 @@ export function createGrid() {
   const walkable = (i, j) => inside(i, j) && !blocked[j * SIZE + i];
   const walkableAt = (x, z) => walkable(Math.floor(x + HALF), Math.floor(z + HALF));
 
-  /** Block every tile whose centre satisfies the predicate. */
-  function blockWhere(test) {
+  const soft = new Uint8Array(SIZE * SIZE); // walkable, but worth going around
+
+  function mark(layer, test) {
     for (let j = 0; j < SIZE; j++) {
       for (let i = 0; i < SIZE; i++) {
         const c = cellCenter(i, j);
-        if (test(c.x, c.z)) blocked[j * SIZE + i] = 1;
+        if (test(c.x, c.z)) layer[j * SIZE + i] = 1;
       }
     }
   }
+
+  /** Block every tile whose centre satisfies the predicate. */
+  const blockWhere = (test) => mark(blocked, test);
+  /** Make paths prefer to avoid these tiles. */
+  const penalizeWhere = (test) => mark(soft, test);
+  const softAt = (x, z) => {
+    const c = toCell(x, z);
+    return soft[c.j * SIZE + c.i] === 1;
+  };
 
   /** Can a body of AGENT_RADIUS walk straight from a to b? */
   function lineClear(a, b) {
@@ -45,9 +55,11 @@ export function createGrid() {
     const px = (-dz / len) * AGENT_RADIUS;
     const pz = (dx / len) * AGENT_RADIUS;
     const n = Math.ceil(len / 0.15);
+    const avoidSoft = !softAt(a.x, a.z) && !softAt(b.x, b.z);
     for (let s = 0; s <= n; s++) {
       const x = a.x + (dx * s) / n;
       const z = a.z + (dz * s) / n;
+      if (avoidSoft && softAt(x, z)) return false;
       if (!walkableAt(x, z) || !walkableAt(x + px, z + pz) || !walkableAt(x - px, z - pz)) return false;
     }
     return true;
@@ -114,7 +126,7 @@ export function createGrid() {
         if (!walkable(ni, nj)) continue;
         if (di && dj && (!walkable(i + di, j) || !walkable(i, j + dj))) continue; // no corner cutting
         const nk = nj * SIZE + ni;
-        const ng = g[k] + cost;
+        const ng = g[k] + cost + (soft[nk] ? 4 : 0);
         if (ng < g[nk]) {
           g[nk] = ng;
           parent[nk] = k;
@@ -149,5 +161,5 @@ export function createGrid() {
     return search(from, obj, (i, j) => Math.max(Math.abs(i - t.i), Math.abs(j - t.j)) === 1);
   }
 
-  return { walkable, walkableAt, blockWhere, findPath, findPathAdjacent };
+  return { walkable, walkableAt, blockWhere, penalizeWhere, findPath, findPathAdjacent };
 }

@@ -47,11 +47,11 @@ export function createGathering({ player, grid, skills, inventory, ui, floatAt }
     }
     const levelUp = skills.addXp(def.skill, def.xp);
     const skillName = SKILLS.find((s) => s.id === def.skill).name;
-    floatAt(node, `+${def.xp} ${skillName} XP`);
+    floatAt(node, `+${def.xp} ${skillName} XP`, '', def.skill);
     ui.log(`You get some ${ITEMS[def.item].name.toLowerCase()}.`);
     if (levelUp) {
       ui.log(`Level up! ${skillName} is now level ${levelUp}.`, 'good');
-      floatAt(player.position, `${skillName} level ${levelUp}!`, 'level');
+      floatAt(player.position, `${skillName} level ${levelUp}!`, 'level', def.skill);
     }
     if (node.take()) {
       ui.log(def.gone);
@@ -73,7 +73,7 @@ export function createGathering({ player, grid, skills, inventory, ui, floatAt }
       node.shake = 0.25;
     }
     const needed = duration(node.def.skill);
-    ui.setStatus(`${node.def.verb}…`, Math.min(1, job.elapsed / needed));
+    ui.setStatus(`${node.def.verb}…`, Math.min(1, job.elapsed / needed), node.def.skill);
     if (job.elapsed >= needed) {
       job.elapsed = 0;
       job.swung = 0;

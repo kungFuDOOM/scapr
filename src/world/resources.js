@@ -1,6 +1,7 @@
 // Gatherable trees and rocks: model, hit area, depletion and respawn.
 import * as THREE from 'three';
-import { box, cylinder, cone, blob, seeded } from './materials.js';
+import { createBatch, seeded } from './batch.js';
+import { TREES, ROCKS } from './layout.js';
 
 export const RESOURCE_TYPES = {
   tree: {
@@ -13,80 +14,95 @@ export const RESOURCE_TYPES = {
   },
 };
 
-// Tile-centre coordinates.
-const TREES = [
-  [-14.5, -3.5], [-17.5, -5.5], [-14.5, -8.5], [-17.5, -11.5], [-13.5, -13.5], [-9.5, -14.5],
-  [-5.5, -12.5], [-15.5, 3.5], [-13.5, 6.5], [-17.5, 8.5], [-14.5, 10.5], [-16.5, 15.5],
-  [-10.5, 16.5], [-5.5, 17.5], [-4.5, 11.5], [3.5, 11.5], [4.5, 17.5], [17.5, 4.5],
-  [14.5, 6.5], [18.5, 9.5], [-3.5, -17.5],
+const TRUNK = 0x7a5348;
+const CANOPIES = [
+  [0x4f8a6c, 0x6aa377, 0x86b57c],
+  [0x6f9a5c, 0x8db068, 0xb0c274],
+  [0xd9894a, 0xeaa65a, 0xf2c274], // amber
+  [0x3f7c78, 0x549590, 0x74aea0],
+  [0xcf6f66, 0xe58a78, 0xf0aa92], // coral
 ];
-const ROCKS = [
-  [11.5, -11.5], [13.5, -13.5], [15.5, -10.5], [16.5, -15.5], [12.5, -17.5], [8.5, -15.5],
-  [18.5, -12.5], [4.5, -14.5], [17.5, 17.5], [-18.5, -17.5],
-];
+const PALETTE_ORDER = [0, 2, 1, 3, 0, 4, 1, 0, 3, 2];
 
-function treeModel(rng) {
-  const root = new THREE.Group();
-  const full = new THREE.Group();
-  const empty = new THREE.Group();
-  root.add(full, empty);
-  const pine = rng() > 0.55;
-  cylinder(0.17, 0.24, 1.2, 6, 0x7a5230, 0, 0.6, 0, full);
-  if (pine) {
-    cone(0.95, 1.1, 7, 0x3f8f4a, 0, 1.55, 0, full);
-    cone(0.75, 1, 7, 0x4aa054, 0, 2.15, 0, full);
-    cone(0.5, 0.9, 7, 0x57b25e, 0, 2.75, 0, full);
+function treeModel(b, rng, index, materials) {
+  const [low, mid, high] = CANOPIES[PALETTE_ORDER[index % PALETTE_ORDER.length]];
+  const tall = index % 3 === 1;
+  const leaf = (r, x, y, z, hex, sy = 1) =>
+    b.ico(r, 1, x, y, z, hex, { bucket: 'leaf', ao: 0.6, jitter: 0.13, scale: [1, sy, 1], ry: rng() * 6 });
+
+  b.cyl(0.12, 0.2, 1.35, 7, 0, 0.67, 0, TRUNK, { ao: 0.65 });
+  b.cyl(0.05, 0.08, 0.65, 5, 0.2, 1.3, 0, TRUNK, { rz: -0.7 });
+  b.cyl(0.04, 0.07, 0.5, 5, -0.17, 1.15, 0.05, TRUNK, { rz: 0.8 });
+  if (tall) {
+    leaf(0.82, 0, 2.05, 0, low, 1.15);
+    leaf(0.62, 0.05, 2.85, 0, mid, 1.1);
+    leaf(0.36, -0.02, 3.45, 0.02, high, 1.15);
   } else {
-    blob(0.9, 0x5aa83f, 0, 1.85, 0, full);
-    blob(0.62, 0x6fbb48, 0.45, 2.35, 0.2, full);
-    blob(0.55, 0x4c9638, -0.5, 2.15, -0.25, full);
+    leaf(0.82, 0, 2.05, 0, low, 0.9);
+    leaf(0.6, 0.5, 1.9, 0.22, mid);
+    leaf(0.55, -0.52, 1.95, -0.14, low);
+    leaf(0.58, 0.05, 2.68, -0.04, high, 0.92);
+    leaf(0.4, -0.18, 2.2, 0.55, mid);
   }
-  cylinder(0.22, 0.28, 0.34, 6, 0x7a5230, 0, 0.17, 0, empty);
-  cylinder(0.19, 0.19, 0.03, 6, 0xd9b57a, 0, 0.35, 0, empty);
-  box(0.12, 0.08, 0.42, 0x6a4527, 0.2, 0.04, 0.22, empty).rotation.y = 0.8;
-  return { root, full, empty, hit: [1.3, 3] };
+  const full = b.build(materials.shared);
+
+  b.cyl(0.2, 0.27, 0.34, 9, 0, 0.17, 0, TRUNK, { ao: 0.7 });
+  b.cyl(0.185, 0.185, 0.03, 9, 0, 0.355, 0, 0xe6c093);
+  b.cyl(0.08, 0.08, 0.032, 9, 0, 0.36, 0, 0xc79a72);
+  b.box(0.13, 0.08, 0.4, 0.3, 0.05, 0.25, 0xd6a877, { ry: 0.8 });
+  b.box(0.08, 0.05, 0.24, -0.28, 0.03, 0.2, 0xe6c093, { ry: -0.5 });
+  const empty = b.build(materials.shared);
+  return { full, empty, hit: [1.3, 3.3], shade: 2.5 };
 }
 
-function rockModel(rng) {
-  const root = new THREE.Group();
-  const full = new THREE.Group();
-  const empty = new THREE.Group();
-  root.add(full, empty);
-  const base = blob(0.55, 0x8b8f96, 0, 0.32, 0, full);
-  base.scale.set(1, 0.85, 0.9);
-  base.rotation.y = rng() * 3;
-  blob(0.34, 0x9da1a8, 0.36, 0.2, 0.2, full);
-  blob(0.25, 0x777b83, -0.38, 0.14, 0.28, full);
-  for (const [x, y, z] of [[0.1, 0.74, 0.12], [-0.34, 0.5, 0.25], [0.3, 0.45, -0.32], [0.52, 0.32, 0.28]]) {
-    blob(0.13, 0xd98a45, x, y, z, full);
-  }
-  const rubble = blob(0.5, 0x5f636a, 0, 0.1, 0, empty);
-  rubble.scale.set(1, 0.45, 0.9);
-  blob(0.18, 0x6c7077, 0.4, 0.08, 0.2, empty);
-  return { root, full, empty, hit: [1.3, 1.2] };
+function rockModel(b, rng, _index, materials) {
+  const spin = rng() * 6;
+  const stone = (r, x, y, z, hex, scale) => b.rock(r, x, y, z, hex, { scale, ry: rng() * 6, rx: rng() * 0.5, ao: 0.62, jitter: 0.16 });
+  b.at(0, 0, 0, spin, () => {
+    stone(0.56, 0, 0.34, 0, 0x8d8398, [1, 0.88, 0.92]);
+    stone(0.35, 0.42, 0.2, 0.2, 0xa89ca8);
+    stone(0.27, -0.42, 0.15, 0.27, 0x766c84);
+    stone(0.22, -0.18, 0.13, -0.44, 0x9d93a4);
+    // copper-gold ore crystals
+    for (const [x, y, z, s] of [[0.08, 0.84, 0.1, 1.15], [-0.34, 0.6, 0.24, 0.9], [0.33, 0.55, -0.28, 1], [0.54, 0.36, 0.28, 0.75], [-0.38, 0.5, -0.24, 0.8]]) {
+      b.add(new THREE.OctahedronGeometry(0.14 * s), x, y, z, 0xffa54e, { bucket: 'glow', boost: 1.35, ao: 0.45, scale: [0.75, 1.35, 0.75], rx: z * 1.2, rz: -x * 1.2 });
+    }
+  });
+  const full = b.build(materials.shared);
+
+  stone(0.46, 0, 0.07, 0, 0x625a70, [1, 0.38, 0.9]);
+  stone(0.18, 0.42, 0.06, 0.2, 0x766c84);
+  stone(0.13, -0.38, 0.05, -0.18, 0x8d8398);
+  const empty = b.build(materials.shared);
+  return { full, empty, hit: [1.4, 1.2], shade: 1.9 };
 }
 
 const hitGeometry = new THREE.BoxGeometry(1, 1, 1);
 const hitMaterial = new THREE.MeshBasicMaterial();
 
-export function createResources(grid) {
+export function createResources(grid, materials) {
   const group = new THREE.Group();
   const rng = seeded(99);
   const list = [];
+  const batch = createBatch();
+  const ground = createBatch();
 
-  function add(type, x, z) {
+  function add(type, x, z, index) {
     const def = RESOURCE_TYPES[type];
-    const model = type === 'tree' ? treeModel(rng) : rockModel(rng);
+    const model = (type === 'tree' ? treeModel : rockModel)(batch, rng, index, materials);
+    const root = new THREE.Group();
+    root.add(model.full, model.empty);
     const [width, height] = model.hit;
     // Invisible, generous hit box so small targets are easy to tap.
     const hit = new THREE.Mesh(hitGeometry, hitMaterial);
     hit.scale.set(width, height, width);
     hit.position.y = height / 2;
     hit.visible = false;
-    model.root.add(hit);
-    model.root.position.set(x, 0, z);
+    root.add(hit);
+    root.position.set(x, 0, z);
     model.empty.visible = false;
-    group.add(model.root);
+    group.add(root);
+    ground.decal(model.shade, model.shade, x, 0.016, z, 0x0f1420, 'ao:round');
 
     const roll = () => def.yields[0] + Math.floor(Math.random() * (def.yields[1] - def.yields[0] + 1));
     const node = {
@@ -109,7 +125,7 @@ export function createResources(grid) {
       update(dt) {
         if (this.shake > 0) {
           this.shake = Math.max(0, this.shake - dt);
-          model.full.rotation.z = Math.sin(this.shake * 45) * this.shake * 0.25;
+          model.full.rotation.z = Math.sin(this.shake * 45) * this.shake * (type === 'tree' ? 0.25 : 0.12);
         }
         if (!this.depleted) return;
         this.timer -= dt;
@@ -126,8 +142,9 @@ export function createResources(grid) {
     grid.blockWhere((px, pz) => px === x && pz === z);
   }
 
-  TREES.forEach(([x, z]) => add('tree', x, z));
-  ROCKS.forEach(([x, z]) => add('rock', x, z));
+  TREES.forEach(([x, z], k) => add('tree', x, z, k));
+  ROCKS.forEach(([x, z], k) => add('rock', x, z, k));
+  group.add(ground.build(materials.shared));
 
   return { group, list, hits: list.map((n) => n.hit), update: (dt) => list.forEach((n) => n.update(dt)) };
 }

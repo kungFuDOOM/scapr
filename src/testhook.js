@@ -1,7 +1,7 @@
 // QA hook: lets automated tests find tappable resources on screen.
 import * as THREE from 'three';
 
-const AIM_HEIGHT = { tree: 1.5, rock: 0.4 };
+const AIM_HEIGHT = { tree: 2.1, rock: 0.45 };
 
 export function installTestHook({ world, player, camera, canvas }) {
   const point = new THREE.Vector3();

@@ -1,34 +1,47 @@
+// Assembles the city block: lights, sky, streets, buildings, props and traffic.
 import * as THREE from 'three';
 import { createGrid, HALF } from './grid.js';
-import { createBuildings } from './buildings.js';
-import { createGround, createScenery, createWater } from './scenery.js';
+import { createTextures } from './textures.js';
+import { createMaterials } from './materials.js';
+import { createOccluders } from './occlusion.js';
+import { createBuildings, createSkyline } from './buildings.js';
+import { createGround } from './ground.js';
+import { createProps, createWater } from './props.js';
+import { createTraffic } from './cars.js';
 import { createResources } from './resources.js';
-import { mergeStatic } from './static.js';
+import { createSky, createEnvironment, fogColor, SUN_DIR } from './sky.js';
 
-const SKY = 0x9fd8f6;
-
-export function createWorld({ shadowSize = 2048 } = {}) {
+export function createWorld({ renderer, shadowSize = 2048, textureSize = 2048, postProcessed = false }) {
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(SKY);
-  scene.fog = new THREE.Fog(SKY, 34, 75);
+  scene.fog = new THREE.FogExp2(fogColor(postProcessed), 0.0105);
+  scene.environment = createEnvironment(renderer);
+  scene.environmentIntensity = 0.6;
+  const sky = createSky();
+  scene.add(sky);
 
-  scene.add(new THREE.HemisphereLight(0xdff2ff, 0x6f8a52, 1.7));
-  const sun = new THREE.DirectionalLight(0xfff0d6, 1.9);
-  sun.position.set(14, 26, 10);
+  // Cool fill from above, warm low sun from the south-west.
+  scene.add(new THREE.HemisphereLight(0x9fbcf0, 0x7d5663, 1.35));
+  const sun = new THREE.DirectionalLight(0xffb884, 3.5);
+  sun.position.copy(SUN_DIR).multiplyScalar(55);
   sun.castShadow = true;
   sun.shadow.mapSize.set(shadowSize, shadowSize);
-  Object.assign(sun.shadow.camera, { left: -29, right: 29, top: 29, bottom: -29, near: 1, far: 70 });
-  sun.shadow.bias = -0.0005;
-  sun.shadow.normalBias = 0.03;
+  Object.assign(sun.shadow.camera, { left: -31, right: 31, top: 31, bottom: -31, near: 5, far: 110 });
+  sun.shadow.bias = -0.0004;
+  sun.shadow.normalBias = 0.035;
+  sun.shadow.radius = 3;
   scene.add(sun);
 
   const grid = createGrid();
-  const ground = createGround();
-  const buildings = createBuildings(grid);
-  const scenery = mergeStatic(createScenery(grid));
+  const materials = createMaterials(createTextures());
+  const occluders = createOccluders();
+  const ground = createGround(materials, { textureSize, anisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()) });
+  const buildings = createBuildings(grid, materials, occluders);
+  const skyline = createSkyline(materials);
+  const props = createProps(grid, materials);
   const water = createWater();
-  const resources = createResources(grid);
-  scene.add(ground, buildings.group, scenery, water.group, resources.group);
+  const traffic = createTraffic(materials);
+  const resources = createResources(grid, materials);
+  scene.add(ground, buildings, skyline, props, water.group, traffic.group, resources.group);
 
   const raycaster = new THREE.Raycaster();
   const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
@@ -38,7 +51,7 @@ export function createWorld({ shadowSize = 2048 } = {}) {
   /** What is under a pointer (normalised device coords)? */
   function pick(ndc, camera) {
     raycaster.setFromCamera(ndc, camera);
-    const first = raycaster.intersectObjects([...resources.hits, ...buildings.solid()], false)[0];
+    const first = raycaster.intersectObjects([...resources.hits, ...occluders.solid()], false)[0];
     if (first?.object.userData.resource) return { resource: first.object.userData.resource };
     // A building wall counts as the ground at its foot.
     if (first) point.copy(first.point);
@@ -52,11 +65,13 @@ export function createWorld({ shadowSize = 2048 } = {}) {
   }
 
   let time = 0;
-  function update(dt) {
+  function update(dt, playerPosition) {
     time += dt;
     water.update(time);
+    materials.update(time);
+    traffic.update(dt, playerPosition);
     resources.update(dt);
   }
 
-  return { scene, grid, resources, pick, update, fadeOccluders: buildings.fade };
+  return { scene, grid, materials, resources, pick, update, fadeOccluders: occluders.update };
 }

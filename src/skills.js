@@ -2,12 +2,12 @@
 export const MAX_LEVEL = 99;
 
 export const SKILLS = [
-  { id: 'woodcutting', name: 'Woodcutting', icon: '🪓', active: true },
-  { id: 'mining', name: 'Mining', icon: '⛏️', active: true },
-  { id: 'fishing', name: 'Fishing', icon: '🎣', active: false },
-  { id: 'cooking', name: 'Cooking', icon: '🍳', active: false },
-  { id: 'coding', name: 'Coding', icon: '💻', active: false },
-  { id: 'trading', name: 'Trading', icon: '🤝', active: false },
+  { id: 'woodcutting', name: 'Woodcutting', active: true },
+  { id: 'mining', name: 'Mining', active: true },
+  { id: 'fishing', name: 'Fishing', active: false },
+  { id: 'cooking', name: 'Cooking', active: false },
+  { id: 'coding', name: 'Coding', active: false },
+  { id: 'trading', name: 'Trading', active: false },
 ];
 
 // XP_TABLE[L] is the total XP needed for level L. Each step costs about

@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { rngFor } from './batch.js';
 import { DECOR_KINDS, decorTree } from './flora.js';
-import { TREE_SPOTS } from './districts.js';
+import { BANDSTAND, POND, STRUCTURES, TREE_SPOTS } from './districts.js';
 import { onRoad } from './layout.js';
 
 const DARK = 0x2c2d40;
@@ -13,9 +13,6 @@ const BRICK = 0xa8604e;
 const TEAL = 0x2f7f83;
 const CORAL = 0xdd7260;
 const HALF_PI = Math.PI / 2;
-
-export const POND = { x: 47.5, z: -14, r: 4.6 };
-const BANDSTAND = { x: 37, z: 15.5 };
 
 // Keep planting off the painted paths.
 const PATHS = [
@@ -69,7 +66,8 @@ export function buildPark({ grid, chunks, kit }) {
   }
 
   // ---- the old mill beside it, wheel dipping into the water
-  grid.blockRect(51, -18, 56, -10);
+  const { mill } = STRUCTURES;
+  grid.blockRect(mill.x0, mill.z0, mill.x1, mill.z1);
   kit.shadow(53.5, -14, 7.4, 10);
   kit.place(53.5, -14, 0, (b) => {
     b.box(4.4, 4.2, 6.4, 0.2, 2.1, 0, BRICK, { ao: 0.6, jitter: 0.1 });

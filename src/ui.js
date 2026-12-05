@@ -34,7 +34,7 @@ function button(className, parent, text, onClick) {
 const number = new Intl.NumberFormat('en-US');
 const compact = new Intl.NumberFormat('en-US', { notation: 'compact' });
 
-export function createUI(root, { skills, inventory, onResetCamera, onHome }) {
+export function createUI(root, { skills, inventory, onHome }) {
   const query = window.matchMedia(COMPACT);
 
   // Follows the player's head. First in the HUD, so everything else covers it.
@@ -49,10 +49,9 @@ export function createUI(root, { skills, inventory, onResetCamera, onHome }) {
   const subtitle = el('span', '', title);
   const who = el('em', '', subtitle);
   const total = el('span', '', subtitle);
-  const compass = button('glass round', top, '', onResetCamera);
-  compass.setAttribute('aria-label', 'Reset camera');
-  compass.title = 'Reset camera';
-  icon('compass', compass);
+
+  // Top right: filled by minimap.js. Early in the HUD, so panels draw over it.
+  const corner = el('div', 'minimap', root);
 
   const status = el('div', 'status glass', root);
   const statusIcon = el('span', 'icon', status);
@@ -352,5 +351,5 @@ export function createUI(root, { skills, inventory, onResetCamera, onHome }) {
     return true;
   };
 
-  return { toast: showToast, notice, setStatus, floatText, setPlayerName, placeNameplate, showBanner, hideBanner, openPanel, closePanels: closeAll };
+  return { corner, toast: showToast, notice, setStatus, floatText, setPlayerName, placeNameplate, showBanner, hideBanner, openPanel, closePanels: closeAll };
 }

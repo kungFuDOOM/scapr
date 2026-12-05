@@ -16,6 +16,7 @@ import { createLifecycle } from './gather/lifecycle.js';
 import { log } from './messages.js';
 import { createMarker } from './marker.js';
 import { createUI } from './ui.js';
+import { createMinimap } from './minimap.js';
 import { createScreens } from './screens.js';
 import { DEFAULT_APPEARANCE, loadCharacter, loadSettings } from './character.js';
 import { SPAWN } from './world/layout.js';
@@ -71,7 +72,7 @@ let bloomTooSlow = false;
 const skills = createSkills();
 const inventory = createInventory();
 const bank = createBank();
-const ui = createUI(hud, { skills, inventory, onResetCamera: view.reset, onHome: () => screens.show('home') });
+const ui = createUI(hud, { skills, inventory, onHome: () => screens.show('home') });
 ui.setPlayerName(appearance.name);
 
 const projected = new THREE.Vector3();
@@ -131,6 +132,18 @@ createInput(renderer.domElement, {
   onContext: interactions.context,
 });
 
+const minimap = createMinimap(ui.corner, {
+  world,
+  player,
+  view,
+  onPress: menu.close,
+  onWalk: (x, z) => walkTo(world.grid.nearestWalkable(x, z)),
+  onNorth: () => {
+    menu.close();
+    view.reset(0);
+  },
+});
+
 function teleport(x, z) {
   menu.close();
   gathering.stop();
@@ -142,6 +155,7 @@ function teleport(x, z) {
   world.update(0, player.position);
   zones.reset();
   zones.update(player.position);
+  minimap.refresh();
   return spot;
 }
 
@@ -228,7 +242,7 @@ const screens = createScreens({
 });
 installTestHook({
   world, player, camera: view.camera, canvas: renderer.domElement, renderer, screens, ui, zones, teleport, walkTo,
-  gather, gathering, lifecycle, skills, inventory, bank, menu, interactions,
+  gather, gathering, lifecycle, skills, inventory, bank, menu, interactions, view, minimap,
 });
 
 let last = performance.now();
@@ -248,6 +262,7 @@ renderer.setAnimationLoop((now) => {
     marker.update(dt);
     zones.update(player.position);
     view.update(dt);
+    minimap.update(dt);
   } else {
     view.orbit(dt);
   }

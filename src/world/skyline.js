@@ -149,23 +149,37 @@ function works(b, x, z, w, d, h, rng, gx, gz) {
   }
 }
 
+export const SKYLINE_LATTICE = { gx0: -13, gx1: 12, gz0: -13, gz1: 11 };
+
+/**
+ * Where the filler block at lattice position (gx, gz) stands, or null if there
+ * is none. `rng` carries on into the block's design. The minimap draws these too.
+ */
+export function skylinePlot(gx, gz) {
+  const rng = rngFor('block', gx, gz);
+  const x = gx * 8 + 3 + (rng() - 0.5) * 1.6;
+  const z = gz * 8 + 1 + (rng() - 0.5) * 1.6;
+  const w = rng.range(3.8, 6);
+  const d = rng.range(3.8, 6);
+  const [x0, x1, z0, z1] = [x - w / 2, x + w / 2, z - d / 2, z + d / 2];
+  // The solid north-west blocks sit inside the walk grid; nothing else does.
+  const corner = x1 < OUTSKIRTS.x1 - 0.5 && z1 < OUTSKIRTS.z1 - 0.5;
+  if (!corner && x1 > WORLD.x0 - 1 && x0 < WORLD.x1 + 1 && z1 > WORLD.z0 - 1 && z0 < WORLD.z1 + 1) return null;
+  if (z1 > WATER.z0 - 1 && x1 > WATER.x0 - 2) return null; // the sea
+  if (Math.hypot(x / 1.2, z) > 94) return null;
+  // keep the roads open all the way to the horizon
+  if ((z1 > -8 && z0 < 2) || (z < 0 && x1 > -11 && x0 < -1)) return null;
+  return { rng, x, z, w, d, corner };
+}
+
 export function createSkyline(materials, culler) {
   const chunks = createChunks(40);
-  for (let gx = -13; gx <= 12; gx++) {
-    for (let gz = -13; gz <= 11; gz++) {
-      const rng = rngFor('block', gx, gz);
-      const x = gx * 8 + 3 + (rng() - 0.5) * 1.6;
-      const z = gz * 8 + 1 + (rng() - 0.5) * 1.6;
-      const w = rng.range(3.8, 6);
-      const d = rng.range(3.8, 6);
-      const [x0, x1, z0, z1] = [x - w / 2, x + w / 2, z - d / 2, z + d / 2];
-      // The solid north-west blocks sit inside the walk grid; nothing else does.
-      const corner = x1 < OUTSKIRTS.x1 - 0.5 && z1 < OUTSKIRTS.z1 - 0.5;
-      if (!corner && x1 > WORLD.x0 - 1 && x0 < WORLD.x1 + 1 && z1 > WORLD.z0 - 1 && z0 < WORLD.z1 + 1) continue;
-      if (z1 > WATER.z0 - 1 && x1 > WATER.x0 - 2) continue; // the sea
-      if (Math.hypot(x / 1.2, z) > 94) continue;
-      // keep the roads open all the way to the horizon
-      if ((z1 > -8 && z0 < 2) || (z < 0 && x1 > -11 && x0 < -1)) continue;
+  const { gx0, gx1, gz0, gz1 } = SKYLINE_LATTICE;
+  for (let gx = gx0; gx <= gx1; gx++) {
+    for (let gz = gz0; gz <= gz1; gz++) {
+      const plot = skylinePlot(gx, gz);
+      if (!plot) continue;
+      const { rng, x, z, w, d, corner } = plot;
       const b = chunks.at(x, z);
       if (x > WORLD.x1 && rng() < 0.65) {
         const main = rng.pick(DECOR_KINDS); // each grove favours one species

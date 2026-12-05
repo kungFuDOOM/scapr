@@ -1,7 +1,7 @@
 // Harbor Row: quay, piers, dock yard, fishing shack, the sea and fishing spots.
 import * as THREE from 'three';
 import { rngFor } from './batch.js';
-import { PIERS, WATER, isWater } from './districts.js';
+import { CONTAINER_STACKS, PIERS, STRUCTURES, WATER, isWater } from './districts.js';
 
 const DARK = 0x2c2d40;
 const TIMBER = 0x8a5e46;
@@ -56,7 +56,8 @@ export function buildHarbor({ grid, chunks, kit }) {
   kit.crossing('z', 24.2, -9, -3);
 
   // ---- the fishing shack
-  grid.blockRect(12, 26, 17, 30);
+  const blockFootprint = ({ x0, z0, x1, z1 }) => grid.blockRect(x0, z0, x1, z1);
+  blockFootprint(STRUCTURES.shack);
   kit.shadow(14.5, 28, 6.8, 5.8);
   kit.place(14.5, 28, 0, (b) => {
     b.box(4.6, 2.3, 3.4, 0, 1.15, -0.1, 0x5f93a6, { ao: 0.7 });
@@ -80,7 +81,7 @@ export function buildHarbor({ grid, chunks, kit }) {
   kit.crate(17.5, 30.5);
 
   // ---- net racks and a vaulted warehouse to the west
-  grid.blockRect(-20, 25, -13, 30);
+  blockFootprint(STRUCTURES.warehouse);
   kit.shadow(-16.5, 27.5, 9.4, 6.8);
   kit.place(-16.5, 27.5, 0, (b) => {
     b.box(6.6, 2.2, 4.4, 0, 1.1, 0, 0xb5765c, { ao: 0.65 });
@@ -115,8 +116,7 @@ export function buildHarbor({ grid, chunks, kit }) {
     }
     for (const dz of [-0.45, 0.45]) b.box(0.05, 1.25, 0.07, x + 2.38, y + 0.73, z + dz, BONE);
   };
-  const stacks = [[44.5, 25, 3], [50, 25, 2], [55.5, 25, 3], [44.5, 28, 1], [55.5, 28, 2], [37, 24.5, 1]];
-  stacks.forEach(([x, z, high], k) => {
+  CONTAINER_STACKS.forEach(([x, z, high], k) => {
     grid.blockRect(x - 2.5, z - 1, x + 2.5, z + 1);
     kit.shadow(x, z, 6.4, 3.2);
     const b = chunks.at(x, z);

@@ -106,9 +106,10 @@ export const ICONS = {
   log: line('<path d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8l-5 4v-4H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z"/><path d="M8 10h8M8 13h5"/>'),
   close: line('<path d="m7 7 10 10M17 7 7 17"/>', 2.4),
   lock: line('<rect x="6" y="11" width="12" height="9" rx="2"/><path d="M9 11V8a3 3 0 0 1 6 0v3"/>'),
+  // north is up: the minimap turns the whole mark with the camera
   compass: svg(
-    '<circle cx="16" cy="16" r="11.500" fill="none" stroke="currentColor" stroke-opacity=".45" stroke-width="2"/>'
-    + '<path d="m16 7 4 9h-8Z" fill="#ff8a6b"/><path d="m16 25-4-9h8Z" fill="currentColor"/>',
+    '<path d="M13 10V2.500l6 7.500V2.500" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"/>'
+    + '<path d="m16 12.500 4.500 8h-9Z" fill="#ff8a6b"/><path d="m16 30-4.500-9.500h9Z" fill="currentColor" fill-opacity=".6"/>',
   ),
   brand: svg(
     '<rect width="32" height="32" rx="9" fill="#1d2547"/><circle cx="16" cy="21" r="8" fill="#ff9a78"/>'

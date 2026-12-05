@@ -1,7 +1,7 @@
 // District plan and fixed world data. Pure data, so the minimap, banners, NPCs
 // and node placement can all read from it. Units are walk-grid tiles; +x is
 // east, +z is south.
-import { TREES, ROCKS } from './layout.js';
+import { TREES, ROCKS, FOUNTAIN } from './layout.js';
 
 const CHOPPABLE_SHAPES = 10; // entries in flora.js CHOPPABLE
 
@@ -125,3 +125,54 @@ export const EXCHANGE = {
   x0: -26, z0: -48, w: 13, d: 8,
   entrance: { x: -19.5, z: -38.5 },
 };
+/** Market stalls, by their centres; each is 3 by 1 tiles. */
+export const STALLS = [
+  [-25.5, -33.5], [-20.5, -33.5], [-15.5, -33.5], [-23.5, -27.5], [-15.5, -27.5],
+  [2.5, -33.5], [7.5, -27.5], [12.5, -27.5], [16.5, -33.5], [2.5, -27.5],
+];
+/** Centres of the paved roundels either side of the road in Market Square. */
+export const MARKET_ROUNDELS = [[9.5, -31], [-19.5, -31]];
+
+// ------------------------------------------------------------ ground features
+// Shared by the builders, the ground painters and the minimap.
+
+/** Footprints of the larger buildings that are not in the Downtown city plan. */
+export const STRUCTURES = {
+  shack: { x0: 12, z0: 26, x1: 17, z1: 30, roof: '#9d5348' },
+  warehouse: { x0: -20, z0: 25, x1: -13, z1: 30, roof: '#8e9aa8' },
+  mill: { x0: 51, z0: -18, x1: 56, z1: -10, roof: '#7d5f78' },
+  frame: { x0: -53, z0: -20, x1: -41, z1: -11, roof: '#c9c2bc' },
+  office: { x0: -33, z0: -21, x1: -27, z1: -17, roof: '#4f8f9c' },
+};
+/** Shipping containers on the dock yard: [x, z, stack height]. */
+export const CONTAINER_STACKS = [[44.5, 25, 3], [50, 25, 2], [55.5, 25, 3], [44.5, 28, 1], [55.5, 28, 2], [37, 24.5, 1]];
+
+export const POND = { x: 47.5, z: -14, r: 4.6 };
+export const BANDSTAND = { x: 37, z: 15.5 };
+
+/** Timber decking on the Harbor Row quay, and the turning apron of the road. */
+export const QUAY_DECKING = [{ x0: -22, z0: 29, x1: 40, z1: 34 }, { x0: 4.5, z0: 22, x1: 11.5, z1: 29 }];
+export const APRON = { x: -6, z: 30, r: 4 };
+
+const trail = (width, points, wild = false) => ({ width, points, wild });
+/** Painted paths. `wild` ones are the rougher tracks through the wood. */
+export const TRAILS = {
+  downtown: [
+    trail(1.9, [[4, 10], [4.5, 12.5], [FOUNTAIN.x, FOUNTAIN.z], [10.5, 14.5], [16, 14.5], [28, 15]]),
+    trail(1.9, [[FOUNTAIN.x, FOUNTAIN.z], [8.5, 19], [8.5, 28]]),
+  ],
+  park: [
+    trail(2, [[22, 15], [28, 15], [34, 12], [40, 11], [43, 3], [43, -3]]),
+    trail(1.8, [[31, 13.5], [31, 3], [31, -3]]),
+    trail(1.4, [[31, -3], [31, -12], [33, -22], [38, -33], [46, -39], [50, -47], [56, -47]], true),
+    trail(1.5, [[31, -12], [38, -15], [41, -12], [43, -6], [43, -3]]),
+    trail(1.6, [[22, -9], [31, -9]]),
+    trail(1.3, [[22, -30], [27, -36], [38, -33]], true),
+  ],
+  quarry: [
+    trail(2.6, [[-27, 0], [-28, 6], [-30, 22], [-38, 27], [-46, 25], [-52, 24]]),
+    trail(1.8, [[-38, 27], [-40, 36], [-46, 43], [-51, 43]]),
+  ],
+};
+/** Gravel beds under each Quarry Yard seam: [x, z, radius, colour]. */
+export const QUARRY_BEDS = [[-33.5, 12, 7, '#9d9690'], [-45, 16, 6.5, '#b07f5e'], [-50, 33, 7, '#77655f'], [-53, 44, 4.6, '#8b8794']];

@@ -1,6 +1,6 @@
 // Quarry Yard: pit walls, a half-built concrete frame, cranes and site clutter.
 import { rngFor } from './batch.js';
-import { ROCK_SPOTS } from './districts.js';
+import { ROCK_SPOTS, STRUCTURES } from './districts.js';
 import { onRoad } from './layout.js';
 
 const DARK = 0x2c2d40;
@@ -45,7 +45,8 @@ export function buildQuarry({ grid, chunks, kit }) {
   bench(-39, 37, -38, 47, 1.3, 6);
 
   // ---- the half-built frame, scaffolding on its south face
-  grid.blockRect(-53, -20, -41, -11);
+  const blockFootprint = ({ x0, z0, x1, z1 }) => grid.blockRect(x0, z0, x1, z1);
+  blockFootprint(STRUCTURES.frame);
   kit.shadow(-47, -15.5, 15, 12);
   const site = chunks.at(-47, -15);
   for (let floor = 0; floor < 3; floor++) {
@@ -103,7 +104,7 @@ export function buildQuarry({ grid, chunks, kit }) {
   });
 
   // ---- site office
-  grid.blockRect(-33, -21, -27, -17);
+  blockFootprint(STRUCTURES.office);
   kit.shadow(-30, -19, 7.6, 5.2);
   kit.place(-30, -19, 0, (b) => {
     b.box(5.4, 2.3, 3.2, 0, 1.3, 0, 0x4f8f9c, { ao: 0.75 });

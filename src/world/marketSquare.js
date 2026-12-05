@@ -1,7 +1,7 @@
 // Market Square: the Bank, The Exchange, stalls and the paved square.
 import * as THREE from 'three';
 import { createBatch, rngFor } from './batch.js';
-import { BANK, EXCHANGE } from './districts.js';
+import { BANK, EXCHANGE, STALLS } from './districts.js';
 import { awning, DARK, CONCRETE, WARM, acUnit, antenna, solarRow } from './rooftops.js';
 
 const STONE = 0xeadcc4;
@@ -130,8 +130,7 @@ export function buildMarketSquare({ grid, chunks, kit, materials, occluders }) {
     pots: [0xb5604e, 0x4f8288, 0xd2a248, 0x6d5470],
   };
   const KINDS = Object.keys(GOODS);
-  [[-25.5, -33.5], [-20.5, -33.5], [-15.5, -33.5], [-23.5, -27.5], [-15.5, -27.5], [2.5, -33.5], [7.5, -27.5], [12.5, -27.5], [16.5, -33.5], [2.5, -27.5]]
-    .forEach(([x, z], k) => {
+  STALLS.forEach(([x, z], k) => {
       grid.blockRect(x - 1.5, z - 0.5, x + 1.5, z + 0.5);
       kit.shadow(x, z, 4.2, 2.2);
       kit.pool(x, z + 1, 3.6, 0x6e4528);
@@ -158,7 +157,7 @@ export function buildMarketSquare({ grid, chunks, kit, materials, occluders }) {
         }
         b.box(2.2, 0.05, 0.05, 0, 1.92, -0.36, WARM, { bucket: 'glow', boost: 2.2 });
       });
-    });
+  });
   kit.crate(-27.5, -28.5);
   kit.crate(19.5, -27.5);
   kit.barrels(-11.5, -33.5);

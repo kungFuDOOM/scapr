@@ -12,7 +12,7 @@ import { getDrawDistance, setDrawDistance } from './settings.js';
 
 export function installTestHook({
   world, player, camera, canvas, renderer, screens, ui, zones, teleport, walkTo,
-  gather, gathering, lifecycle, skills, inventory, bank, menu, interactions,
+  gather, gathering, lifecycle, skills, inventory, bank, menu, interactions, view, minimap,
 }) {
   const point = new THREE.Vector3();
   const distance = (n) => Math.hypot(n.x - player.position.x, n.z - player.position.z);
@@ -109,6 +109,28 @@ export function installTestHook({
       return at && { x: at.x, y: at.y };
     },
     teleport,
+
+    // ---- minimap and compass
+    /** CSS-pixel position of a world point on the minimap, or null if it is not on it. */
+    minimapPoint: (x, z) => minimap.pointOf(x, z),
+    /** The world point under a client pixel of the minimap. */
+    minimapWorld: (x, y) => minimap.worldAt(x, y),
+    /** { rect, round, radius, center, yaw, nodes, npcs, badges } as last drawn. */
+    get minimap() { return minimap.state; },
+    minimapImage: minimap.mapImage,
+    get cameraYaw() { return view.yaw; },
+    /** Turn the camera by `radians`; `snap` skips the easing. */
+    rotateCamera(radians, { snap = true } = {}) {
+      view.twist(radians);
+      if (snap) view.snap();
+      minimap.refresh();
+    },
+    faceNorth({ snap = true } = {}) {
+      view.reset(0);
+      if (snap) view.snap();
+      minimap.refresh();
+    },
+
     walkTo: (x, z) => walkTo({ x, z }),
     walkable: (x, z) => world.grid.walkableAt(x, z),
     /** Can the player's tile reach (x, z) on foot? */

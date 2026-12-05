@@ -38,7 +38,8 @@ Bloom is mild on desktop and off on touch devices and weak machines. Add `?bloom
 | Rotate camera | Right-drag, or Left/Right arrows | Drag with one finger, or twist with two |
 | Pitch camera | Drag down or up | Drag down or up |
 | Zoom | Mouse wheel, or Up/Down arrows | Pinch |
-| Reset camera | Compass button | Compass button |
+| Walk further | Click the minimap | Tap the minimap |
+| Face north, reset zoom and pitch | Compass on the minimap | Compass on the minimap |
 | Panels | Bottom dock: Skills, Bag, Market, Log | Bottom dock: Skills, Bag, Market, Log |
 | Home screen | Dock: Home | Dock: Home |
 

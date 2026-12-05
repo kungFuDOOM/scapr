@@ -35,9 +35,10 @@ export function createFollowCamera(target) {
   };
   const twist = (radians) => { goal.yaw += radians; };
   const zoom = (factor) => { goal.distance = clamp(goal.distance * factor, MIN_DIST, MAX_DIST); };
-  const reset = () => Object.assign(goal, DEFAULTS, {
+  /** Default pitch and zoom, facing `yaw` (0 looks north; the default, north-west). */
+  const reset = (yaw = DEFAULTS.yaw) => Object.assign(goal, DEFAULTS, {
     // Return the short way round.
-    yaw: DEFAULTS.yaw + Math.round((now.yaw - DEFAULTS.yaw) / (Math.PI * 2)) * Math.PI * 2,
+    yaw: yaw + Math.round((now.yaw - yaw) / (Math.PI * 2)) * Math.PI * 2,
   });
 
   function place(distance) {
@@ -91,5 +92,9 @@ export function createFollowCamera(target) {
     camera.updateMatrixWorld();
   }
 
-  return { camera, plaza, resize, rotate, twist, zoom, reset, snap, update, orbit, arrive };
+  return {
+    camera, plaza, resize, rotate, twist, zoom, reset, snap, update, orbit, arrive,
+    /** Radians; the camera looks toward (-sin yaw, -cos yaw) on the ground. */
+    get yaw() { return now.yaw; },
+  };
 }

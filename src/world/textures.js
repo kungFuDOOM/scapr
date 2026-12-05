@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { seeded } from './batch.js';
 import { EW_ROAD, NS_ROAD, PLAZA, PARK, ROCK_GARDEN, FOUNTAIN, SHOPS } from './layout.js';
+import { TRAILS } from './districts.js';
 
 export const GROUND_EXTENT = 28; // the painted ground covers +/- this many units
 const FONT = '"Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
@@ -614,8 +615,7 @@ export function groundTexture(size, anisotropy) {
       g.stroke();
     }
   };
-  path([[4, 10], [4.5, 12.5], [FOUNTAIN.x, FOUNTAIN.z], [10.5, 14.5], [16, 14.5], [28, 15]]);
-  path([[FOUNTAIN.x, FOUNTAIN.z], [8.5, 19], [8.5, 28]]);
+  TRAILS.downtown.forEach(({ points }) => path(points));
   g.fillStyle = '#d5bda2';
   g.beginPath();
   g.arc(FOUNTAIN.x, FOUNTAIN.z, FOUNTAIN.r + 1, 0, Math.PI * 2);

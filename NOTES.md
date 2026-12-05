@@ -44,3 +44,13 @@ Replaces chunk 1's runtime-spot notes: `resources.js`, `gather.js`, `visit()`, `
 - **Text**: `examine.js` (nodes, landmarks, ground, `NPC_EXAMINE` ids `npc:guide|teller|broker|fishmonger|ranger|foreman|barista|vendor`); item lines stay in `items.js`. NPCs: `add({id, kind: 'npc', name, examine: NPC_EXAMINE[id], actions: [{id: 'talk', verb: 'Talk to', run}], position, size, approach})`.
 - `ui.notice(text)`: log, plus a toast when the feed is covered.
 - **QA**: `entities`, `entity(id)`, `screenOf(entityId)`, `pickAt(x, y)`, `openContextMenuAt(entityId | {x, y}, {touch})`, `contextMenu`, `chooseOption(index | label)`, `closeContextMenu`, `examine(id)`, `examineText`.
+
+## Chunk 4: minimap and compass
+
+- **Static map**: `world/mapImage.js` `createMapImage(grid)` paints the city once (4 px per tile, 60 tiles of margin) from district and layout data, `skylinePlot` (`skyline.js`), and the walk grid for any other blocked tile.
+- **Shared data** (`districts.js`): `STRUCTURES`, `CONTAINER_STACKS`, `STALLS`, `MARKET_ROUNDELS`, `POND`, `BANDSTAND`, `QUAY_DECKING`, `APRON`, `TRAILS`, `QUARRY_BEDS`. Builders and painters read these; add new buildings there so they appear on the map.
+- **HUD**: `minimap.js` fills `ui.corner` (`.minimap`, size `--map`: 150 / 110 portrait / 96 landscape, round on phones). 40 tiles radius, up = camera forward, checks at 10 fps and redraws only on change.
+- **Dots**: undepleted nodes from `world.spots.list` (colours in `NODE_COLORS`); every `world.entities` with `kind: 'npc'` is a yellow dot, so new NPCs need nothing more. Badges for `BANK` and `EXCHANGE` are in `BADGES`.
+- **Input**: click or tap walks to `grid.nearestWalkable`. Compass calls `view.reset(0)` (north-up); the game still arrives facing north-west. `view.yaw` is new.
+- **Layout**: right-hand panels start below the map (landscape phones: left of it); portrait status chip sits left.
+- **QA**: `minimapPoint(x, z)`, `minimapWorld(px, py)`, `minimap` (state), `minimapImage()`, `cameraYaw`, `rotateCamera(rad)`, `faceNorth()`.

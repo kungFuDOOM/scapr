@@ -9,7 +9,8 @@ const MODEL_URL = `${import.meta.env.BASE_URL}models/player.glb`;
 const SPEED = 4.2;
 // World units. The shop doors top out at about 1.84, car roofs at about 1.25.
 const HEIGHT = 1.6;
-const TINTS = { Shirt: 0x2c8f86, Pants: 0x4b6a9b }; // other materials keep their colour
+// Other materials keep their colour. Skin is set a touch light so it lands near #e8b796 at dusk.
+const TINTS = { Shirt: 0x2c8f86, Pants: 0x4b6a9b, Skin: 0xf6cbaa };
 const FADE = 0.2; // seconds to blend between animations
 const SWING = 0.8; // seconds per chop; gather.js counts strikes at the same pace
 const IMPACT = 0.75; // seconds into each swing at which the blow lands

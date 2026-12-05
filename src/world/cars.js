@@ -106,31 +106,44 @@ const MODELS = {
     }
     wheels(b, w + 0.06, [-0.9, 0.95], 0.32);
   },
-  van(b, color, w) {
+  van(b, color, w, rng, { stripe = BONE, rack = AMBER, vent = false } = {}) {
     hull(b, color, w, [[-1.32, 0.36], [1.32, 0.36], [1.32, 0.82], [1.14, 0.98], [0.68, 1.66], [-1.32, 1.66]]);
     b.prism([[1.1, 1.06], [1.14, 1.08], [0.76, 1.65], [0.72, 1.63]], w - 0.14, 0, 0, 0, GLASS, { bucket: 'metal' });
     for (const x of [-w / 2 - 0.005, w / 2 + 0.005]) {
       b.box(0.02, 0.42, 0.52, x, 1.32, 0.42, GLASS, { bucket: 'metal' });
-      b.box(0.02, 0.09, 1.55, x, 0.8, -0.45, BONE);
-      b.box(0.02, 0.9, 0.03, x, 1.1, -0.08, TYRE);
+      b.box(0.02, vent ? 0.3 : 0.09, 1.55, x, vent ? 0.74 : 0.8, -0.45, stripe);
+      b.box(0.02, 0.9, 0.03, x * 1.002, 1.1, -0.08, TYRE);
     }
     b.box(w - 0.25, 0.4, 0.02, 0, 1.33, -1.33, GLASS, { bucket: 'metal' });
-    for (const x of [-0.35, 0.35]) b.box(0.05, 0.05, 1.5, x, 1.75, -0.4, METAL);
-    b.box(0.22, 0.05, 1.7, 0.1, 1.82, -0.35, AMBER);
+    if (vent) {
+      b.round(w - 0.3, 0.22, 1.35, 0.06, 0, 1.77, -0.5, stripe);
+    } else {
+      for (const x of [-0.35, 0.35]) b.box(0.05, 0.05, 1.5, x, 1.75, -0.4, METAL);
+      b.box(0.22, 0.05, 1.7, 0.1, 1.82, -0.35, rack);
+    }
     wheels(b, w, [-0.85, 0.85], 0.28);
   },
-  truck(b, color, w, rng) {
+  truck(b, color, w, rng, { box, stripe, roof, h = 1.65, length = 2.5, slashed = false, chiller = false }) {
     b.box(w - 0.4, 0.18, 3.5, 0, 0.45, 0, TYRE);
     b.prism([[0.82, 0.48], [1.85, 0.48], [1.85, 1.08], [1.68, 1.68], [0.82, 1.68]], w - 0.06, 0, 0, 0, color, paint);
     b.prism([[1.81, 1.14], [1.86, 1.16], [1.72, 1.64], [1.67, 1.62]], w - 0.2, 0, 0, 0, GLASS, { bucket: 'metal' });
     for (const x of [-w / 2 + 0.025, w / 2 - 0.025]) b.box(0.02, 0.42, 0.48, x, 1.35, 1.3, GLASS, { bucket: 'metal' });
-    const box = rng.pick([BONE, 0xf1ede6, 0xd8e4e8]);
-    b.round(w + 0.14, 1.65, 2.5, 0.07, 0, 1.46, -0.6, box, { ao: 0.78 });
+    // cargo box, always flush with the tail
+    const rear = -1.85;
+    const mid = rear + length / 2;
+    const floor = 0.635;
+    b.round(w + 0.14, h, length, 0.07, 0, floor + h / 2, mid, box, { ao: 0.78 });
+    b.box(w - 0.12, 0.05, length - 0.3, 0, floor + h + 0.01, mid, roof);
     for (const x of [-w / 2 - 0.078, w / 2 + 0.078]) {
-      b.box(0.015, 0.34, 2.3, x, 1.2, -0.6, color);
-      b.cyl(0.27, 0.27, 0.016, 12, x * 1.004, 1.58, -0.6, AMBER, { rz: HALF_PI });
+      if (slashed) {
+        for (const dz of [-0.45, 0, 0.45]) b.box(0.016, h * 0.8, 0.2, x, floor + h / 2, mid + dz, stripe, { rx: 0.45 });
+      } else {
+        for (const y of [0.35, 0.62]) b.box(0.015, 0.17, length - 0.2, x, floor + y, mid, stripe);
+        b.cyl(0.27, 0.27, 0.016, 12, x * 1.004, floor + h * 0.68, mid, color, { rz: HALF_PI });
+      }
     }
-    b.box(0.03, 1.45, 0.02, 0, 1.46, -1.86, TYRE);
+    b.box(0.03, h - 0.2, 0.02, 0, floor + h / 2, rear - 0.01, TYRE);
+    if (chiller) b.round(w - 0.3, 0.42, 0.34, 0.06, 0, floor + h - 0.2, rear + length + 0.16, METAL);
     wheels(b, w + 0.04, [-1.35, -0.72, 1.32], 0.3);
   },
   bus(b, color, w) {
@@ -151,25 +164,33 @@ const MODELS = {
   },
 };
 
+// Paint jobs, so no two delivery vehicles read as clones.
+const LIVERY = {
+  produce: { box: 0xe9b04a, stripe: 0x2f6f73, roof: 0xf3e3bc },
+  chilled: { box: 0x5f93a6, stripe: 0xf3ead9, roof: 0xd8e4e8, h: 1.38, length: 2.35, slashed: true, chiller: true },
+  parcel: { stripe: NAVY, vent: true },
+  trade: { stripe: AMBER, rack: BONE },
+};
+
 /** A vehicle facing +z, built at the batch's current origin. */
-function carModel(b, color, kind, rng) {
+function carModel(b, color, kind, rng, livery) {
   const [length, w] = SIZES[kind];
-  MODELS[kind](b, color, w, rng);
+  MODELS[kind](b, color, w, rng, LIVERY[livery]);
   lamps(b, w, kind === 'truck' ? length : length + 0.005, kind === 'bus' || kind === 'truck' ? 0.62 : 0.6);
 }
 
 const PARKED = [
-  // [x, z, heading, colour, kind]
-  [2, -5.3, -HALF_PI, CORAL, 'hatch'], [8.7, -5.3, -HALF_PI, NAVY, 'suv'], [15.2, -5.3, -HALF_PI, TEAL, 'truck'],
+  // [x, z, heading, colour, kind, livery]
+  [2, -5.3, -HALF_PI, CORAL, 'hatch'], [8.7, -5.3, -HALF_PI, NAVY, 'suv'], [15.2, -5.3, -HALF_PI, TEAL, 'truck', 'produce'],
   [-14.5, -5.3, -HALF_PI, BRICK, 'pickup'], [11, -0.7, HALF_PI, SAGE, 'sedan'], [16.6, -0.7, HALF_PI, TAXI, 'taxi'],
-  [-16.5, -0.7, HALF_PI, SKY, 'van'], [-8.3, -12, Math.PI, BONE, 'sedan'], [-8.3, 8, Math.PI, TEAL, 'hatch'],
-  [-8.3, 14, Math.PI, AMBER, 'pickup'], [-3.7, -17, 0, PLUM, 'van'], [-3.7, 11, 0, SLATE, 'suv'],
+  [-16.5, -0.7, HALF_PI, SKY, 'van', 'parcel'], [-8.3, -12, Math.PI, BONE, 'sedan'], [-8.3, 8, Math.PI, TEAL, 'hatch'],
+  [-8.3, 14, Math.PI, AMBER, 'pickup'], [-3.7, -17, 0, PLUM, 'van', 'trade'], [-3.7, 11, 0, SLATE, 'suv'],
 ];
 
 export function addParkedCars(b, grid) {
-  for (const [x, z, heading, color, kind] of PARKED) {
+  for (const [x, z, heading, color, kind, livery] of PARKED) {
     const [length, width] = SIZES[kind];
-    b.at(x, ROAD_Y, z, heading, () => carModel(b, color, kind, rngFor('parked', x, z)));
+    b.at(x, ROAD_Y, z, heading, () => carModel(b, color, kind, rngFor('parked', x, z), livery));
     const along = Math.abs(Math.sin(heading)) > 0.5;
     const w = along ? length : width;
     const d = along ? width : length;
@@ -189,13 +210,13 @@ export function createTraffic(materials) {
     { axis: 'x', dir: 1, lane: mz + 0.78, pos: -24, cruise: 4.2, color: TAXI, kind: 'taxi' },
     { axis: 'x', dir: -1, lane: mz - 0.78, pos: 9, cruise: 3.3, color: TEAL, kind: 'bus' },
     { axis: 'z', dir: 1, lane: mx - 0.78, pos: -30, cruise: 3.9, color: CORAL, kind: 'hatch' },
-    { axis: 'z', dir: -1, lane: mx + 0.78, pos: 17, cruise: 3.2, color: PLUM, kind: 'truck' },
+    { axis: 'z', dir: -1, lane: mx + 0.78, pos: 17, cruise: 3.2, color: PLUM, kind: 'truck', livery: 'chilled' },
   ];
   const b = createBatch();
   for (const car of cars) {
     const [length, width] = SIZES[car.kind];
     car.half = length / 2;
-    carModel(b, car.color, car.kind, rngFor('traffic', car.kind));
+    carModel(b, car.color, car.kind, rngFor('traffic', car.kind), car.livery);
     b.decal(width + 0.75, length + 0.7, 0, 0.012, 0, 0x0d0a18, 'ao');
     b.decal(2.4, 3.6, 0, 0.03, car.half + 1.7, 0x6b4c2c, 'pool'); // headlight throw
     b.decal(1.6, 1.2, 0, 0.03, -car.half - 0.4, 0x5a1020, 'pool');

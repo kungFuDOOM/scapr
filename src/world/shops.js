@@ -131,6 +131,23 @@ function bank(b, spec, w, d) {
   for (const x of [-w / 2 + 0.5, w / 2 - 0.5]) b.ico(0.24, 0, x, y + 0.24, -1.4, STONE);
 }
 
+/** Faceted climbing panels with bright holds, on the wall at +x. */
+function climbingWall(b, x, z, y0, y1) {
+  const rise = (y1 - y0) / 3;
+  [0x3f8488, 0xe0795c, 0x55607c].forEach((hex, row) => {
+    for (let col = 0; col < 2; col++) {
+      const odd = (row + col) % 2;
+      const pz = z - 0.65 + col * 1.3;
+      const y = y0 + (row + 0.5) * rise;
+      const out = odd ? 0.3 : 0.18;
+      b.box(out, rise - 0.03, 1.27, x + out / 2, y, pz, odd ? hex : 0xd8d0c4, { ao: 0.8 });
+      for (const [dy, dz, tone] of [[-0.25, -0.35, 0xf2bd33], [0.05, 0.3, 0xf4efe4], [0.28, -0.08, 0x8fd08a]]) {
+        b.ico(0.08, 0, x + out + 0.03, y + dy * rise, pz + dz, odd ? tone : hex);
+      }
+    }
+  });
+}
+
 /** Converted warehouse: sawtooth skylights, tie-rod canopy and a blade sign. */
 function gym(b, spec, w, d) {
   const { h } = spec;
@@ -158,6 +175,7 @@ function gym(b, spec, w, d) {
     b.at(0, y, -0.2, HALF_PI, () => b.prism([[x, 0], [x + tooth, 0], [x + 0.08, 1.15]], depth, 0, 0, 0, STEEL, { ao: 0.75 }));
     b.box(0.05, 0.78, depth - 0.35, x + 0.02, y + 0.56, -0.2, 0xffe0ac, { bucket: 'glow', boost: 1.1, ao: 0.5 });
   }
+  climbingWall(b, (w - 0.1) / 2, -0.55, G + 0.14, h - 0.02);
   // vertical blade sign on the corner
   b.box(0.18, 2.5, 0.55, w / 2 + 0.08, h - 0.3, f - 0.55, DARK);
   for (let k = 0; k < 5; k++) b.box(0.22, 0.24, 0.42, w / 2 + 0.09, h - 1.2 + k * 0.45, f - 0.55, AMBER, { bucket: 'glow', boost: 1.9 });

@@ -1,0 +1,278 @@
+// HUD: dock, panels, status chip, toasts and floating text.
+import { SKILLS, MAX_LEVEL } from './skills.js';
+import { ITEMS, SLOTS } from './inventory.js';
+import { createMarket } from './market.js';
+import { ICONS } from './icons.js';
+
+const LOG_LIMIT = 40;
+const COMPACT = '(max-width: 860px), (max-height: 520px)'; // keep in step with style.css
+
+function el(tag, className, parent, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  parent?.append(node);
+  return node;
+}
+
+/** `name` is a key of ICONS; the markup is static. */
+function icon(name, parent, className = 'icon') {
+  const node = el('span', className, parent);
+  node.innerHTML = ICONS[name];
+  return node;
+}
+
+function button(className, parent, text, onClick) {
+  const b = el('button', className, parent, text);
+  b.type = 'button';
+  b.addEventListener('click', onClick);
+  return b;
+}
+
+const number = new Intl.NumberFormat('en-US');
+
+export function createUI(root, { skills, inventory, onResetCamera }) {
+  const query = window.matchMedia(COMPACT);
+
+  const top = el('header', 'topbar', root);
+  const brand = el('div', 'glass brand', top);
+  icon('brand', brand, 'logo');
+  const title = el('div', '', brand);
+  el('strong', '', title, 'Scapr');
+  const total = el('span', '', title);
+  const compass = button('glass round', top, '', onResetCamera);
+  compass.setAttribute('aria-label', 'Reset camera');
+  compass.title = 'Reset camera';
+  icon('compass', compass);
+
+  const status = el('div', 'status glass', root);
+  const statusIcon = el('span', 'icon', status);
+  const statusBody = el('div', '', status);
+  const statusText = el('span', '', statusBody);
+  const statusFill = el('i', '', el('div', 'bar', statusBody));
+  status.hidden = true;
+
+  const floats = el('div', 'floats', root);
+  const area = el('div', 'panels', root);
+  const logSlot = el('div', 'slot-left', area);
+  const sideSlot = el('div', 'slot-right', area);
+
+  const panels = {};
+  function panel(key, label, parent) {
+    const node = el('section', `panel glass ${key}`, parent);
+    node.id = `panel-${key}`;
+    node.setAttribute('aria-label', label);
+    const head = el('div', 'panel-head', node);
+    el('h2', '', head, label);
+    const extra = el('span', 'extra', head);
+    const close = button('close', head, '', () => setOpen(key, false));
+    close.setAttribute('aria-label', `Close ${label}`);
+    icon('close', close);
+    panels[key] = { node, label };
+    return { node, extra, body: el('div', 'panel-body', node) };
+  }
+
+  // ---- skills
+  const skillsPanel = panel('skills', 'Skills', sideSlot);
+  const skillRows = new Map(SKILLS.map((skill) => {
+    const row = el('div', `skill ${skill.id}${skill.active ? '' : ' locked'}`, skillsPanel.body);
+    icon(skill.id, row, 'tile');
+    const info = el('div', 'info', row);
+    const line = el('div', 'line', info);
+    el('span', 'name', line, skill.name);
+    const level = el('b', '', line);
+    const fill = el('i', '', el('div', 'bar', info));
+    const detail = el('small', '', info);
+    return [skill.id, { skill, row, level, fill, detail }];
+  }));
+
+  function renderSkill(id) {
+    const { skill, row, level, fill, detail } = skillRows.get(id);
+    const s = skills.get(id);
+    level.textContent = skill.active ? `Lv ${s.level}` : '';
+    if (!skill.active && !level.firstChild) icon('lock', level, 'lock');
+    fill.style.width = `${skill.active ? s.progress * 100 : 0}%`;
+    if (!skill.active) detail.textContent = 'Coming soon';
+    else if (s.level >= MAX_LEVEL) detail.textContent = `${number.format(s.xp)} XP`;
+    else detail.textContent = `${number.format(s.xp)} XP · ${number.format(s.toNext)} to go`;
+    row.title = `${skill.name}: level ${s.level}, ${s.xp} XP`;
+    total.textContent = `Total level ${skills.total()}`;
+  }
+  SKILLS.forEach((s) => renderSkill(s.id));
+  skills.onChange(renderSkill);
+
+  // ---- bag
+  const bag = panel('bag', 'Bag', sideSlot);
+  const slotGrid = el('div', 'slots', bag.body);
+  const actions = el('div', 'actions', bag.node);
+  const itemLabel = el('span', '', actions);
+  let selected = -1;
+  const dropOne = button('action', actions, 'Drop', () => {
+    if (selected < 0 || !inventory.slots[selected]) return;
+    const index = selected;
+    selected = -1;
+    log(`You drop the ${ITEMS[inventory.remove(index)].name.toLowerCase()}.`);
+  });
+  const dropAll = button('action', actions, 'Drop all', () => {
+    selected = -1;
+    inventory.clear();
+    log('You empty your bag.');
+  });
+  const slots = Array.from({ length: SLOTS }, (_, index) =>
+    button('slot', slotGrid, '', () => {
+      selected = inventory.slots[index] && selected !== index ? index : -1;
+      renderBag();
+    }));
+
+  function renderBag() {
+    slots.forEach((slot, index) => {
+      const item = inventory.slots[index];
+      if (slot.dataset.item !== (item ?? '')) {
+        slot.dataset.item = item ?? '';
+        slot.innerHTML = item ? ICONS[item] : ''; // static markup
+        slot.setAttribute('aria-label', item ? ITEMS[item].name : 'Empty slot');
+      }
+      slot.classList.toggle('selected', index === selected);
+    });
+    const count = inventory.count();
+    bag.extra.textContent = `${count} / ${SLOTS}`;
+    bag.extra.classList.toggle('full', count === SLOTS);
+    itemLabel.textContent = selected >= 0 ? ITEMS[inventory.slots[selected]].name : 'Select an item';
+    dropOne.disabled = selected < 0;
+    dropAll.disabled = count === 0;
+  }
+  renderBag();
+  inventory.onChange(renderBag);
+
+  // ---- market (placeholder)
+  const market = createMarket();
+  const marketPanel = panel('market', 'Market', sideSlot);
+  el('span', 'badge', marketPanel.extra, 'Play money');
+  const rows = market.tickers.map((t) => {
+    const row = el('div', 'ticker', marketPanel.body);
+    const id = el('div', 'id', row);
+    el('b', '', id, t.symbol);
+    el('small', '', id, `${t.name} · ${t.kind}`);
+    const spark = el('span', 'spark', row);
+    spark.innerHTML = '<svg viewBox="0 0 64 24" preserveAspectRatio="none" aria-hidden="true"><polyline/></svg>';
+    const quote = el('div', 'quote', row);
+    return { row, line: spark.querySelector('polyline'), price: el('b', '', quote), change: el('small', '', quote) };
+  });
+  el('p', 'note', marketPanel.body, 'Simulated prices. No real value. Trading is coming soon.');
+
+  function renderMarket() {
+    if (marketPanel.node.hidden) return;
+    market.tickers.forEach((t, k) => {
+      const { row, line, price, change } = rows[k];
+      const low = Math.min(...t.history);
+      const span = Math.max(...t.history) - low || 1;
+      line.setAttribute('points', t.history
+        .map((v, n) => `${((n / (t.history.length - 1)) * 64).toFixed(1)},${(22 - ((v - low) / span) * 20).toFixed(1)}`)
+        .join(' '));
+      const percent = (t.price / t.open - 1) * 100;
+      row.classList.toggle('down', percent < 0);
+      price.textContent = `$${t.price.toFixed(t.price < 10 ? 3 : 2)}`;
+      change.textContent = `${percent < 0 ? '▼' : '▲'} ${Math.abs(percent).toFixed(2)}%`;
+    });
+  }
+  market.onTick(renderMarket);
+
+  // ---- message log
+  const logPanel = panel('log', 'Log', logSlot);
+  const lines = el('ol', '', logPanel.body);
+  lines.setAttribute('aria-live', 'polite');
+
+  // ---- dock. Large screens keep the log beside one other panel; small screens
+  // show a single panel at a time.
+  const dock = el('nav', 'dock glass', root);
+  for (const key of ['skills', 'bag', 'market', 'log']) {
+    const p = panels[key];
+    p.button = button('app', dock, '', () => setOpen(key, p.node.hidden));
+    p.button.setAttribute('aria-controls', p.node.id);
+    icon(key, p.button, `glyph ${key}`);
+    el('span', 'label', p.button, p.label);
+  }
+
+  function show(key, open) {
+    const p = panels[key];
+    p.node.hidden = !open;
+    p.button.setAttribute('aria-pressed', String(open));
+  }
+  function setOpen(key, open) {
+    if (open) {
+      for (const other of Object.keys(panels)) {
+        if (other !== key && (query.matches || (key !== 'log' && other !== 'log'))) show(other, false);
+      }
+    }
+    show(key, open);
+    if (!open) return;
+    if (key === 'log') {
+      toast.classList.remove('show');
+      followLog();
+    }
+    if (key === 'market') renderMarket();
+  }
+
+  const toast = el('div', 'toast glass', root);
+  toast.setAttribute('aria-hidden', 'true');
+  let toastTimer = 0;
+
+  /** Scroll to the newest line, trimming the view so the top line is whole. */
+  function followLog() {
+    if (logPanel.node.hidden) return;
+    const { body } = logPanel;
+    body.style.maxHeight = '';
+    const overflow = body.scrollHeight - body.clientHeight;
+    if (overflow <= 0) return;
+    const first = [...lines.children].find((line) => line.offsetTop >= overflow);
+    if (first) body.style.maxHeight = `${body.scrollHeight - first.offsetTop}px`;
+    body.scrollTop = body.scrollHeight;
+  }
+  window.addEventListener('resize', followLog);
+
+  // Every panel starts closed; messages arrive as toasts.
+  const closeAll = () => Object.keys(panels).forEach((key) => show(key, false));
+  closeAll();
+  query.addEventListener('change', closeAll);
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closeAll();
+  });
+
+  /** tone: '' | 'good' | 'warn' */
+  function log(message, tone = '') {
+    el('li', tone, lines, message);
+    while (lines.children.length > LOG_LIMIT) lines.firstChild.remove();
+    followLog();
+    if (!logPanel.node.hidden) return;
+    toast.textContent = message;
+    toast.className = `toast glass show ${tone}`;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toast.classList.remove('show'), 2600);
+  }
+
+  let statusSkill = '';
+  function setStatus(text, progress = 0, skill = '') {
+    status.hidden = !text;
+    if (!text) return;
+    if (statusText.textContent !== text) statusText.textContent = text;
+    if (skill !== statusSkill) {
+      statusSkill = skill;
+      statusIcon.innerHTML = ICONS[skill] ?? '';
+    }
+    statusFill.style.width = `${progress * 100}%`;
+  }
+
+  /** Rising pill at a screen position. */
+  function floatText(text, x, y, kind = '', skill = '') {
+    const node = el('div', `float ${kind}`, floats);
+    if (skill) icon(skill, node);
+    el('span', '', node, text);
+    // Keep the pill on screen even when its source is near an edge.
+    const margin = Math.min(110, root.clientWidth / 2);
+    node.style.left = `${Math.min(root.clientWidth - margin, Math.max(margin, x))}px`;
+    node.style.top = `${Math.min(root.clientHeight - 90, Math.max(110, y))}px`;
+    node.addEventListener('animationend', () => node.remove());
+  }
+
+  return { log, setStatus, floatText };
+}

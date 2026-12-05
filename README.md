@@ -1,4 +1,75 @@
 # Scapr
 
-Working title. An original, modern-day browser MMO-lite with a low-poly chunky 3D look, built with Three.js.
-Play money only. Not affiliated with any existing game.
+Working title. An original, modern-day browser MMO-lite set in a stylized low-poly city block at dusk, built with Vite and Three.js. The block has streets, crosswalks, glass towers, neon storefronts, cars, a park with choppable trees, a rock garden with minable rocks and a fountain. All art is procedural: code-generated geometry and canvas textures, with no downloaded assets. This starter is a single-player prototype that runs entirely in the browser, with no backend.
+
+**Play:** https://kungfudoom.github.io/scapr/
+
+**Play money only.** Items, XP and any future in-game currency have no real-world value and cannot be bought, sold or cashed out. Not affiliated with any existing game.
+
+## Run and build
+
+Requires Node.js 20.19 or newer.
+
+```sh
+npm install        # first time
+npm run dev        # dev server, open the printed URL (path /scapr/)
+npm run build      # production build into dist/
+npm run preview    # serve the build locally
+```
+
+Pushing to `main` runs `.github/workflows/deploy.yml`, which builds and publishes to GitHub Pages (set the repository's Pages source to "GitHub Actions"). The workflow uses `npm ci`, so `package-lock.json` must be committed.
+
+## Rendering
+
+Bloom is mild on desktop and off on touch devices and weak machines. Add `?bloom=0` or `?bloom=1` to the URL to force it off or on.
+
+## Controls
+
+| Action | Desktop | Touch |
+| --- | --- | --- |
+| Walk | Left-click the ground | Tap the ground |
+| Chop / mine | Left-click a tree or rock | Tap a tree or rock |
+| Rotate camera | Right-drag, or Left/Right arrows | Drag with one finger, or twist with two |
+| Pitch camera | Drag down or up | Drag down or up |
+| Zoom | Mouse wheel, or Up/Down arrows | Pinch |
+| Reset camera | Compass button | Compass button |
+| Panels | Bottom dock: Skills, Bag, Market, Log | Bottom dock: Skills, Bag, Market, Log |
+
+Escape closes panels. Lower the camera pitch to see the skyline.
+
+The Market is a placeholder with simulated play-money tickers. There is no trading.
+
+To drop items, select one in the bag and press **Drop**, or press **Drop all**. Progress is not saved yet: reloading starts over.
+
+## Layout
+
+```
+src/
+  main.js        wiring and game loop
+  postfx.js      mild bloom post-processing
+  player.js      character model, movement, animation
+  camera.js      follow / orbit camera
+  input.js       mouse, touch, wheel, keyboard
+  marker.js      click marker
+  gather.js      woodcutting and mining loop
+  skills.js      skills and XP curve
+  inventory.js   28-slot bag
+  market.js      placeholder market with simulated tickers
+  icons.js       HUD icons
+  ui.js          HUD (styles in style.css)
+  testhook.js    test hooks
+  world/
+    index.js       world assembly
+    layout.js      city plan: roads, buildings, resource positions
+    grid.js        walk grid and A* pathfinding
+    batch.js       geometry merging helpers
+    materials.js   shared materials
+    textures.js    procedural canvas textures (ground, windows, signs)
+    ground.js      roads, pavements, curbs
+    buildings.js   shops, towers and the distant skyline
+    occlusion.js   whole-building fade
+    props.js       street furniture, plaza, park and fountain
+    cars.js        parked and driving cars
+    resources.js   choppable trees and minable rocks
+    sky.js         dusk sky, fog colour and reflections
+```

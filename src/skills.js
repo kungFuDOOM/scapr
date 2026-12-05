@@ -1,10 +1,13 @@
-// Skill XP and levels. Pure logic.
+// Skill XP and levels, saved between visits.
+import { read, write } from './storage.js';
+
+const KEY = 'scaper.skills';
 export const MAX_LEVEL = 99;
 
 export const SKILLS = [
   { id: 'woodcutting', name: 'Woodcutting', active: true },
   { id: 'mining', name: 'Mining', active: true },
-  { id: 'fishing', name: 'Fishing', active: false },
+  { id: 'fishing', name: 'Fishing', active: true },
   { id: 'cooking', name: 'Cooking', active: false },
   { id: 'coding', name: 'Coding', active: false },
   { id: 'trading', name: 'Trading', active: false },
@@ -26,8 +29,14 @@ export function levelForXp(xp) {
 }
 
 export function createSkills() {
-  const xp = Object.fromEntries(SKILLS.map((s) => [s.id, 0]));
+  const saved = read(KEY);
+  const xp = Object.fromEntries(SKILLS.map((s) => [s.id, Number.isFinite(saved?.[s.id]) ? Math.max(0, saved[s.id]) : 0]));
   const listeners = [];
+
+  function changed(id) {
+    write(KEY, xp);
+    listeners.forEach((fn) => fn(id));
+  }
 
   function get(id) {
     const level = levelForXp(xp[id]);
@@ -46,13 +55,22 @@ export function createSkills() {
     const before = levelForXp(xp[id]);
     xp[id] += amount;
     const after = levelForXp(xp[id]);
-    listeners.forEach((fn) => fn(id));
+    changed(id);
     return after > before ? after : null;
+  }
+
+  /** Jump to the start of a level (for tests). */
+  function setLevel(id, level) {
+    if (!Object.hasOwn(xp, id)) return false;
+    xp[id] = xpForLevel(Math.floor(level) || 1);
+    changed(id);
+    return true;
   }
 
   return {
     get,
     addXp,
+    setLevel,
     total: () => SKILLS.reduce((sum, s) => sum + levelForXp(xp[s.id]), 0),
     onChange: (fn) => listeners.push(fn),
   };

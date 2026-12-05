@@ -8,7 +8,7 @@ import { heightAt, SPAWN } from './world/layout.js';
 
 const SPEED = 4.2;
 const FADE = 0.2; // seconds to blend between animations
-const SWING = 0.8; // seconds per chop; gather.js counts strikes at the same pace
+const SWING = 0.8; // seconds per chop; gather/system.js counts strikes at the same pace
 const IMPACT = 0.75; // seconds into each swing at which the blow lands
 const MAX_WALK_RATE = 1.9; // any faster and the walk turns frantic, so run instead
 const TOOL_SCALE = 1.22; // makes the hatchet about 0.7 long
@@ -59,6 +59,35 @@ const buildPickaxe = (materials) => buildTool(materials, (wedge) => {
     wedge(m(both([[0.012, 0.145, 0.352], [0.012, 0.145, 0.398], [0, 0.255, 0.318]])), 0xcfd3d6);
   }
 });
+
+/** A long rod with its line hanging from the tip. */
+function buildRod(materials) {
+  const b = createBatch();
+  const LIFT = 0.38; // radians above level
+  const tipY = Math.sin(LIFT) * 1.3;
+  const tipZ = Math.cos(LIFT) * 1.3;
+  b.cyl(0.011, 0.024, 1.3, 6, 0, tipY / 2, tipZ / 2, 0xc58a4c, { rx: Math.PI / 2 - LIFT });
+  b.cyl(0.029, 0.029, 0.14, 6, 0, 0, 0, 0x3a3d52, { rx: Math.PI / 2 - LIFT });
+  b.cyl(0.05, 0.05, 0.035, 8, 0, -0.025, 0.13, 0xcfd3d6, { rz: Math.PI / 2, ...IRON });
+  b.cyl(0.004, 0.004, 1.05, 3, 0, tipY - 0.525, tipZ, 0xe8f4ff);
+  b.ico(0.04, 0, 0, tipY - 1.05, tipZ, 0xff6f5c);
+  return b.build(materials.shared);
+}
+
+/** A hoop net on a short pole. */
+function buildNet(materials) {
+  const b = createBatch();
+  b.cyl(0.018, 0.022, 0.8, 6, 0, 0, 0.3, 0x8f6c48, { rx: Math.PI / 2 });
+  b.add(new THREE.TorusGeometry(0.2, 0.018, 5, 12), 0, 0, 0.9, 0xcfd3d6, { rx: Math.PI / 2, ...IRON });
+  for (const k of [-0.12, -0.04, 0.04, 0.12]) {
+    b.box(0.008, 0.008, 0.34, k, -0.07, 0.9, 0x9fd8cc);
+    b.box(0.34, 0.008, 0.008, 0, -0.07, 0.9 + k, 0x9fd8cc);
+  }
+  return b.build(materials.shared);
+}
+
+/** Tools worked with an overhead swing; the others are simply held out. */
+const SWUNG = new Set(['axe', 'pickaxe']);
 
 /** Soft contact shadow, so the feet always read as grounded. */
 function buildBlobShadow(materials) {
@@ -141,12 +170,12 @@ function createRig({ model, mixer, clip }, tools) {
   for (const action of Object.values(actions)) action.play().setEffectiveWeight(0);
   actions.idle.setEffectiveWeight(1);
   actions.move.timeScale = rate;
-  actions.swing.timeScale = 0; // scrubbed by hand, to stay in step with gather.js
+  actions.swing.timeScale = 0; // scrubbed by hand, to stay in step with gather/system.js
   const weights = { idle: 1, move: 0, swing: 0 };
   mixer.update(0);
 
   return function animate(dt, { moving, tool, swingClock }) {
-    const state = moving ? 'move' : tool ? 'swing' : 'idle';
+    const state = moving ? 'move' : SWUNG.has(tool) ? 'swing' : 'idle';
     if (state === 'move' && weights.move === 0) actions.move.time = 0;
     let total = 0;
     for (const name in weights) {
@@ -171,13 +200,15 @@ export function createPlayer(grid, materials, start = SPAWN, appearance = DEFAUL
   root.add(buildBlobShadow(materials));
 
   // One set of tools, passed from hand to hand when the character is swapped.
-  const tools = { axe: buildHatchet(materials), pickaxe: buildPickaxe(materials) };
+  const tools = {
+    axe: buildHatchet(materials), pickaxe: buildPickaxe(materials), rod: buildRod(materials), net: buildNet(materials),
+  };
   let character = null;
   let animate = null;
   let latest = 0; // so that only the newest requested appearance is applied
   let path = [];
   let onArrive = null;
-  let action = null; // 'axe' | 'pickaxe' while gathering
+  let action = null; // 'axe' | 'pickaxe' | 'rod' | 'net' while gathering
   let heading = Math.PI / 5;
   let clock = 0; // seconds since the current swing rhythm began
   let slip = 0; // leftover swing phase, eased out after the rhythm restarts
@@ -277,5 +308,6 @@ export function createPlayer(grid, materials, start = SPAWN, appearance = DEFAUL
     update,
     get height() { return (character ?? MODELS[appearance.gender]).height; },
     get moving() { return path.length > 0; },
+    get action() { return action; },
   };
 }

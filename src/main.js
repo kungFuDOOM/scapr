@@ -8,7 +8,10 @@ import { createFollowCamera } from './camera.js';
 import { createInput } from './input.js';
 import { createSkills } from './skills.js';
 import { createInventory } from './inventory.js';
-import { createGathering } from './gather.js';
+import { createBank } from './bank.js';
+import { createGathering } from './gather/system.js';
+import { createLifecycle } from './gather/lifecycle.js';
+import { log } from './messages.js';
 import { createMarker } from './marker.js';
 import { createUI } from './ui.js';
 import { createScreens } from './screens.js';
@@ -65,6 +68,7 @@ let postfx = null; // created by applyQuality
 let bloomTooSlow = false;
 const skills = createSkills();
 const inventory = createInventory();
+const bank = createBank();
 const ui = createUI(hud, { skills, inventory, onResetCamera: view.reset, onHome: () => screens.show('home') });
 ui.setPlayerName(appearance.name);
 
@@ -91,7 +95,8 @@ function placeNameplate() {
   ui.placeNameplate(spot.visible ? spot : null);
 }
 
-const gathering = createGathering({ player, grid: world.grid, skills, inventory, ui, floatAt });
+const lifecycle = createLifecycle(world.spots);
+const gathering = createGathering({ player, grid: world.grid, skills, inventory, lifecycle, ui, floatAt });
 
 const zones = createZones((district) => ui.showBanner(district.name, district.subtitle));
 
@@ -104,18 +109,9 @@ function walkTo(target) {
   return reached;
 }
 
-/** Outer-district gathering spots can be walked to, but not worked yet. */
-function visit(spot) {
-  gathering.stop();
-  const { path, reached } = spot.stand
-    ? world.grid.findPath(player.position, spot.stand)
-    : world.grid.findPathAdjacent(player.position, spot);
-  if (!reached) ui.log("You can't reach that.", 'warn');
-  player.follow(path, reached ? () => {
-    player.face(spot.x, spot.z);
-    ui.log(`${spot.name}. You can't gather this yet.`);
-  } : null);
-  if (reached) marker.show(spot.x, spot.z, 'act');
+/** Go and work a gathering node. */
+function gather(node) {
+  if (gathering.interact(node)) marker.show(node.x, node.z, 'act');
 }
 
 createInput(renderer.domElement, {
@@ -126,9 +122,7 @@ createInput(renderer.domElement, {
   onTap(ndc) {
     const hit = world.pick(ndc, view.camera);
     if (!hit) return;
-    if (hit.resource) {
-      if (gathering.interact(hit.resource)) marker.show(hit.resource.x, hit.resource.z, 'act');
-    } else if (hit.spot) visit(hit.spot);
+    if (hit.spot) gather(hit.spot);
     else walkTo(hit.point);
   },
 });
@@ -208,8 +202,8 @@ function onScreenChange(state, previous) {
   view.arrive();
   if (welcomed) return;
   welcomed = true;
-  ui.log('Welcome to Scaper! Tap the street to walk.', 'good');
-  ui.log('Tap a tree to chop it, or a rock to mine it.');
+  log('Welcome to Scaper! Tap the street to walk.', 'good');
+  log('Tap a tree, a rock or a fishing spot to gather.');
 }
 
 const screens = createScreens({
@@ -225,7 +219,10 @@ const screens = createScreens({
   onSettings: applyQuality,
   onChange: onScreenChange,
 });
-installTestHook({ world, player, camera: view.camera, canvas: renderer.domElement, renderer, screens, ui, zones, teleport, walkTo });
+installTestHook({
+  world, player, camera: view.camera, canvas: renderer.domElement, renderer, screens, ui, zones, teleport, walkTo,
+  gather, gathering, lifecycle, skills, inventory, bank,
+});
 
 let last = performance.now();
 renderer.setAnimationLoop((now) => {
@@ -238,6 +235,7 @@ renderer.setAnimationLoop((now) => {
   watchFrameRate(elapsed);
   player.update(dt);
   world.update(dt, player.position, playing ? player.position : view.plaza);
+  lifecycle.update(dt);
   if (playing) {
     gathering.update(dt);
     marker.update(dt);

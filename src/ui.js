@@ -1,10 +1,12 @@
-// HUD: dock, panels, status chip, toasts and floating text.
+// HUD: dock, panels, message feed, status chip, toasts and floating text.
 import { SKILLS, MAX_LEVEL } from './skills.js';
-import { ITEMS, SLOTS } from './inventory.js';
+import { SLOTS } from './inventory.js';
+import { ITEMS } from './items.js';
+import { LOG_LIMIT, history, log, onMessage } from './messages.js';
 import { createMarket } from './market.js';
 import { ICONS } from './icons.js';
 
-const LOG_LIMIT = 40;
+const FEED_LINES = 4;
 const COMPACT = '(max-width: 860px), (max-height: 520px)'; // keep in step with style.css
 
 function el(tag, className, parent, text) {
@@ -30,6 +32,7 @@ function button(className, parent, text, onClick) {
 }
 
 const number = new Intl.NumberFormat('en-US');
+const compact = new Intl.NumberFormat('en-US', { notation: 'compact' });
 
 export function createUI(root, { skills, inventory, onResetCamera, onHome }) {
   const query = window.matchMedia(COMPACT);
@@ -135,13 +138,17 @@ export function createUI(root, { skills, inventory, onResetCamera, onHome }) {
   const actions = el('div', 'actions', bag.node);
   const itemLabel = el('span', '', actions);
   let selected = -1;
+  const held = () => inventory.slots[selected];
+  const examine = button('action', actions, 'Examine', () => {
+    if (held()) log(ITEMS[held().id].examine);
+  });
   const dropOne = button('action', actions, 'Drop', () => {
-    if (selected < 0 || !inventory.slots[selected]) return;
+    if (!held()) return;
     const index = selected;
     selected = -1;
-    log(`You drop the ${ITEMS[inventory.remove(index)].name.toLowerCase()}.`);
+    log(`You drop the ${ITEMS[inventory.remove(index).id].name.toLowerCase()}.`);
   });
-  const dropAll = button('action', actions, 'Drop all', () => {
+  const dropAll = button('action danger', actions, 'Drop all', () => {
     selected = -1;
     inventory.clear();
     log('You empty your bag.');
@@ -153,20 +160,25 @@ export function createUI(root, { skills, inventory, onResetCamera, onHome }) {
     }));
 
   function renderBag() {
+    if (!held()) selected = -1;
     slots.forEach((slot, index) => {
-      const item = inventory.slots[index];
-      if (slot.dataset.item !== (item ?? '')) {
-        slot.dataset.item = item ?? '';
-        slot.innerHTML = item ? ICONS[item] : ''; // static markup
-        slot.setAttribute('aria-label', item ? ITEMS[item].name : 'Empty slot');
+      const entry = inventory.slots[index];
+      const key = entry ? `${entry.id}:${entry.qty}` : '';
+      if (slot.dataset.item !== key) {
+        const item = entry && ITEMS[entry.id];
+        slot.dataset.item = key;
+        slot.innerHTML = entry ? ICONS[entry.id] : ''; // static markup
+        if (item?.stackable) el('b', 'qty', slot, compact.format(entry.qty));
+        slot.setAttribute('aria-label', item ? item.name : 'Empty slot');
+        slot.title = item ? item.name : '';
       }
       slot.classList.toggle('selected', index === selected);
     });
     const count = inventory.count();
-    bag.extra.textContent = `${count} / ${SLOTS}`;
+    bag.extra.textContent = `${count}/${SLOTS}`;
     bag.extra.classList.toggle('full', count === SLOTS);
-    itemLabel.textContent = selected >= 0 ? ITEMS[inventory.slots[selected]].name : 'Select an item';
-    dropOne.disabled = selected < 0;
+    itemLabel.textContent = held() ? ITEMS[held().id].name : 'Select an item';
+    examine.disabled = dropOne.disabled = !held();
     dropAll.disabled = count === 0;
   }
   renderBag();
@@ -205,10 +217,21 @@ export function createUI(root, { skills, inventory, onResetCamera, onHome }) {
   }
   market.onTick(renderMarket);
 
-  // ---- message log
+  // ---- message log, and the short-lived feed of its newest lines
   const logPanel = panel('log', 'Log', logSlot);
   const lines = el('ol', '', logPanel.body);
   lines.setAttribute('aria-live', 'polite');
+  const feed = el('ol', 'feed', root);
+  feed.setAttribute('aria-hidden', 'true');
+
+  function addLine({ text, kind }) {
+    el('li', kind, lines, text);
+    while (lines.children.length > LOG_LIMIT) lines.firstChild.remove();
+    followLog();
+    const fresh = el('li', kind, feed, text);
+    fresh.addEventListener('animationend', () => fresh.remove());
+    while (feed.children.length > FEED_LINES) feed.firstChild.remove();
+  }
 
   // ---- dock. Large screens keep the log beside one other panel; small screens
   // show a single panel at a time.
@@ -229,6 +252,9 @@ export function createUI(root, { skills, inventory, onResetCamera, onHome }) {
     const p = panels[key];
     p.node.hidden = !open;
     p.button.setAttribute('aria-pressed', String(open));
+    // The feed gets out of the way of the log, and of sheets on small screens.
+    root.classList.toggle('log-open', !panels.log.node.hidden);
+    root.classList.toggle('panel-open', Object.values(panels).some((other) => !other.node.hidden));
   }
   function setOpen(key, open) {
     if (open) {
@@ -238,10 +264,7 @@ export function createUI(root, { skills, inventory, onResetCamera, onHome }) {
     }
     show(key, open);
     if (!open) return;
-    if (key === 'log') {
-      toast.classList.remove('show');
-      followLog();
-    }
+    if (key === 'log') followLog();
     if (key === 'market') renderMarket();
   }
 
@@ -262,7 +285,7 @@ export function createUI(root, { skills, inventory, onResetCamera, onHome }) {
   }
   window.addEventListener('resize', followLog);
 
-  // Every panel starts closed; messages arrive as toasts.
+  // Every panel starts closed; messages show in the feed.
   const closeAll = () => Object.keys(panels).forEach((key) => show(key, false));
   closeAll();
   query.addEventListener('change', closeAll);
@@ -270,12 +293,11 @@ export function createUI(root, { skills, inventory, onResetCamera, onHome }) {
     if (e.key === 'Escape') closeAll();
   });
 
-  /** tone: '' | 'good' | 'warn' */
-  function log(message, tone = '') {
-    el('li', tone, lines, message);
-    while (lines.children.length > LOG_LIMIT) lines.firstChild.remove();
-    followLog();
-    if (!logPanel.node.hidden) return;
+  history.forEach(addLine);
+  onMessage(addLine);
+
+  /** A brief notice for things that must not be missed. tone: '' | 'good' | 'warn' */
+  function showToast(message, tone = '') {
     toast.textContent = message;
     toast.className = `toast glass show ${tone}`;
     clearTimeout(toastTimer);
@@ -324,5 +346,5 @@ export function createUI(root, { skills, inventory, onResetCamera, onHome }) {
     return true;
   };
 
-  return { log, setStatus, floatText, setPlayerName, placeNameplate, showBanner, hideBanner, openPanel, closePanels: closeAll };
+  return { toast: showToast, setStatus, floatText, setPlayerName, placeNameplate, showBanner, hideBanner, openPanel, closePanels: closeAll };
 }

@@ -9,7 +9,6 @@ import { createSkyline } from './skyline.js';
 import { createGround } from './ground.js';
 import { createProps, createWater } from './props.js';
 import { createTraffic } from './cars.js';
-import { createResources } from './resources.js';
 import { createSky, createEnvironment, fogColor } from './sky.js';
 import { createSun } from './sun.js';
 import { createCuller, createChunks } from './chunks.js';
@@ -19,7 +18,7 @@ import { buildPark } from './park.js';
 import { buildQuarry } from './quarry.js';
 import { buildMarketSquare } from './marketSquare.js';
 import { createSpots } from './spots.js';
-import { OUTSKIRTS } from './districts.js';
+import { FISHING_LOCATIONS, OUTSKIRTS } from './districts.js';
 import { drawDistance, onDrawDistance } from '../settings.js';
 
 export function createWorld({ renderer, shadowSize = 2048, textureSize = 2048, postProcessed = false }) {
@@ -45,8 +44,8 @@ export function createWorld({ renderer, shadowSize = 2048, textureSize = 2048, p
   // ---- Downtown, the hub
   const downtown = new THREE.Group();
   const water = createWater();
-  const resources = createResources(grid, materials);
-  downtown.add(createBuildings(grid, materials, occluders), createProps(grid, materials), water.group, resources.group);
+  const spots = createSpots(grid, materials, culler); // first, so scenery sees their tiles taken
+  downtown.add(createBuildings(grid, materials, occluders), createProps(grid, materials), water.group);
   culler.add(downtown, 1.2);
 
   // ---- the outer districts, all drawn into shared chunks
@@ -60,9 +59,8 @@ export function createWorld({ renderer, shadowSize = 2048, textureSize = 2048, p
   const landmarks = buildMarketSquare(context);
   culler.add(landmarks, 1.35);
   const scenery = chunks.build(materials.shared, culler);
-  const spots = createSpots(grid, materials, culler);
   const sea = createSea();
-  const fishing = createFishingMarkers();
+  const fishing = createFishingMarkers(spots.fishing, FISHING_LOCATIONS);
   culler.add(fishing.group);
   const skyline = createSkyline(materials, culler);
   const traffic = createTraffic(materials);
@@ -71,13 +69,12 @@ export function createWorld({ renderer, shadowSize = 2048, textureSize = 2048, p
   const raycaster = new THREE.Raycaster();
   const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   const point = new THREE.Vector3();
-  const targets = [...resources.hits, ...spots.hits];
+  const targets = spots.hits;
 
   /** What is under a pointer (normalised device coords)? */
   function pick(ndc, camera) {
     raycaster.setFromCamera(ndc, camera);
     const first = raycaster.intersectObjects([...targets, ...occluders.solid()], false)[0];
-    if (first?.object.userData.resource) return { resource: first.object.userData.resource };
     if (first?.object.userData.spot) return { spot: first.object.userData.spot };
     // A building wall counts as the ground at its foot.
     if (first) point.copy(first.point);
@@ -103,7 +100,7 @@ export function createWorld({ renderer, shadowSize = 2048, textureSize = 2048, p
     // Cars give way to a player near the view; they are only drawn near what they are given.
     const nearby = Math.hypot(playerPosition.x - focus.x, playerPosition.z - focus.z) < drawDistance().cull / 2;
     traffic.update(dt, nearby ? playerPosition : focus);
-    resources.update(dt);
+    spots.update(dt);
   }
 
   /** Resize the sun's shadow map; it is rebuilt on the next frame. */
@@ -115,5 +112,5 @@ export function createWorld({ renderer, shadowSize = 2048, textureSize = 2048, p
     shadow.map = null;
   }
 
-  return { scene, grid, materials, resources, spots, culler, pick, update, setShadowSize, fadeOccluders: occluders.update };
+  return { scene, grid, materials, spots, culler, pick, update, setShadowSize, fadeOccluders: occluders.update };
 }

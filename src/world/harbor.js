@@ -1,7 +1,7 @@
 // Harbor Row: quay, piers, dock yard, fishing shack, the sea and fishing spots.
 import * as THREE from 'three';
 import { rngFor } from './batch.js';
-import { FISHING_SPOTS, PIERS, WATER, isWater } from './districts.js';
+import { PIERS, WATER, isWater } from './districts.js';
 
 const DARK = 0x2c2d40;
 const TIMBER = 0x8a5e46;
@@ -236,45 +236,53 @@ export function createSea() {
 const RINGS = 3;
 const BUBBLES = 4;
 
-/** Rings and bubbles over every fishing spot, in two instanced meshes. */
-export function createFishingMarkers() {
+/**
+ * Rings and bubbles over every fishing spot, in two instanced meshes, coloured
+ * by tier. `spots` are live nodes (they run out and move); `locations` is every
+ * place one may be, for the culling bounds.
+ */
+export function createFishingMarkers(spots, locations) {
   const group = new THREE.Group();
   const ringGeometry = new THREE.RingGeometry(0.82, 1, 20);
   ringGeometry.rotateX(-HALF_PI);
   const rings = new THREE.InstancedMesh(
     ringGeometry,
     new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }),
-    FISHING_SPOTS.length * RINGS,
+    spots.length * RINGS,
   );
   const bubbles = new THREE.InstancedMesh(
     new THREE.IcosahedronGeometry(0.07, 0),
-    new THREE.MeshBasicMaterial({ color: new THREE.Color(0xd8fbff).multiplyScalar(1.3) }),
-    FISHING_SPOTS.length * BUBBLES,
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(1.3, 1.3, 1.3) }),
+    spots.length * BUBBLES,
   );
   group.add(rings, bubbles);
 
   const dummy = new THREE.Object3D();
   const tint = new THREE.Color();
-  const BASE = new THREE.Color(0x9ff4ee);
+  const tints = spots.map((s) => new THREE.Color(s.def.tint));
+  tints.forEach((color, s) => {
+    for (let k = 0; k < BUBBLES; k++) bubbles.setColorAt(s * BUBBLES + k, color);
+  });
 
   function update(time) {
     if (!group.visible) return;
-    for (let s = 0; s < FISHING_SPOTS.length; s++) {
-      const { x, z } = FISHING_SPOTS[s];
+    for (let s = 0; s < spots.length; s++) {
+      const { x, z, depleted } = spots[s];
+      const shown = depleted ? 0 : 1;
       for (let k = 0; k < RINGS; k++) {
         const t = (time * 0.55 + k / RINGS + s * 0.17) % 1;
         const n = s * RINGS + k;
         dummy.position.set(x, WATER.y + 0.03 + k * 0.004, z);
-        dummy.scale.setScalar(0.12 + t * 0.62);
+        dummy.scale.setScalar((0.12 + t * 0.62) * shown);
         dummy.updateMatrix();
         rings.setMatrixAt(n, dummy.matrix);
-        rings.setColorAt(n, tint.copy(BASE).multiplyScalar((1 - t) * 1.1));
+        rings.setColorAt(n, tint.copy(tints[s]).multiplyScalar((1 - t) * 1.1));
       }
       for (let k = 0; k < BUBBLES; k++) {
         const t = (time * 0.9 + k * 0.27 + s * 0.31) % 1;
         const a = k * 2.4 + s;
         dummy.position.set(x + Math.cos(a) * 0.22, WATER.y + Math.sin(t * Math.PI) * 0.34, z + Math.sin(a) * 0.22);
-        dummy.scale.setScalar(0.5 + Math.sin(t * Math.PI) * 0.7);
+        dummy.scale.setScalar((0.5 + Math.sin(t * Math.PI) * 0.7) * shown);
         dummy.updateMatrix();
         bubbles.setMatrixAt(s * BUBBLES + k, dummy.matrix);
       }
@@ -283,8 +291,18 @@ export function createFishingMarkers() {
     rings.instanceColor.needsUpdate = true;
   }
   update(0);
-  rings.computeBoundingSphere();
-  bubbles.computeBoundingSphere();
+
+  // Spots move, so the bounds cover every place they can be.
+  const bounds = new THREE.Box3();
+  const corner = new THREE.Vector3();
+  for (const { x, z } of locations) {
+    bounds.expandByPoint(corner.set(x - 0.8, WATER.y, z - 0.8));
+    bounds.expandByPoint(corner.set(x + 0.8, WATER.y + 0.5, z + 0.8));
+  }
+  for (const mesh of [rings, bubbles]) {
+    mesh.boundingBox = bounds.clone();
+    mesh.boundingSphere = bounds.getBoundingSphere(new THREE.Sphere());
+  }
 
   return { group, update };
 }

@@ -1,4 +1,5 @@
 // Character appearance and player settings: defaults, validation and storage.
+import { read, write } from './storage.js';
 
 const CHARACTER_KEY = 'scaper.character.v1';
 const SETTINGS_KEY = 'scaper.settings.v1';
@@ -59,28 +60,6 @@ function isAppearance(data) {
     && GENDERS.some((g) => g.id === data.gender)
     && Object.keys(SWATCHES).every((key) => isHex(data[key]))
     && typeof data.name === 'string' && !nameError(data.name);
-}
-
-// Storage can be blocked (private modes, strict cookie settings), so every
-// access is guarded and the last saved value is also held in memory.
-const memory = new Map();
-
-function read(key) {
-  if (memory.has(key)) return memory.get(key);
-  try {
-    return JSON.parse(window.localStorage.getItem(key));
-  } catch {
-    return null;
-  }
-}
-
-function write(key, value) {
-  memory.set(key, value);
-  try {
-    window.localStorage.setItem(key, JSON.stringify(value));
-  } catch {
-    // Kept for this visit only.
-  }
 }
 
 /** The saved character, or null if there is none (or it is not valid). */

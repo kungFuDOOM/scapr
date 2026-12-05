@@ -1,6 +1,9 @@
 // District plan and fixed world data. Pure data, so the minimap, banners, NPCs
 // and node placement can all read from it. Units are walk-grid tiles; +x is
 // east, +z is south.
+import { TREES, ROCKS } from './layout.js';
+
+const CHOPPABLE_SHAPES = 10; // entries in flora.js CHOPPABLE
 
 export const WORLD = { x0: -60, z0: -52, x1: 60, z1: 52 };
 
@@ -56,37 +59,36 @@ export const PIERS = [
 export const onPier = (x, z) => PIERS.some((p) => x > p.x0 && x < p.x1 && z > p.z0 && z < p.z1);
 export const isWater = (x, z) => x > WATER.x0 && z > WATER.z0 && !onPier(x, z);
 
-/** `x, z` is the water tile the line goes into; `stand` is the deck tile beside it. */
+/** Places a fishing spot can be: `x, z` is the water tile, `stand` the deck tile beside it. */
+export const FISHING_LOCATIONS = [
+  [-2.5, 46.5, -1.5, 46.5], [2.5, 48.5, 2.5, 47.5], [12.5, 48.5, 12.5, 47.5], [19.5, 46.5, 18.5, 46.5],
+  [5.5, 39.5, 6.5, 39.5], [33.5, 43.5, 33.5, 42.5], [39.5, 39.5, 39.5, 40.5], [45.5, 41.5, 44.5, 41.5],
+  [10.5, 37.5, 9.5, 37.5], [10.5, 42.5, 9.5, 42.5], [0.5, 44.5, 0.5, 45.5], [15.5, 44.5, 15.5, 45.5],
+  [7.5, 48.5, 7.5, 47.5], [31.5, 36.5, 30.5, 36.5], [37.5, 43.5, 37.5, 42.5],
+].map(([x, z, sx, sz]) => ({ x, z, stand: { x: sx, z: sz } }));
+
+/**
+ * Where each fishing spot starts, in the order of the first eight locations. A
+ * spot keeps its type but moves when it is fished out.
+ */
 export const FISHING_SPOTS = [
-  { x: -2.5, z: 46.5, stand: { x: -1.5, z: 46.5 } },
-  { x: 2.5, z: 48.5, stand: { x: 2.5, z: 47.5 } },
-  { x: 12.5, z: 48.5, stand: { x: 12.5, z: 47.5 } },
-  { x: 19.5, z: 46.5, stand: { x: 18.5, z: 46.5 } },
-  { x: 5.5, z: 39.5, stand: { x: 6.5, z: 39.5 } },
-  { x: 33.5, z: 43.5, stand: { x: 33.5, z: 42.5 } },
-  { x: 39.5, z: 39.5, stand: { x: 39.5, z: 40.5 } },
-  { x: 45.5, z: 41.5, stand: { x: 44.5, z: 41.5 } },
-].map((s, k) => ({ id: `fish-${k}`, type: 'fishing', district: 'harbor', ...s }));
+  'minnows', 'minnows', 'mackerel', 'mackerel', 'minnows', 'mackerel', 'tuna', 'tuna',
+].map((type, k) => ({ id: `fish-${k}`, type, district: 'harbor', ...FISHING_LOCATIONS[k] }));
 
-// ------------------------------------------------- gathering spots (chunk 2)
-
-export const TREE_TYPES = {
-  tree: { name: 'Tree' },
-  oak: { name: 'Oak' },
-  pine: { name: 'Tall pine' },
-  golden: { name: 'Golden tree' },
-};
-export const ROCK_TYPES = {
-  stone: { name: 'Grey stone' },
-  copper: { name: 'Copper rock' },
-  iron: { name: 'Iron rock' },
-  silver: { name: 'Silver crystal' },
-};
+// ------------------------------------------------------------ trees and rocks
+// Names, levels and yields for each type are in gather/nodes.js.
 
 const spots = (district, type, list) => list.map(([x, z], k) => ({ id: `${district}-${type}-${k}`, type, district, x, z }));
 
-/** Mill Park trees, at tile centres. */
+// Downtown's own trees and rocks come from the city plan. Its trees vary in shape.
+const downtownTrees = spots('downtown', 'tree', TREES).map((s, k) => ({ ...s, variant: k % CHOPPABLE_SHAPES }));
+const downtownRocks = ROCKS.map(([x, z], k) => ({
+  id: `downtown-rock-${k}`, type: k % 2 ? 'stone' : 'copper', district: 'downtown', x, z,
+}));
+
+/** Downtown and Mill Park trees, at tile centres. */
 export const TREE_SPOTS = [
+  ...downtownTrees,
   ...spots('park', 'tree', [
     [27.5, 7.5], [30.5, 10.5], [26.5, 18.5], [33.5, 19.5], [29.5, -11.5], [33.5, -14.5],
     [27.5, -18.5], [38.5, 6.5], [35.5, -10.5], [26.5, -27.5],
@@ -101,8 +103,9 @@ export const TREE_SPOTS = [
   ...spots('park', 'golden', [[56.5, -48.5], [42.5, -48.5], [57.5, -14.5]]),
 ];
 
-/** Quarry Yard rocks, at tile centres. */
+/** Downtown and Quarry Yard rocks, at tile centres. */
 export const ROCK_SPOTS = [
+  ...downtownRocks,
   ...spots('quarry', 'stone', [
     [-32.5, 8.5], [-35.5, 11.5], [-31.5, 13.5], [-37.5, 7.5], [-34.5, 16.5], [-29.5, 18.5], [-28.5, 9.5],
   ]),

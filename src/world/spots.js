@@ -1,11 +1,10 @@
-// Gathering spots in the outer districts: distinct trees and ores, instanced per
-// type. Nothing is gathered from them yet; `setDepleted` is there for that.
+// Every gathering node in the city: trees and rocks, instanced per district and
+// shape, plus the fishing spots. The rules for them live in src/gather.
 import * as THREE from 'three';
 import { createBatch, rngFor } from './batch.js';
-import { choppableTree } from './flora.js';
-import { FISHING_SPOTS, TREE_SPOTS, TREE_TYPES, ROCK_SPOTS, ROCK_TYPES } from './districts.js';
-
-const HALF_PI = Math.PI / 2;
+import { CHOPPABLE, choppableTree } from './flora.js';
+import { FISHING_LOCATIONS, FISHING_SPOTS, TREE_SPOTS, ROCK_SPOTS } from './districts.js';
+import { NODE_TYPES } from '../gather/nodes.js';
 
 function trunk(b, radius, height, hex) {
   b.cyl(radius * 0.7, radius, height, 8, 0, height / 2, 0, hex, { ao: 0.65 });
@@ -17,15 +16,25 @@ function trunk(b, radius, height, hex) {
 const leafy = (b, rng) => (r, x, y, z, hex, scale = [1, 1, 1]) =>
   b.ico(r, 1, x, y, z, hex, { bucket: 'leaf', ao: 0.6, jitter: 0.14, scale, ry: rng() * 6 });
 
+/** A cut stump with a pale top and growth rings, its roots and chips round it. */
 function stump(b, radius, bark) {
-  b.cyl(radius, radius * 1.3, 0.36, 9, 0, 0.18, 0, bark, { ao: 0.7 });
-  b.cyl(radius * 0.92, radius * 0.92, 0.03, 9, 0, 0.375, 0, 0xe6c093);
+  const r = radius * 1.25;
+  b.cyl(r, r * 1.3, 0.46, 9, 0, 0.23, 0, bark, { ao: 0.7 });
+  b.cyl(r * 0.9, r * 0.9, 0.03, 9, 0, 0.47, 0, 0xf2d2a2, { boost: 1.1 });
+  b.cyl(r * 0.56, r * 0.56, 0.032, 9, 0, 0.475, 0, 0xc79a72);
+  b.cyl(r * 0.3, r * 0.3, 0.034, 9, 0, 0.48, 0, 0xf2d2a2);
+  for (const a of [0.4, 2.5, 4.4]) {
+    b.cone(r * 0.45, r * 2, 4, Math.sin(a) * r, 0.1, Math.cos(a) * r, bark, { rx: -0.65, ry: a, ao: 0.7 });
+  }
+  for (const [a, d, w] of [[0.9, 0.35, 0.3], [2.1, 0.45, 0.18], [3.9, 0.4, 0.24], [5.4, 0.3, 0.16]]) {
+    b.box(w * 0.4, 0.06, w, Math.sin(a) * (r + d), 0.035, Math.cos(a) * (r + d), 0xe6c093, { ry: a * 1.7 });
+  }
 }
 
 /** Model, depleted model, tap box [width, height] and shadow size per type. */
 const MODELS = {
   tree: {
-    full: (b, rng) => choppableTree(b, ['round', 'fresh'], rng),
+    full: (b, rng, variant) => choppableTree(b, variant === undefined ? ['round', 'fresh'] : CHOPPABLE[variant], rng),
     empty: (b) => stump(b, 0.19, 0x7a5348),
     hit: [1.4, 3.4], shade: 2.5, aim: 2.1,
   },
@@ -86,11 +95,15 @@ const MODELS = {
 const lump = (b, rng) => (r, x, y, z, hex, scale = [1, 1, 1]) =>
   b.rock(r, x, y, z, hex, { scale, ry: rng() * 6, rx: rng() * 0.5, ao: 0.62, jitter: 0.16 });
 
-function rubble(b, rng, hex) {
+/** What is left of any rock: low, broken and plainly grey. */
+function rubble(b, rng) {
   const stone = lump(b, rng);
-  stone(0.46, 0, 0.07, 0, hex, [1, 0.38, 0.9]);
-  stone(0.18, 0.42, 0.06, 0.2, hex);
-  stone(0.13, -0.38, 0.05, -0.18, hex);
+  stone(0.52, 0, 0.07, 0, 0x6d6f74, [1.05, 0.36, 0.95]);
+  stone(0.24, 0.43, 0.08, 0.22, 0x8b8d92, [1, 0.6, 1]);
+  stone(0.19, -0.42, 0.07, -0.2, 0x7d7f84, [1, 0.6, 1]);
+  stone(0.15, -0.14, 0.2, 0.06, 0x9a9ca1, [1, 0.7, 1]);
+  stone(0.1, 0.16, 0.05, -0.48, 0x8b8d92);
+  stone(0.08, -0.46, 0.04, 0.36, 0x5b5d63);
 }
 
 Object.assign(MODELS, {
@@ -103,7 +116,7 @@ Object.assign(MODELS, {
       stone(0.25, -0.18, 0.16, -0.46, 0xb8b6ba);
       stone(0.3, -0.12, 0.78, 0.02, 0xcfcdce);
     },
-    empty: (b, rng) => rubble(b, rng, 0x8f8f96),
+    empty: rubble,
     hit: [1.4, 1.2], shade: 2, aim: 0.5,
   },
   copper: {
@@ -117,7 +130,7 @@ Object.assign(MODELS, {
       }
       for (const [x, y, z] of [[0.18, 0.92, 0.2], [-0.4, 0.68, 0.36]]) b.ico(0.055, 0, x, y, z, 0x6fe0c0, { bucket: 'glow', boost: 0.9 });
     },
-    empty: (b, rng) => rubble(b, rng, 0x85584a),
+    empty: rubble,
     hit: [1.4, 1.2], shade: 2, aim: 0.5,
   },
   iron: {
@@ -131,7 +144,7 @@ Object.assign(MODELS, {
         b.rock(0.1, x, y, z, 0xc2603c, { bucket: 'metal', ry: x * 11, jitter: 0.25 });
       }
     },
-    empty: (b, rng) => rubble(b, rng, 0x4a4450),
+    empty: rubble,
     hit: [1.4, 1.3], shade: 2, aim: 0.55,
   },
   silver: {
@@ -148,13 +161,17 @@ Object.assign(MODELS, {
         b.add(new THREE.OctahedronGeometry(0.05), Math.sin(k * 1.9) * 0.66, 0.35 + (k % 4) * 0.3, Math.cos(k * 1.9) * 0.62, 0xffffff, { bucket: 'glow', boost: 3 });
       }
     },
-    empty: (b, rng) => rubble(b, rng, 0x6a6680),
+    empty: rubble,
     hit: [1.4, 1.8], shade: 2, aim: 0.8,
   },
 });
 
-export const SPOT_AIM = Object.fromEntries([...Object.entries(MODELS).map(([k, v]) => [k, v.aim]), ['fishing', -0.4]]);
+const FISHING_AIM = -0.4;
+/** Height to aim at when pointing at each node type. */
+export const SPOT_AIM = Object.fromEntries(Object.keys(NODE_TYPES)
+  .map((type) => [type, MODELS[type]?.aim ?? FISHING_AIM]));
 
+const SHAKE = 0.25; // seconds a node wobbles after a blow
 const hitGeometry = new THREE.BoxGeometry(1, 1, 1);
 const hitMaterial = new THREE.MeshBasicMaterial();
 const HIDDEN = new THREE.Matrix4().makeScale(0, 0, 0);
@@ -169,6 +186,23 @@ function hitBox(spot, w, h, y) {
   return hit;
 }
 
+function groupBy(items, keyOf) {
+  const map = new Map();
+  for (const item of items) {
+    const key = keyOf(item);
+    if (!map.has(key)) map.set(key, []);
+    map.get(key).push(item);
+  }
+  return [...map.values()];
+}
+
+function setAt(meshes, index, matrix) {
+  for (let n = 0; n < meshes.length; n++) {
+    meshes[n].setMatrixAt(index, matrix);
+    meshes[n].instanceMatrix.needsUpdate = true;
+  }
+}
+
 export function createSpots(grid, materials, culler) {
   const group = new THREE.Group();
   const list = [];
@@ -176,81 +210,145 @@ export function createSpots(grid, materials, culler) {
   const batch = createBatch();
   const ground = createBatch();
   const dummy = new THREE.Object3D();
-  const names = { ...TREE_TYPES, ...ROCK_TYPES };
+  const turn = new THREE.Matrix4();
+  const leaning = new THREE.Matrix4();
+  const shaking = []; // nodes mid-wobble
 
-  for (const type of Object.keys(names)) {
-    const model = MODELS[type];
-    const all = [...TREE_SPOTS, ...ROCK_SPOTS].filter((s) => s.type === type);
-    if (!all.length) continue;
-    const typeGroup = new THREE.Group();
-    const instanced = (draw) => {
-      draw(batch, rngFor('spot-model', type));
-      return batch.build(materials.shared).children.map((source) => {
-        const mesh = new THREE.InstancedMesh(source.geometry, source.material, all.length);
-        mesh.castShadow = source.castShadow;
-        mesh.receiveShadow = source.receiveShadow;
-        typeGroup.add(mesh);
-        return mesh;
-      });
-    };
-    const full = instanced(model.full);
-    const empty = instanced(model.empty);
-    const placed = all.map((s) => {
-      const rng = rngFor('spot', s.id);
-      const size = rng.range(0.92, 1.08);
-      dummy.position.set(s.x, 0, s.z);
-      dummy.rotation.set(0, rng() * Math.PI * 2, 0);
-      dummy.scale.set(size, size * rng.range(0.94, 1.08), size);
-      dummy.updateMatrix();
-      return dummy.matrix.clone();
-    });
-    placed.forEach((matrix, k) => {
-      full.forEach((m) => m.setMatrixAt(k, matrix));
-      empty.forEach((m) => m.setMatrixAt(k, matrix));
-    });
-    // Bounds must cover every instance, so take them before hiding any.
-    for (const mesh of [...full, ...empty]) {
-      mesh.computeBoundingBox();
-      mesh.computeBoundingSphere();
-    }
-
-    all.forEach((data, k) => {
-      let depleted = false;
-      const spot = {
-        ...data,
-        name: names[type].name,
-        get depleted() { return depleted; },
-        setDepleted(value) {
-          depleted = value;
-          for (const [meshes, shown] of [[full, !value], [empty, value]]) {
-            for (const mesh of meshes) {
-              mesh.setMatrixAt(k, shown ? placed[k] : HIDDEN);
-              mesh.instanceMatrix.needsUpdate = true;
-            }
-          }
-        },
-      };
-      spot.setDepleted(false);
-      list.push(spot);
-      const [w, h] = model.hit;
-      spot.hit = hitBox(spot, w, h, h / 2);
-      hits.push(spot.hit);
-      grid.blockTile(data.x, data.z);
-      ground.decal(model.shade, model.shade, data.x, 0.016, data.z, 0x0f1420, 'ao:round');
-    });
-    group.add(typeGroup);
-    culler.add(typeGroup);
+  const solids = [...TREE_SPOTS, ...ROCK_SPOTS];
+  const parts = new Map(); // id -> { placed, full, fullIndex, empty, emptyIndex }
+  for (const s of solids) {
+    const rng = rngFor('spot', s.id);
+    const size = rng.range(0.92, 1.08);
+    dummy.position.set(s.x, 0, s.z);
+    dummy.rotation.set(0, rng() * Math.PI * 2, 0);
+    dummy.scale.set(size, size * rng.range(0.94, 1.08), size);
+    dummy.updateMatrix();
+    parts.set(s.id, { placed: dummy.matrix.clone() });
   }
 
-  const shadows = ground.build(materials.shared);
-  group.add(shadows);
+  // One Group per district and type, so each can be culled on its own.
+  for (const members of groupBy(solids, (s) => `${s.district}|${s.type}`)) {
+    const { type } = members[0];
+    const area = new THREE.Group();
 
-  for (const data of FISHING_SPOTS) {
-    const spot = { ...data, name: 'Fishing spot', depleted: false };
+    /** InstancedMeshes (one per material bucket) of `draw`, one instance per node. */
+    const instanced = (nodes, slot, draw) => {
+      draw(batch);
+      const meshes = batch.build(materials.shared).children.map((source) => {
+        const mesh = new THREE.InstancedMesh(source.geometry, source.material, nodes.length);
+        mesh.castShadow = source.castShadow;
+        mesh.receiveShadow = source.receiveShadow;
+        area.add(mesh);
+        return mesh;
+      });
+      nodes.forEach((s, k) => {
+        Object.assign(parts.get(s.id), { [slot]: meshes, [`${slot}Index`]: k });
+        setAt(meshes, k, parts.get(s.id).placed);
+      });
+      // Bounds must cover every instance, so take them before hiding any.
+      for (const mesh of meshes) {
+        mesh.computeBoundingBox();
+        mesh.computeBoundingSphere();
+      }
+    };
+
+    // Living models differ by shape; the leftovers are the same for the type.
+    for (const shape of groupBy(members, (s) => s.variant)) {
+      const { variant } = shape[0];
+      const rng = variant === undefined ? rngFor('spot-model', type) : rngFor('canopy', variant);
+      instanced(shape, 'full', (b) => MODELS[type].full(b, rng, variant));
+    }
+    instanced(members, 'empty', (b) => MODELS[type].empty(b, rngFor('spot-empty', type)));
+    group.add(area);
+
+    for (const data of members) spotFor(data);
+    culler.add(area, 1.1);
+  }
+  group.add(ground.build(materials.shared));
+
+  function spotFor(data) {
+    const model = MODELS[data.type];
+    const def = NODE_TYPES[data.type];
+    const { placed, full, fullIndex, empty, emptyIndex } = parts.get(data.id);
+    const [w, h] = model.hit;
+    let depleted = false;
+    let wobbling = 0;
+    const spot = {
+      ...data,
+      def,
+      name: def.name,
+      timer: 0,
+      get depleted() { return depleted; },
+      /** Swap between the living model and the stump or rubble. */
+      setDepleted(value) {
+        depleted = value;
+        wobbling = 0;
+        setAt(full, fullIndex, value ? HIDDEN : placed);
+        setAt(empty, emptyIndex, value ? placed : HIDDEN);
+        const height = value ? 0.8 : h;
+        spot.hit.scale.y = height;
+        spot.hit.position.y = height / 2;
+        spot.hit.updateMatrixWorld(true);
+      },
+      shake() {
+        if (depleted) return;
+        if (!shaking.includes(spot)) shaking.push(spot);
+        wobbling = SHAKE;
+      },
+      /** Advance the wobble; false once it is over. */
+      wobble(dt) {
+        if (wobbling <= 0) return false;
+        wobbling = Math.max(0, wobbling - dt);
+        const angle = Math.sin(wobbling * 45) * wobbling * (def.group === 'tree' ? 0.25 : 0.12);
+        setAt(full, fullIndex, leaning.multiplyMatrices(placed, turn.makeRotationZ(angle)));
+        return wobbling > 0;
+      },
+    };
+    spot.hit = hitBox(spot, w, h, h / 2);
+    spot.setDepleted(false);
+    list.push(spot);
+    hits.push(spot.hit);
+    grid.blockTile(data.x, data.z);
+    ground.decal(model.shade, model.shade, data.x, 0.016, data.z, 0x0f1420, 'ao:round');
+  }
+
+  const fishing = FISHING_SPOTS.map((data) => {
+    const def = NODE_TYPES[data.type];
+    let depleted = false;
+    const spot = {
+      ...data,
+      def,
+      name: def.name,
+      timer: 0,
+      get depleted() { return depleted; },
+      setDepleted(value) { depleted = value; }, // the markers read this
+      moveTo({ x, z, stand }) {
+        Object.assign(spot, { x, z, stand });
+        spot.hit.position.x = x;
+        spot.hit.position.z = z;
+        spot.hit.updateMatrixWorld(true);
+      },
+    };
     spot.hit = hitBox(spot, 1.5, 0.5, -0.3);
     list.push(spot);
     hits.push(spot.hit);
+    return spot;
+  });
+
+  /** Move a fishing spot to a random unoccupied place along the water. */
+  function relocate(spot) {
+    const free = FISHING_LOCATIONS.filter((at) => grid.walkableAt(at.stand.x, at.stand.z)
+      && fishing.every((other) => other.x !== at.x || other.z !== at.z));
+    if (free.length) spot.moveTo(free[Math.floor(Math.random() * free.length)]);
   }
 
-  return { group, list, hits };
+  function update(dt) {
+    for (let k = shaking.length - 1; k >= 0; k--) {
+      if (shaking[k].wobble(dt)) continue;
+      shaking[k] = shaking[shaking.length - 1];
+      shaking.pop();
+    }
+  }
+
+  return { group, list, hits, fishing, relocate, update };
 }

@@ -1,4 +1,5 @@
 // Player settings that persist in localStorage. The UI toggle comes later.
+import './storage.js'; // migrates old keys before the read below
 const KEY = 'scaper.drawDistance';
 
 /** `fog` is FogExp2 density; `cull` is how far from the player chunks stay drawn. */

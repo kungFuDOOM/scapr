@@ -138,7 +138,7 @@ export function buildMarketSquare({ grid, chunks, kit, materials, occluders }) {
   }
 
   // ---- stalls, under sun-faded canvas
-  const CLOTH = [[0x7e5240, 0x714a3b], [0x50665e, 0x475b54], [0x8e7a42, 0x7f6d3c], [0x6c675c, 0x605c53], [0x99896a, 0x8a7b60]];
+  const CLOTH = [[0x8a5038, 0x6e4a3c], [0x47695f, 0x475950], [0x987e38, 0x776840], [0x75604c, 0x5e5a50], [0x99896a, 0x7e7058]];
   const GOODS = {
     fruit: [0xb8703c, 0xa0463a, 0x7d8c42, 0xb89c42],
     bread: [0xa8814e, 0x91663c, 0xb59668, 0x7c5334],
@@ -171,6 +171,17 @@ export function buildMarketSquare({ grid, chunks, kit, materials, occluders }) {
           for (let m = 0; m < 3; m++) b.ico(0.085, 0, px + (m - 1) * 0.1, 0.98 + (m === 1 ? 0.09 : 0), pz, hex);
         }
       }
+      // patches on the canvas, a sacking skirt, a replaced board and a full sack
+      const cloth = CLOTH[(k + 2) % CLOTH.length][0];
+      if (k % 4 !== 2) {
+        for (const px of [-0.7, 0.55]) {
+          b.box(rng.range(0.3, 0.55), 0.02, rng.range(0.25, 0.4), px + rng.range(-0.3, 0.3), 2.39, 0.04,
+            px < 0 ? 0x5c5446 : cloth, { rx: 0.34, jitter: 0.2 });
+        }
+      }
+      b.box(rng.range(0.8, 1.4), 0.58, 0.03, rng.range(-0.6, 0.6), 0.5, 0.41, cloth, { rz: rng.range(-0.07, 0.07), jitter: 0.24, ao: 0.6, tex: 'plaster' });
+      b.box(0.2, 0.74, 0.03, rng.range(-1.15, 1.15), 0.42, 0.43, 0x4a3a2c, { rz: rng.range(-0.12, 0.12), tex: 'planks' });
+      b.ico(0.22, 0, 1.16, 0.18, 0.5, 0x8a7a5a, { scale: [1, 0.8, 0.8], jitter: 0.18 });
       // a crate under the counter and one bare bulb
       b.box(0.55, 0.42, 0.4, rng.range(-0.9, 0.9), 0.21, 0.55, 0x80694c, { ry: rng(), tex: 'planks' });
       b.box(0.012, 0.3, 0.012, 0.9, 2.02, -0.1, DARK);
@@ -214,8 +225,18 @@ export function buildMarketSquare({ grid, chunks, kit, materials, occluders }) {
     kit.lamp(-2.5, z, -HALF_PI, 'heritage');
   }
   for (const x of [-29.5, -12.5, 1.5, 18.5]) kit.lamp(x, -23.5, Math.PI, 'curve');
-  for (const [x, z] of [[1.5, -38.5], [-29.5, -46.5], [19.5, -46.5], [-11.5, -46.5]]) kit.planter(x, z, 'tree', 0x85827a);
-  for (const [x, z] of [[4.5, -38.5], [14.5, -38.5], [-24.5, -38.5], [-14.5, -38.5]]) kit.planter(x, z, 'topiary', 0x85827a);
+  kit.planter(1.5, -38.5, 'utility');
+  kit.planter(-11.5, -46.5, 'utility');
+  kit.barrels(19.5, -46.5);
+  kit.crate(-29.5, -46.5);
+  // squat stone blocks that keep carts off the steps
+  for (const x of [4.5, 14.5, -24.5, -14.5]) {
+    kit.solid(x, -38.5, 0, (b) => {
+      b.box(0.62, 0.2, 0.62, 0, 0.1, 0, SOOT, { tex: 'stone' });
+      b.box(0.42, 0.56, 0.42, 0, 0.46, 0, STONE, { ry: x * 0.03, ao: 0.7, jitter: 0.14, tex: 'stone' });
+      b.box(0.5, 0.1, 0.5, 0, 0.78, 0, SOOT, { ry: x * 0.03, tex: 'stone' });
+    });
+  }
   for (const [x, z, ry] of [[5.5, -23.5, 0], [13.5, -23.5, 0], [-18.5, -23.5, 0], [20.5, -34.5, -HALF_PI], [-29.5, -33.5, HALF_PI]]) {
     kit.bench(x, z, ry, 'loop', 0x44524a);
   }

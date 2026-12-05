@@ -11,7 +11,7 @@ const WOOD = 0x7d6246;
 const TIMBER = 0x57412f;
 const BRICK = 0x7a4739;
 const IRON = 0x37433a;
-const RUST = 0x805038;
+const WARM = 0xd9a968;
 const HALF_PI = Math.PI / 2;
 
 // Keep planting off the painted paths.
@@ -69,10 +69,13 @@ export function buildPark({ grid, chunks, kit }) {
   grid.blockRect(mill.x0, mill.z0, mill.x1, mill.z1);
   kit.shadow(53.5, -14, 7.4, 10);
   kit.place(53.5, -14, 0, (b) => {
-    b.box(4.4, 4.2, 6.4, 0.2, 2.1, 0, BRICK, { ao: 0.55, jitter: 0.1, tex: 'brick' });
+    const H = 5.6; // eaves
+    const R = 2.45; // wheel
+    const AXLE = 2.35;
+    b.box(4.4, H, 6.4, 0.2, H / 2, 0, BRICK, { ao: 0.55, jitter: 0.1, tex: 'brick' });
     b.box(4.6, 0.7, 6.6, 0.2, 0.35, 0, STONE, { jitter: 0.12, tex: 'stone' });
-    b.at(0.2, 4.2, 0, HALF_PI, () => b.prism([[-2.5, 0], [2.5, 0], [0, 2.2]], 6.9, 0, 0, 0, 0x54564f, { ao: 0.75, tex: 'corrugated' }));
-    for (const [y, z] of [[1.4, -1.9], [1.4, 1.9], [3.1, -1.9], [3.1, 0], [3.1, 1.9]]) {
+    b.at(0.2, H, 0, HALF_PI, () => b.prism([[-2.5, 0], [2.5, 0], [0, 2.5]], 6.9, 0, 0, 0, 0x54564f, { ao: 0.75, tex: 'corrugated' }));
+    for (const [y, z] of [[1.4, -1.9], [1.4, 1.9], [3.1, -1.9], [3.1, 0], [3.1, 1.9], [4.75, -1.9], [4.75, 0], [4.75, 1.9]]) {
       b.box(0.1, 0.86, 0.76, -2.02, y, z, 0x9a917c, { tex: 'stone' });
       const boarded = y < 2 && z > 0;
       if (boarded) b.box(0.05, 0.66, 0.56, -2.09, y, z, WOOD, { tex: 'planks' });
@@ -85,57 +88,99 @@ export function buildPark({ grid, chunks, kit }) {
       b.box(0.05, 0.7, 0.05, x, 2.9, 3.32, DARK);
     }
     b.box(1.1, 1.7, 0.12, 0.2, 0.85, 3.23, TIMBER, { tex: 'planks' });
-    b.box(0.7, 2, 0.7, 1.3, 6.1, -1.7, BRICK, { tex: 'brick' });
-    b.box(0.82, 0.14, 0.82, 1.3, 7.12, -1.7, STONE);
+    b.box(4.54, 0.22, 6.54, 0.2, 4.02, 0, STONE, { tex: 'stone' }); // band between floors
+    b.box(0.7, 2.2, 0.7, 1.3, 7.7, -1.7, BRICK, { tex: 'brick' });
+    b.box(0.82, 0.14, 0.82, 1.3, 8.84, -1.7, STONE);
+    // the tall engine-house stack, seen from across the park
+    b.box(1.35, 1.1, 1.35, -1.25, 0.55, 3.35, STONE, { tex: 'stone' });
+    b.box(1.05, 9.8, 1.05, -1.25, 5.9, 3.35, 0x8c4c38, { ao: 0.7, jitter: 0.1, tex: 'brick' });
+    for (const y of [8.4, 10.75]) b.box(1.28, 0.24, 1.28, -1.25, y, 3.35, STONE, { tex: 'stone' });
+    b.box(0.7, 0.3, 0.7, -1.25, 11, 3.35, DARK);
     // water wheel on the pond side
     for (const x of [-2.55, -3.15]) {
-      const rim = new THREE.TorusGeometry(1.9, 0.11, 4, 16);
+      const rim = new THREE.TorusGeometry(R, 0.14, 4, 16);
       rim.rotateY(HALF_PI);
-      b.add(rim, x, 1.85, 0, TIMBER);
-      for (let k = 0; k < 4; k++) b.box(0.1, 3.7, 0.14, x, 1.85, 0, TIMBER, { rx: (k * Math.PI) / 4 });
+      b.add(rim, x, AXLE, 0, TIMBER);
+      for (let k = 0; k < 4; k++) b.box(0.12, R * 1.95, 0.17, x, AXLE, 0, TIMBER, { rx: (k * Math.PI) / 4 });
     }
-    for (let k = 0; k < 14; k++) {
-      const a = (k / 14) * Math.PI * 2;
-      b.box(0.8, 0.42, 0.08, -2.85, 1.85 + Math.cos(a) * 1.9, Math.sin(a) * 1.9, WOOD, { rx: a, jitter: 0.15 });
+    for (let k = 0; k < 16; k++) {
+      const a = (k / 16) * Math.PI * 2;
+      b.box(0.84, 0.52, 0.09, -2.85, AXLE + Math.cos(a) * R, Math.sin(a) * R, WOOD, { rx: a, jitter: 0.15 });
     }
-    b.cyl(0.18, 0.18, 1.4, 8, -2.6, 1.85, 0, DARK, { rz: HALF_PI, bucket: 'metal' });
+    b.cyl(0.2, 0.2, 1.4, 8, -2.6, AXLE, 0, DARK, { rz: HALF_PI, bucket: 'metal' });
+    // a plank flume on trestles, carried out across the pond to the wheel
+    b.box(5.8, 0.14, 0.78, -5.8, 5.05, 0, WOOD, { jitter: 0.14, tex: 'planks' });
+    for (const z of [-0.4, 0.4]) b.box(5.8, 0.42, 0.1, -5.8, 5.28, z, TIMBER, { tex: 'planks' });
+    for (const x of [-4.2, -6.4, -8.5]) {
+      for (const z of [-0.45, 0.45]) b.box(0.18, 5, 0.18, x, 2.5, z, TIMBER, { tex: 'planks' });
+      b.box(0.14, 0.14, 1.1, x, 3, 0, TIMBER);
+    }
+    b.box(0.12, 0.5, 0.5, -3, 4.8, 0, 0x6f857c, { bucket: 'metal', jitter: 0.2 }); // the spill
   });
 
   // ---- the old pavilion (still the bandstand to the rest of the game)
   grid.blockWhere((x, z) => Math.hypot(x - BANDSTAND.x, z - BANDSTAND.z) < 2.2);
   kit.shadow(BANDSTAND.x, BANDSTAND.z, 6.4, 6.4);
   kit.place(BANDSTAND.x, BANDSTAND.z, 0, (b) => {
-    b.cyl(2.1, 2.25, 0.55, 8, 0, 0.27, 0, BRICK, { ao: 0.65, tex: 'brick' });
-    b.cyl(2.16, 2.16, 0.08, 8, 0, 0.58, 0, STONE, { tex: 'planks' });
+    b.cyl(2.1, 2.25, 0.65, 8, 0, 0.32, 0, BRICK, { ao: 0.65, tex: 'brick' });
+    b.cyl(2.16, 2.16, 0.08, 8, 0, 0.68, 0, STONE, { tex: 'planks' });
     for (let k = 0; k < 8; k++) {
       const a = (k / 8) * Math.PI * 2 + Math.PI / 8;
-      b.box(0.14, 2.45, 0.14, Math.sin(a) * 1.85, 1.75, Math.cos(a) * 1.85, IRON, { ry: a });
+      const [x, z] = [Math.sin(a) * 1.85, Math.cos(a) * 1.85];
+      b.box(0.36, 0.9, 0.36, x, 1.12, z, BRICK, { ry: a, tex: 'brick' });
+      b.box(0.2, 2.2, 0.2, x, 2.62, z, TIMBER, { ry: a, tex: 'planks' });
       // a waist rail, missing a length here and there
       if (k !== 2 && k !== 7) {
         const m = a + Math.PI / 8;
-        b.box(1.4, 0.08, 0.06, Math.sin(m) * 1.71, 1.15, Math.cos(m) * 1.71, IRON, { ry: m });
+        b.box(1.4, 0.14, 0.1, Math.sin(m) * 1.71, 1.45, Math.cos(m) * 1.71, IRON, { ry: m });
       }
     }
-    b.cyl(2.35, 2.35, 0.24, 8, 0, 3.04, 0, WOOD, { tex: 'planks' });
-    b.cone(2.55, 1.25, 8, 0, 3.78, 0, RUST, { ao: 0.7, jitter: 0.22, tex: 'corrugated' });
-    b.box(0.3, 0.4, 0.3, 0, 4.45, 0, IRON);
-    b.ico(0.13, 0, 0, 2.7, 0, 0xcfae72, { bucket: 'glow', boost: 1.4 });
+    b.cyl(2.45, 2.45, 0.42, 8, 0, 3.86, 0, TIMBER, { tex: 'planks' });
+    b.cone(2.9, 1.5, 8, 0, 4.8, 0, 0x8c4e34, { ao: 0.7, jitter: 0.26, tex: 'corrugated' });
+    b.cyl(0.72, 0.72, 0.72, 8, 0, 5.55, 0, TIMBER, { tex: 'planks' });
+    b.cone(1.15, 0.85, 8, 0, 6.3, 0, 0x6a4030, { jitter: 0.22, tex: 'corrugated' });
+    b.box(0.1, 1, 0.1, 0, 7.1, 0, IRON);
+    b.box(0.7, 0.2, 0.05, 0.18, 7.4, 0, IRON, { ry: 0.5 });
+    b.ico(0.16, 0, 0, 3.5, 0, 0xcfae72, { bucket: 'glow', boost: 1.4 });
   });
 
   // ---- gate, crossings, lamps and seats
   kit.gateway('millpark', 23.5, 15, -HALF_PI, 4);
   kit.crossing('x', 24, -6, 0);
   kit.crossing('x', 42.2, -6, 0);
-  for (const [x, z] of [[26.5, 12.5], [33.5, 9.5], [41.5, 12.5], [44.5, 2.5], [29.5, 3.5], [29.5, -9.5], [40.5, -16.5], [32.5, -25.5], [39.5, -35.5], [47.5, -43.5], [25.5, -33.5]]) {
-    kit.lamp(x, z, 0.8, 'heritage');
-  }
+  // the same posts, patched up over the years: most now timber, some dead
+  [[26.5, 12.5], [33.5, 9.5], [41.5, 12.5], [44.5, 2.5], [29.5, 3.5], [29.5, -9.5], [40.5, -16.5], [32.5, -25.5], [39.5, -35.5], [47.5, -43.5], [25.5, -33.5]]
+    .forEach(([x, z], n) => {
+      if (n % 3 === 0) {
+        kit.lamp(x, z, 0.8, 'heritage');
+        return;
+      }
+      const rand = rngFor('parklamp', x, z);
+      const dead = n % 4 === 1;
+      kit.solid(x, z, rand() * 6, (b) => {
+        const tip = rand.range(-0.09, 0.09);
+        const top = -Math.sin(tip) * 1.35;
+        b.box(0.17, 2.75, 0.17, 0, 1.36, 0, TIMBER, { rz: tip, jitter: 0.14, tex: 'planks' });
+        b.box(0.55, 0.09, 0.09, top + 0.2, 2.66, 0, DARK, { bucket: 'metal' });
+        if (dead) b.box(0.22, 0.2, 0.22, top + 0.45, 2.5, 0, DARK);
+        else b.box(0.22, 0.2, 0.22, top + 0.45, 2.5, 0, WARM, { bucket: 'glow', boost: 1.8 });
+      });
+      if (!dead) kit.pool(x, z, 3.6, 0x5e3e24);
+    });
   for (const [x, z, ry, style] of [
     [34.5, 14.5, 2.5, 'log'], [40.5, 16.5, -2, 'slat'], [47.5, -7.5, Math.PI, 'slat'], [40.5, -9.5, 0.8, 'loop'],
     [33.5, 3.5, 0, 'slat'],[36.5, -31.5, 0.6, 'log'], [53.5, -45.5, 0, 'log'],
   ]) kit.bench(x, z, ry, style, IRON);
   kit.bin(32.5, 14.5, 'slats');
   kit.bin(29.5, -7.5, 'drum');
-  for (const [x, z] of [[24.5, 12.5], [24.5, 17.5], [44.5, -7.5]]) kit.planter(x, z, 'tree');
+  // rough scrub by the gate and pond, straight out of the dirt
+  for (const [x, z] of [[24.5, 12.5], [24.5, 17.5], [44.5, -7.5]]) {
+    kit.solid(x, z, 0, (b) => {
+      const rand = rngFor('scrub', x, z);
+      decorTree(b, 'bushy', 0, 0, 0, rand.range(0.85, 1.05), rand);
+      for (let n = 0; n < 4; n++) b.rock(0.1, Math.sin(n * 1.7) * 0.4, 0.04, Math.cos(n * 1.7) * 0.4, STONE, { ry: n });
+    }, 1.5);
+  }
 
   // old fire pits and the planks people sat on
   for (const [x, z] of [[52.5, 2.7], [27.5, -23.5]]) {
@@ -152,8 +197,8 @@ export function buildPark({ grid, chunks, kit }) {
     grid.blockTile(x, z);
     const tree = rngFor('wood', x, z);
     const kind = tree() < 0.62 ? 'pine' : tree.pick(DECOR_KINDS);
-    decorTree(chunks.at(x, z), kind, x, 0, z, tree.range(0.98, 1.45), tree);
-    kit.shadow(x, z, 2, 2);
+    decorTree(chunks.at(x, z), kind, x, 0, z, tree.range(1.15, 1.7), tree);
+    kit.shadow(x, z, 2.5, 2.5);
   };
   for (let x = 23.5; x < 60; x += 3) {
     for (let z = -50.5; z < -16; z += 3) {

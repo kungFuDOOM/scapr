@@ -13,7 +13,7 @@ export const WORLD = { x0: -60, z0: -52, x1: 60, z1: 52 };
  */
 export const DISTRICTS = [
   {
-    id: 'downtown', name: 'Downtown Core', subtitle: 'Neon storefronts and the old fountain',
+    id: 'downtown', name: 'Downtown Core', subtitle: 'Soot brick, cracked pavers, the old fountain',
     skills: [], color: '#8a6e5c', bounds: { x0: -22, z0: -22, x1: 22, z1: 22 },
   },
   {
@@ -21,7 +21,7 @@ export const DISTRICTS = [
     skills: ['fishing', 'cooking'], color: '#4f6c6c', bounds: { x0: -22, z0: 22, x1: 60, z1: 52 },
   },
   {
-    id: 'park', name: 'Mill Park', subtitle: 'Open lawns and the old timber edge',
+    id: 'park', name: 'Mill Park', subtitle: 'Mud tracks, the brick mill and dark timber',
     skills: ['woodcutting'], color: '#535e38', bounds: { x0: 22, z0: -52, x1: 60, z1: 22 },
   },
   {
@@ -29,7 +29,7 @@ export const DISTRICTS = [
     skills: ['mining'], color: '#8c7259', bounds: { x0: -60, z0: -22, x1: -22, z1: 52 },
   },
   {
-    id: 'market', name: 'Market Square', subtitle: 'Stalls, savings and the trading floor',
+    id: 'market', name: 'Market Square', subtitle: 'Wet cobbles, patched stalls and the old bank',
     skills: ['trading'], color: '#827a6e', bounds: { x0: -30, z0: -52, x1: 22, z1: -22 },
   },
 ];

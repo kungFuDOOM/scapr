@@ -40,6 +40,30 @@ function brush(g, rng, tile) {
     g.arc(x, z, r, 0, Math.PI * 2);
     g.fill();
   };
+  const between = (lo, hi) => lo + rng() * (hi - lo);
+  /** A lopsided polygon of about radius `r`. */
+  const ragged = (x, z, r, fill) => {
+    g.fillStyle = fill;
+    g.beginPath();
+    for (let k = 0; k < 9; k++) {
+      const a = (k / 9) * Math.PI * 2;
+      const d = r * between(0.5, 1.3);
+      g.lineTo(x + Math.cos(a) * d, z + Math.sin(a) * d);
+    }
+    g.fill();
+  };
+  /** Call `fn(x, z, nx, nz)` every `step` units along a polyline; (nx, nz) is its normal. */
+  const along = (points, step, fn) => {
+    for (let k = 1; k < points.length; k++) {
+      const [ax, az] = points[k - 1];
+      const [bx, bz] = points[k];
+      const len = Math.hypot(bx - ax, bz - az);
+      for (let d = 0; d < len; d += step) {
+        const t = d / len;
+        fn(ax + (bx - ax) * t, az + (bz - az) * t, -(bz - az) / len, (bx - ax) / len);
+      }
+    }
+  };
   const path = (points, width, edge, fill) => {
     g.lineCap = g.lineJoin = 'round';
     for (const [w, stroke] of [[width + 0.35, edge], [width, fill]]) {
@@ -60,7 +84,7 @@ function brush(g, rng, tile) {
       }
     }
   };
-  return { rect, speckle, stains, disc, path, planks, pick, tile };
+  return { rect, speckle, stains, disc, path, planks, pick, tile, between, ragged, along };
 }
 
 const PAINT = '#aaa696';
@@ -124,8 +148,12 @@ function harbor(g, p, b) {
 
 function park(g, p, b) {
   p.rect(b.x0, b.z0, b.x1, b.z1, p.tile('turf', '#505c37'));
-  p.stains(b.x0, b.z0, b.x1, b.z1, 150, 'rgba(112,90,58,0.42)', 1.1);
-  p.stains(b.x0, b.z0, b.x1, b.z1, 130, 'rgba(34,48,26,0.38)', 1.2);
+  p.stains(b.x0, b.z0, b.x1, b.z1, 190, 'rgba(112,90,58,0.46)', 1.2);
+  p.stains(b.x0, b.z0, b.x1, b.z1, 170, 'rgba(30,42,22,0.44)', 1.3);
+  p.stains(b.x0, b.z0, b.x1, b.z1, 70, 'rgba(92,100,40,0.4)', 0.8); // moss
+  // bare spots worn right through to the earth
+  const bare = p.tile('dirt', '#75624a');
+  for (let n = 0; n < 46; n++) p.ragged(p.between(b.x0, b.x1), p.between(-24, b.z1), p.between(0.5, 1.5), bare);
   // bare leaf-littered floor under the trees to the north
   const floor = g.createLinearGradient(0, -16, 0, -30);
   floor.addColorStop(0, 'rgba(58,48,32,0)');
@@ -134,7 +162,19 @@ function park(g, p, b) {
   p.speckle(33, b.z0, b.x1, -22, 6, ['#6e5232', '#80683c', '#3b4228', '#55432e'], 0.1, 0.2);
   const EDGE = p.tile('gravel', '#5d533e');
   const DIRT = p.tile('dirt', '#85725a');
-  for (const t of TRAILS.park) p.path(t.points, t.width, EDGE, t.wild ? p.tile('dirt', '#6d5b42') : DIRT);
+  for (const t of TRAILS.park) {
+    const fill = t.wild ? p.tile('dirt', '#6d5b42') : DIRT;
+    p.path(t.points, t.width * 0.82, EDGE, fill);
+    // ragged verges: the track bulges, pinches and spills gravel into the turf
+    p.along(t.points, 0.55, (x, z, nx, nz) => {
+      for (const side of [-1, 1]) {
+        const off = side * (t.width / 2 + p.between(-0.3, 0.25));
+        p.ragged(x + nx * off, z + nz * off, p.between(0.12, 0.45), p.pick([EDGE, fill, fill]));
+      }
+      const mid = p.between(-0.4, 0.4) * t.width;
+      p.speckle(x + nx * mid - 0.3, z + nz * mid - 0.3, x + nx * mid + 0.3, z + nz * mid + 0.3, 7, ['#5d533e', '#9a8d74', '#4c5434'], 0.08, 0.18);
+    });
+  }
   p.disc(37, 15.5, 2.9, EDGE);
   p.disc(37, 15.5, 2.65, p.tile('cobble', '#77736a'));
   p.disc(47.5, -14, 5.7, p.tile('gravel', '#665b46')); // pond bank
@@ -178,6 +218,14 @@ function marketSquare(g, p, b) {
     p.disc(cx, cz, 3.05, p.tile('cobble', '#6c675f'));
     p.disc(cx, cz, 1.3, p.tile('paving', '#585a54'));
     p.stains(cx - 4, cz - 4, cx + 4, cz + 4, 14, 'rgba(40,32,20,0.2)', 0.6);
+  }
+  // years of trade: spilt straw, old dye and mismatched repairs among the stalls
+  p.stains(b.x0, -36, b.x1, -24, 26, 'rgba(138,112,56,0.34)', 0.5);
+  p.stains(b.x0, -36, b.x1, -24, 14, 'rgba(128,62,44,0.28)', 0.45);
+  p.stains(b.x0, -36, b.x1, -24, 12, 'rgba(56,88,80,0.28)', 0.45);
+  for (let n = 0; n < 16; n++) {
+    const [x, z] = [p.between(b.x0, b.x1 - 3), p.between(b.z0 + 12, b.z1 - 3)];
+    p.rect(x, z, x + p.between(0.8, 2.6), z + p.between(0.6, 1.6), p.tile('cobble', p.pick(['#6a5245', '#5f5c55', '#827a6c'])));
   }
   // flagged forecourts
   for (const f of [BANK, EXCHANGE]) {

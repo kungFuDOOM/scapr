@@ -95,3 +95,5 @@ Replaces the pastel dusk look. The sea paragraph above still holds, but the wate
 - **Unchanged by design**: walk-grid blocking, footprints and heights of shops and towers, node/NPC/landmark positions, landmark pick volumes, camera and UI.
 - **QA changes**: `graphics.bloom` is false by default on desktop; park ground examines as 'Turf'.
 - **Not yet verified**: `npm run build` passes, but the restyle has not been run in a browser (shader, visuals, picking, draw-call/triangle budget). Check tower shop awnings, which overhang the pavement at about head height.
+- **Second pass**: rougher Mill Park (ragged tracks, bare turf, darker trees, taller mill with stack and flume, heavier pavilion), cracked municipal plaza, scruffier cafe and stalls; tree tubs became `PLANTERS.utility`, blocks, crates or scrub. Blocked tiles and positions unchanged; new subtitles.
+- **Open**: Downtown banner contrast untouched (widget/CSS). This pass builds but is unseen in a browser: check mill and pavilion framing from (40, 0).

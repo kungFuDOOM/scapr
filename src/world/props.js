@@ -157,9 +157,9 @@ export function createProps(grid, materials) {
   shadow(cx, cz, 2.8, 1.9);
 
   // ---- plaza furniture and the overhead cables
-  planter(-0.5, 2.5, 'tree', STONE);
-  planter(9.5, 2.5, 'pot');
-  planter(-0.5, 6.5, 'square');
+  planter(-0.5, 2.5, 'utility');
+  planter(9.5, 2.5, 'utility');
+  planter(-0.5, 6.5, 'topiary', 0x7e7c72); // the scrub tub
   bench(2.5, 9.5, Math.PI, 'stone');
   bench(6.5, 9.5, Math.PI, 'stone');
   bench(9.5, 8.5, -HALF_PI, 'loop');

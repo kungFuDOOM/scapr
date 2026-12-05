@@ -636,20 +636,47 @@ export function groundTexture(ppu, anisotropy) {
   rect(-1, -15, 20, -13, tile('asphalt', '#55534b'));
   stains(-1, -15, 20, -13, 16, 'rgba(20,18,12,0.2)', 0.5);
 
-  // Plaza: worn brick pavers with a stone border.
+  // Plaza: municipal brick pavers, cracked and badly patched.
   const plazaW = PLAZA.x1 - PLAZA.x0;
   const plazaD = PLAZA.z1 - PLAZA.z0;
   rect(PLAZA.x0, PLAZA.z0, PLAZA.x1, PLAZA.z1, tile('cobble', '#7a5e4e'));
-  g.strokeStyle = tile('paving', '#8c8778');
-  g.lineWidth = 0.75;
-  for (const r of [1.7, 3.6]) {
+  // repairs in whatever was on the lorry
+  for (const [x, z, w, d, name, hex] of [
+    [0.4, 3.1, 2.2, 1.4, 'concrete', '#77756d'], [5.8, 2.6, 1.3, 2.1, 'paving', '#6e6a62'], [3.1, 7.6, 2.8, 1.1, 'asphalt', '#4c4a43'],
+    [7.9, 4.4, 1.5, 1.2, 'cobble', '#665f56'], [0.1, 6.4, 1.1, 1.7, 'cobble', '#6b4b40'], [5.2, 5.5, 0.9, 0.9, 'concrete', '#84817a'],
+  ]) rect(x, z, x + w, z + d, tile(name, hex));
+  // kerb stones round the edge, some lost
+  const kerb = (x0, z0, x1, z1) => { if (rng() > 0.18) rect(x0, z0, x1, z1, tile('stone', '#858074')); };
+  for (let x = PLAZA.x0; x < PLAZA.x1 - 0.5; x += 1) {
+    for (const z of [PLAZA.z0, PLAZA.z1 - 0.35]) kerb(x + 0.04, z, x + 0.96, z + 0.35);
+  }
+  for (let z = PLAZA.z0 + 0.35; z < PLAZA.z1 - 1; z += 1) {
+    for (const x of [PLAZA.x0, PLAZA.x1 - 0.35]) kerb(x, z + 0.04, x + 0.35, z + 0.96);
+  }
+  // cracks wandering across the pavers
+  g.strokeStyle = 'rgba(28,22,16,0.7)';
+  g.lineWidth = 0.07;
+  for (let n = 0; n < 16; n++) {
+    let x = PLAZA.x0 + 0.5 + rng() * (plazaW - 1);
+    let z = PLAZA.z0 + 0.5 + rng() * (plazaD - 1);
+    let a = rng() * Math.PI * 2;
     g.beginPath();
-    g.arc(PLAZA.cx, PLAZA.cz, r, 0, Math.PI * 2);
+    g.moveTo(x, z);
+    for (let k = 0; k < 5; k++) {
+      a += (rng() - 0.5) * 1.5;
+      x = Math.min(PLAZA.x1, Math.max(PLAZA.x0, x + Math.cos(a) * 0.36));
+      z = Math.min(PLAZA.z1, Math.max(PLAZA.z0, z + Math.sin(a) * 0.36));
+      g.lineTo(x, z);
+    }
     g.stroke();
   }
-  g.lineWidth = 0.4;
-  g.strokeRect(PLAZA.x0 + 0.2, PLAZA.z0 + 0.2, plazaW - 0.4, plazaD - 0.4);
-  stains(PLAZA.x0, PLAZA.z0, PLAZA.x1, PLAZA.z1, 16, 'rgba(35,28,18,0.13)', 0.6);
+  // drain covers
+  for (const [x, z] of [[4.4, 3.6], [1.6, 8.4]]) {
+    rect(x, z, x + 0.8, z + 0.8, '#383731');
+    for (let k = 0.12; k < 0.7; k += 0.18) rect(x + 0.1, z + k, x + 0.7, z + k + 0.07, '#6a675d');
+  }
+  stains(PLAZA.x0, PLAZA.z0, PLAZA.x1, PLAZA.z1, 30, 'rgba(35,28,18,0.17)', 0.6);
+  speckle(PLAZA.x0, PLAZA.z0, PLAZA.x1, PLAZA.z1, 110, ['#3f3e38', '#a29c8a', '#6a5a3c'], 0.05, 0.12);
 
   // City turf: patchy, mossy, worn through to dirt.
   const turf = (x0, z0, x1, z1) => {

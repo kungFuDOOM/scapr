@@ -3,15 +3,16 @@ import * as THREE from 'three';
 import { rngFor } from './batch.js';
 import { CONTAINER_STACKS, PIERS, STRUCTURES, WATER, isWater } from './districts.js';
 
-const DARK = 0x2c2d40;
-const TIMBER = 0x8a5e46;
-const BOARD = [0xb08260, 0xa67857, 0xbb8d68, 0x9c7052];
-const STEEL = 0x747b8e;
-const AMBER = 0xeaa740;
-const CORAL = 0xd9695a;
-const BONE = 0xeee4d6;
+const DARK = 0x292a27;
+const TIMBER = 0x584432;
+const BOARD = [0x7a6850, 0x6e5d48, 0x857258, 0x645442];
+const STEEL = 0x6c716e;
+const AMBER = 0xa8802c;
+const CORAL = 0x8c4a38;
+const BONE = 0xaeaa9a;
+const RUST = 0x82492e;
 const HALF_PI = Math.PI / 2;
-const BOXES = [0xc9604f, 0x2f7f83, 0xe0a542, 0x4f648c, 0x8f9a86, 0x9c5a78];
+const BOXES = [0x8a4a38, 0x3d5e5c, 0x96763a, 0x45546a, 0x68705c, 0x7a4c34];
 
 export function buildHarbor({ grid, chunks, kit }) {
   grid.blockWhere(isWater);
@@ -19,7 +20,7 @@ export function buildHarbor({ grid, chunks, kit }) {
   function pier({ x0, z0, x1, z1 }) {
     const rng = rngFor('pier', x0, z0);
     for (let z = z0; z < z1 - 0.01; z += 0.5) {
-      chunks.at(x0, z).box(x1 - x0, 0.12, 0.45, (x0 + x1) / 2, -0.055, z + 0.25, rng.pick(BOARD), { jitter: 0.1 });
+      chunks.at(x0, z).box(x1 - x0, 0.12, 0.45, (x0 + x1) / 2, -0.055, z + 0.25, rng.pick(BOARD), { jitter: 0.16, tex: 'planks' });
     }
     const b = chunks.at((x0 + x1) / 2, (z0 + z1) / 2);
     for (const x of [x0 + 0.07, x1 - 0.07]) b.box(0.16, 0.2, z1 - z0, x, -0.13, (z0 + z1) / 2, TIMBER);
@@ -27,17 +28,17 @@ export function buildHarbor({ grid, chunks, kit }) {
     const spans = Math.ceil((x1 - x0) / 3);
     for (let k = 0; k <= spans; k++) {
       const x = x0 + 0.2 + (k * (x1 - x0 - 0.4)) / spans;
-      for (let z = z0 + 0.4; z <= z1; z += 2.6) b.cyl(0.13, 0.15, 1.3, 6, x, -0.65, z, 0x5f4338, { ao: 0.55 });
+      for (let z = z0 + 0.4; z <= z1; z += 2.6) b.cyl(0.13, 0.15, 1.3, 6, x, -0.65, z, 0x453628, { ao: 0.5, tex: 'planks' });
     }
   }
   PIERS.forEach(pier);
 
   // stone quay wall along both sea edges
   for (let x = WATER.x0; x < 70; x += 8) {
-    chunks.at(x, 33).box(8, 0.62, 0.3, x + 4, -0.42, WATER.z0 - 0.12, 0x8d8690, { ao: 0.6, jitter: 0.08 });
+    chunks.at(x, 33).box(8, 0.62, 0.3, x + 4, -0.42, WATER.z0 - 0.12, 0x77756a, { ao: 0.5, jitter: 0.12, tex: 'stone' });
   }
   for (let z = WATER.z0; z < 58; z += 8) {
-    chunks.at(-23, z).box(0.3, 0.62, 8, WATER.x0 + 0.1, -0.42, z + 4, 0x8d8690, { ao: 0.6, jitter: 0.08 });
+    chunks.at(-23, z).box(0.3, 0.62, 8, WATER.x0 + 0.1, -0.42, z + 4, 0x77756a, { ao: 0.5, jitter: 0.12, tex: 'stone' });
   }
 
   // mooring bollards on the quay lip, clear of the pier mouths
@@ -60,13 +61,14 @@ export function buildHarbor({ grid, chunks, kit }) {
   blockFootprint(STRUCTURES.shack);
   kit.shadow(14.5, 28, 6.8, 5.8);
   kit.place(14.5, 28, 0, (b) => {
-    b.box(4.6, 2.3, 3.4, 0, 1.15, -0.1, 0x5f93a6, { ao: 0.7 });
-    for (let x = -2.1; x <= 2.1; x += 0.52) b.box(0.05, 2.3, 0.04, x, 1.15, 1.63, 0x4b7c90);
-    b.prism([[-2.05, 0], [2.05, 0], [0, 1.45]], 5.1, 0, 2.3, -0.1, 0x9d5348, { ry: 0, ao: 0.75 });
-    b.box(0.95, 1.6, 0.12, -1.1, 0.8, 1.64, 0x70493a);
+    b.box(4.6, 2.3, 3.4, 0, 1.15, -0.1, 0x56706e, { ao: 0.6, jitter: 0.12, tex: 'planks' });
+    for (let x = -2.1; x <= 2.1; x += 0.52) b.box(0.05, 2.3, 0.04, x, 1.15, 1.63, 0x40524e);
+    b.prism([[-2.05, 0], [2.05, 0], [0, 1.45]], 5.1, 0, 2.3, -0.1, RUST, { ry: 0, ao: 0.75, tex: 'corrugated' });
+    b.box(0.95, 1.6, 0.12, -1.1, 0.8, 1.64, 0x4c3a2c, { tex: 'planks' });
     b.box(1.45, 0.85, 0.08, 0.95, 1.25, 1.64, DARK);
-    b.box(1.28, 0.7, 0.05, 0.95, 1.25, 1.69, 0xffd59a, { bucket: 'glow', boost: 1.2, ao: 0.5 });
-    b.box(1.7, 0.1, 0.4, 0.95, 0.78, 1.8, TIMBER);
+    b.box(1.28, 0.7, 0.05, 0.95, 1.25, 1.69, 0xb09260, { bucket: 'glow', boost: 0.75, ao: 0.5 });
+    b.box(0.06, 0.7, 0.04, 0.95, 1.25, 1.73, DARK);
+    b.box(1.7, 0.1, 0.4, 0.95, 0.78, 1.8, TIMBER, { tex: 'planks' });
     b.box(3.3, 0.86, 0.12, 0, 2.55, 2.0, DARK);
     b.panel(3.15, 0.79, 0, 2.55, 2.07, 'sign:bait');
     b.cyl(0.18, 0.18, 1.1, 8, 1.6, 3.5, -0.6, 0x5a5666);
@@ -84,15 +86,16 @@ export function buildHarbor({ grid, chunks, kit }) {
   blockFootprint(STRUCTURES.warehouse);
   kit.shadow(-16.5, 27.5, 9.4, 6.8);
   kit.place(-16.5, 27.5, 0, (b) => {
-    b.box(6.6, 2.2, 4.4, 0, 1.1, 0, 0xb5765c, { ao: 0.65 });
-    const vault = new THREE.CylinderGeometry(0.5, 0.5, 4.6, 12, 1, false, HALF_PI, Math.PI);
+    b.box(6.6, 2.2, 4.4, 0, 1.1, 0, 0x7a4a3a, { ao: 0.55, tex: 'brick' });
+    const vault = new THREE.CylinderGeometry(0.5, 0.5, 4.6, 10, 1, false, HALF_PI, Math.PI);
     vault.rotateX(HALF_PI);
-    b.add(vault, 0, 2.2, 0, 0x8e9aa8, { scale: [6.8, 2.4, 1], jitter: 0.06 });
+    b.add(vault, 0, 2.2, 0, 0x777d78, { scale: [6.8, 2.4, 1], jitter: 0.16, tex: 'corrugated' });
     for (const x of [-1.7, 1.2]) {
-      b.box(1.9, 1.7, 0.1, x, 0.85, 2.22, 0x3f5568);
-      for (let y = 0.2; y < 1.7; y += 0.28) b.box(1.9, 0.04, 0.04, x, y, 2.28, 0x6d869c);
+      b.box(1.9, 1.7, 0.1, x, 0.85, 2.22, 0x42504e, { tex: 'corrugated' });
+      for (let y = 0.2; y < 1.7; y += 0.28) b.box(1.9, 0.04, 0.04, x, y, 2.28, 0x606c68);
+      b.box(2.1, 0.14, 0.14, x, 1.76, 2.25, RUST, { bucket: 'metal' });
     }
-    b.box(0.5, 0.16, 0.14, -0.25, 2.0, 2.26, 0xffd9a0, { bucket: 'glow', boost: 2 });
+    b.box(0.5, 0.16, 0.14, -0.25, 2.0, 2.26, 0xcfae72, { bucket: 'glow', boost: 1.4 });
   });
   for (const x of [-9.5, 20.5]) {
     solidRack(x, 28.5);
@@ -110,10 +113,11 @@ export function buildHarbor({ grid, chunks, kit }) {
 
   // ---- container stacks on the dock yard
   const container = (b, x, y, z, hex) => {
-    b.box(4.7, 1.45, 1.8, x, y + 0.73, z, hex, { ao: 0.75, jitter: 0.04 });
+    b.box(4.7, 1.45, 1.8, x, y + 0.73, z, hex, { ao: 0.65, jitter: 0.12, tex: 'corrugated' });
     for (let k = -2.1; k <= 2.1; k += 0.42) {
       for (const dz of [-0.92, 0.92]) b.box(0.1, 1.25, 0.05, x + k, y + 0.73, z + dz, hex);
     }
+    for (const dy of [0.04, 1.43]) b.box(4.74, 0.09, 1.9, x, y + dy, z, RUST, { jitter: 0.3 });
     for (const dz of [-0.45, 0.45]) b.box(0.05, 1.25, 0.07, x + 2.38, y + 0.73, z + dz, BONE);
   };
   CONTAINER_STACKS.forEach(([x, z, high], k) => {
@@ -166,18 +170,18 @@ export function buildHarbor({ grid, chunks, kit }) {
   function boat(x, z, ry, hull) {
     kit.place(x, z, ry, (b) => {
       b.prism([[-1.9, 0.55], [1.5, 0.55], [2.5, 0.75], [1.6, -0.1], [-1.6, -0.1]], 1.5, 0, WATER.y, 0, hull, { ao: 0.7 });
-      b.box(1.62, 0.1, 3.4, 0, WATER.y + 0.55, -0.2, BONE);
-      b.box(1, 0.75, 1.1, 0, WATER.y + 0.96, -0.7, 0xf4ead8);
-      b.box(0.86, 0.3, 0.05, 0, WATER.y + 1.08, -0.13, 0x8fd8f0, { bucket: 'glow', boost: 0.9 });
+      b.box(1.62, 0.1, 3.4, 0, WATER.y + 0.55, -0.2, 0x77684f, { tex: 'planks' });
+      b.box(1, 0.75, 1.1, 0, WATER.y + 0.96, -0.7, BONE, { jitter: 0.14, tex: 'plaster' });
+      b.box(0.86, 0.3, 0.05, 0, WATER.y + 1.08, -0.13, 0x587270, { bucket: 'glow', boost: 0.7 });
       b.cyl(0.04, 0.05, 1.7, 5, 0, WATER.y + 1.45, 0.65, STEEL, { bucket: 'metal' });
       b.box(0.42, 0.24, 0.03, 0.22, WATER.y + 2.15, 0.65, hull);
     });
   }
-  boat(-9, 40, 0.3, 0xd9695a);
-  boat(-15, 47, 1.9, 0x2f7f83);
-  boat(23, 44, -0.2, 0xe0a542);
-  boat(37, 47.5, 1.4, 0x4f648c);
-  boat(58, 37, 3, 0x9c5a78);
+  boat(-9, 40, 0.3, 0x824636);
+  boat(-15, 47, 1.9, 0x3a5654);
+  boat(23, 44, -0.2, 0x8c7036);
+  boat(37, 47.5, 1.4, 0x435064);
+  boat(58, 37, 3, 0x5c5a4a);
   for (const [x, z] of [[-5, 52], [9, 54], [26, 51], [48, 50], [-18, 38]]) {
     const b = chunks.at(x, z);
     b.cyl(0.28, 0.36, 0.4, 8, x, WATER.y + 0.18, z, CORAL);
@@ -188,7 +192,7 @@ export function buildHarbor({ grid, chunks, kit }) {
   const rng = rngFor('breakwater');
   for (let x = 40; x < 76; x += 1.5) {
     const z = 62 - (x - 40) * 0.18;
-    chunks.at(x, z).rock(rng.range(0.9, 1.4), x, WATER.y, z, rng.pick([0x77707c, 0x8d8690, 0x68616e]), { ry: rng() * 6, scale: [1, 0.7, 1] });
+    chunks.at(x, z).rock(rng.range(0.9, 1.4), x, WATER.y, z, rng.pick([0x65645a, 0x77746a, 0x55554c]), { ry: rng() * 6, scale: [1, 0.7, 1] });
   }
 }
 
@@ -248,19 +252,19 @@ export function createSea() {
         ripple *= 1.0 - smoothstep(0.12, 0.5, max(fwidth(p.x), fwidth(p.y)));
 
         float body = smoothstep(0.15, 0.85, swell * 0.6 + roll * 0.4);
-        vec3 color = mix(vec3(0.022, 0.105, 0.17), vec3(0.052, 0.225, 0.29), body);
-        color = mix(color, vec3(0.1, 0.29, 0.36), smoothstep(0.04, 0.5, ripple) * 0.65);
+        vec3 color = mix(vec3(0.018, 0.048, 0.046), vec3(0.052, 0.112, 0.1), body);
+        color = mix(color, vec3(0.115, 0.175, 0.165), smoothstep(0.04, 0.5, ripple) * 0.65);
         color *= 1.0 - smoothstep(0.04, 0.5, -ripple) * 0.28;
-        // sunset glints: short warm streaks, gathered in a few drifting patches
+        // dull glints: short streaks of overcast sky, gathered in drifting patches
         float patches = smoothstep(0.45, 0.8, noise(p * 0.075 + vec2(11.0 - time * 0.04, time * 0.025)));
-        color += vec3(0.95, 0.5, 0.3) * smoothstep(0.16, 0.55, ripple) * patches * 0.32;
-        color += vec3(0.16, 0.07, 0.06) * patches * body * 0.25;
+        color += vec3(0.5, 0.47, 0.37) * smoothstep(0.16, 0.55, ripple) * patches * 0.26;
+        color += vec3(0.05, 0.045, 0.025) * patches * body * 0.3;
         // soft foam lapping the north and west quay walls
         float shore = min(p.y - ${WATER.z0.toFixed(1)}, p.x - (${(WATER.x0 + 0.25).toFixed(2)}));
         float lap = noise(p * 1.3 + vec2(time * 0.35, -time * 0.27));
         float reach = 0.35 + lap * 0.55 + sin(time * 1.1 + roll * 6.0) * 0.08;
         float foam = 1.0 - smoothstep(0.05, reach, shore);
-        color = mix(color, vec3(0.5, 0.66, 0.66), foam * (0.3 + lap * 0.25));
+        color = mix(color, vec3(0.34, 0.38, 0.33), foam * (0.3 + lap * 0.25)); // scummy foam
 
         gl_FragColor = vec4(color, 1.0);
         #include <tonemapping_fragment>

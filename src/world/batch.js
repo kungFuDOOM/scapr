@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { TILE_LAYER, TILE_WORLD } from './tiles.js';
 
 /** Small deterministic RNG so the city looks the same on every load. */
 export function seeded(seed) {
@@ -37,17 +38,60 @@ const quat = new THREE.Quaternion();
 const position = new THREE.Vector3();
 const scaling = new THREE.Vector3();
 
-export function createBatch() {
+// Buckets whose material samples the shared tile array (see materials.js).
+const TILED = /^(solid|metal)$/;
+// How much each bucket's colours are weathered: [pull toward grey, brightness].
+const WEATHER = { solid: [0.24, 0.93], metal: [0.3, 0.9], leaf: [0.22, 0.88], glow: [0.2, 1] };
+
+function weather(c, [grey, level]) {
+  const l = c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722;
+  c.setRGB((c.r + (l - c.r) * grey) * level, (c.g + (l - c.g) * grey) * level, (c.b + (l - c.b) * grey) * level);
+}
+
+/**
+ * Per-vertex (u, v, layer) into the tile array, projected from world space
+ * along each triangle's main axis so texels stay one size on every shape.
+ */
+function tileCoords(geometry, layer) {
+  const pos = geometry.attributes.position;
+  const out = new Float32Array(pos.count * 3);
+  if (layer) {
+    const p = pos.array;
+    for (let t = 0; t + 2 < pos.count; t += 3) {
+      const o = t * 3;
+      const ux = p[o + 3] - p[o];
+      const uy = p[o + 4] - p[o + 1];
+      const uz = p[o + 5] - p[o + 2];
+      const vx = p[o + 6] - p[o];
+      const vy = p[o + 7] - p[o + 1];
+      const vz = p[o + 8] - p[o + 2];
+      const nx = Math.abs(uy * vz - uz * vy);
+      const ny = Math.abs(uz * vx - ux * vz);
+      const nz = Math.abs(ux * vy - uy * vx);
+      const flat = ny >= nx && ny >= nz;
+      for (let k = t; k < t + 3; k++) {
+        out[k * 3] = (!flat && nx > nz ? p[k * 3 + 2] : p[k * 3]) / TILE_WORLD;
+        out[k * 3 + 1] = (flat ? p[k * 3 + 2] : p[k * 3 + 1]) / TILE_WORLD;
+        out[k * 3 + 2] = layer;
+      }
+    }
+  }
+  geometry.setAttribute('tileUv', new THREE.BufferAttribute(out, 3));
+}
+
+/** `graded: false` keeps colours exactly as given (the characters use it). */
+export function createBatch({ graded = true } = {}) {
   const buckets = new Map();
   const parent = new THREE.Matrix4();
   const local = new THREE.Matrix4();
 
   /**
-   * opts: bucket, rx/ry/rz, scale [x,y,z], ao (brightness at the bottom of the
+   * opts: bucket, tex (a tiles.js name; solid and metal only), rx/ry/rz,
+   * scale [x,y,z], ao (brightness at the bottom of the
    * shape, 1 = flat), jitter (per-face brightness noise), boost (HDR multiplier).
    */
   function add(source, x, y, z, hex, opts = {}) {
-    const { bucket = 'solid', rx = 0, ry = 0, rz = 0, scale, ao = 1, jitter = 0, boost = 1 } = opts;
+    const { bucket = 'solid', tex, rx = 0, ry = 0, rz = 0, scale, ao = 1, jitter = 0, boost = 1 } = opts;
     const geometry = source.index ? source.toNonIndexed() : source;
     if (geometry !== source) source.dispose();
     geometry.clearGroups();
@@ -56,7 +100,9 @@ export function createBatch() {
     const { min, max } = geometry.boundingBox;
     const height = max.y - min.y || 1;
     const colors = new Float32Array(pos.count * 3);
-    color.set(hex).multiplyScalar(boost);
+    color.set(hex);
+    if (graded && WEATHER[bucket]) weather(color, WEATHER[bucket]);
+    color.multiplyScalar(boost);
     let noise = 1;
     for (let v = 0; v < pos.count; v++) {
       if (jitter && v % 3 === 0) {
@@ -74,6 +120,10 @@ export function createBatch() {
     if (scale) scaling.set(...scale);
     local.compose(position.set(x, y, z), quat, scaling);
     geometry.applyMatrix4(local.premultiply(parent));
+    if (TILED.test(bucket)) {
+      if (tex && !(tex in TILE_LAYER)) throw new Error(`Unknown tile: ${tex}`);
+      tileCoords(geometry, tex ? TILE_LAYER[tex] : 0);
+    }
     if (!buckets.has(bucket)) buckets.set(bucket, []);
     buckets.get(bucket).push(geometry);
   }
@@ -85,9 +135,15 @@ export function createBatch() {
   const ico = (r, detail, x, y, z, hex, opts) => add(new THREE.IcosahedronGeometry(r, detail), x, y, z, hex, opts);
   const rock = (r, x, y, z, hex, opts) => add(new THREE.DodecahedronGeometry(r, 0), x, y, z, hex, opts);
 
-  /** Vertical textured panel facing +z (rotate with ry). */
+  /** Vertical textured panel facing +z (rotate with ry). `uv` crops [u0, v0, u1, v1]. */
   function panel(w, h, x, y, z, bucket, opts = {}) {
-    add(new THREE.PlaneGeometry(w, h), x, y, z, 0xffffff, { ...opts, bucket });
+    const g = new THREE.PlaneGeometry(w, h);
+    if (opts.uv) {
+      const [u0, v0, u1, v1] = opts.uv;
+      const uv = g.attributes.uv;
+      for (let v = 0; v < uv.count; v++) uv.setXY(v, u0 + uv.getX(v) * (u1 - u0), v0 + uv.getY(v) * (v1 - v0));
+    }
+    add(g, x, y, z, 0xffffff, { ...opts, bucket });
   }
 
   /** Flat decal lying on the ground. */

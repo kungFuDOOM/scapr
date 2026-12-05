@@ -3,10 +3,10 @@
 import { LIGHTS, BENCHES, PLANTERS, BINS } from './furniture.js';
 import { rngFor } from './batch.js';
 
-const DARK = 0x2c2d40;
-const WOOD = 0xb67a58;
-const AMBER = 0xeaa740;
-const WARM = 0xffc17a;
+const DARK = 0x292a27;
+const WOOD = 0x80654a;
+const AMBER = 0x9a7a30;
+const WARM = 0xd9a968;
 
 export function trafficLightModel(b, green) {
   b.cyl(0.07, 0.1, 2.8, 6, 0, 1.4, 0, DARK, { bucket: 'metal' });
@@ -53,7 +53,7 @@ export function createKit(grid, chunks) {
   }
 
   const bench = (x, z, ry, style, hex = 0x55607c) => solid(x, z, ry, (b) => BENCHES[style](b, hex), 1.3);
-  const planter = (x, z, style, hex = 0xd2c4b6) => solid(x, z, 0, (b) => PLANTERS[style](b, rngFor('planter', x, z), hex), 1.5);
+  const planter = (x, z, style, hex = 0x948f82) => solid(x, z, 0, (b) => PLANTERS[style](b, rngFor('planter', x, z), hex), 1.5);
   const bin = (x, z, style) => solid(x, z, 0, (b) => BINS[style](b), 0.8);
 
   function bollard(x, z, y = 0) {
@@ -66,15 +66,15 @@ export function createKit(grid, chunks) {
   function crate(x, z) {
     const rng = rngFor('crate', x, z);
     solid(x, z, rng.range(-0.3, 0.3), (b) => {
-      b.box(0.74, 0.7, 0.74, 0, 0.35, 0, WOOD, { jitter: 0.16, ao: 0.7 });
-      for (const y of [0.1, 0.6]) b.box(0.78, 0.07, 0.78, 0, y, 0, 0x7c5240);
-      if (rng() > 0.45) b.box(0.48, 0.46, 0.48, 0.06, 0.93, 0, 0xc89468, { ry: rng(), jitter: 0.15 });
+      b.box(0.74, 0.7, 0.74, 0, 0.35, 0, WOOD, { jitter: 0.16, ao: 0.65, tex: 'planks' });
+      for (const y of [0.1, 0.6]) b.box(0.78, 0.07, 0.78, 0, y, 0, 0x54402e);
+      if (rng() > 0.45) b.box(0.48, 0.46, 0.48, 0.06, 0.93, 0, 0x8e7454, { ry: rng(), jitter: 0.15, tex: 'planks' });
     }, 1.2);
   }
 
   function barrels(x, z) {
     solid(x, z, rngFor('barrels', x, z)() * 6, (b) => {
-      for (const [dx, dz, hex] of [[-0.2, 0.08, 0x4f8288], [0.22, -0.1, 0xb5604e], [0.1, 0.26, 0xd2a248]]) {
+      for (const [dx, dz, hex] of [[-0.2, 0.08, 0x4a625e], [0.22, -0.1, 0x84503a], [0.1, 0.26, 0x8e7438]]) {
         b.cyl(0.2, 0.2, 0.7, 10, dx, 0.35, dz, hex, { ao: 0.7 });
         b.cyl(0.215, 0.215, 0.05, 10, dx, 0.5, dz, DARK, { bucket: 'metal' });
       }

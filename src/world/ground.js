@@ -44,25 +44,26 @@ function surface(rect, uvRect) {
 export function createGround(materials, { textureSize, anisotropy }) {
   const group = new THREE.Group();
   const painted = (geometry, map) => {
-    const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ map, roughness: 0.9, metalness: 0 }));
+    const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ map, roughness: 0.96, metalness: 0 }));
     mesh.receiveShadow = true;
     group.add(mesh);
   };
-  const pixelsPerUnit = textureSize / 100;
+  // Low on purpose, so texels show at walking distance: 16 px/unit (12 on touch).
+  const pixelsPerUnit = Math.round(textureSize / 128);
   for (const d of DISTRICTS) {
     if (d.id === 'downtown') {
-      painted(surface(d.bounds, { x0: -E, z0: -E, x1: E, z1: E }), groundTexture(textureSize, anisotropy));
+      painted(surface(d.bounds, { x0: -E, z0: -E, x1: E, z1: E }), groundTexture(pixelsPerUnit, anisotropy));
     } else {
       painted(surface(d.bounds, d.bounds), districtTexture(d.id, pixelsPerUnit, anisotropy));
     }
   }
 
   const b = createBatch();
-  const CURB = 0xd6c9bd;
+  const CURB = 0x9b978b;
   const { z0, z1 } = EW_ROAD;
   const { x0, x1, end } = NS_ROAD;
-  const curbX = (a, c, z) => b.box(c - a, 0.13, 0.18, (a + c) / 2, -0.05, z, CURB, { jitter: 0.05 });
-  const curbZ = (a, c, x) => b.box(0.18, 0.13, c - a, x, -0.05, (a + c) / 2, CURB, { jitter: 0.05 });
+  const curbX = (a, c, z) => b.box(c - a, 0.13, 0.18, (a + c) / 2, -0.05, z, CURB, { jitter: 0.12, tex: 'concrete' });
+  const curbZ = (a, c, x) => b.box(0.18, 0.13, c - a, x, -0.05, (a + c) / 2, CURB, { jitter: 0.12, tex: 'concrete' });
   for (const [a, c] of [[-70, x0], [x1, 70]]) {
     curbX(a, c, z0 - 0.08);
     curbX(a, c, z1 + 0.08);
@@ -77,22 +78,22 @@ export function createGround(materials, { textureSize, anisotropy }) {
   const floor = (a, c, d, e) => {
     const g = new THREE.PlaneGeometry(d - a, e - c);
     g.rotateX(-Math.PI / 2);
-    b.add(g, (a + d) / 2, -0.16, (c + e) / 2, 0x7f737d);
+    b.add(g, (a + d) / 2, -0.16, (c + e) / 2, 0x64615a, { tex: 'concrete' });
   };
   floor(-FAR, -FAR, FAR, WATER.z0);
   floor(-FAR, WATER.z0, WATER.x0, FAR);
   // north-west city blocks, between Market Square and Quarry Yard
-  b.decal(30, 30, -45, -0.004, -37, 0x8b7f8c, 'solid');
+  b.decal(30, 30, -45, -0.004, -37, 0x6b675f, 'solid', { tex: 'paving' });
   const mz = (z0 + z1) / 2;
   const mx = (x0 + x1) / 2;
   const run = (from, to, alongX) => {
     const len = to - from;
     const mid = (from + to) / 2;
-    if (alongX) b.decal(len, z1 - z0, mid, ROAD_Y - 0.002, mz, 0x4a4857, 'solid');
-    else b.decal(x1 - x0, len, mx, ROAD_Y - 0.002, mid, 0x4a4857, 'solid');
+    if (alongX) b.decal(len, z1 - z0, mid, ROAD_Y - 0.002, mz, 0x4b4a43, 'solid', { tex: 'asphalt' });
+    else b.decal(x1 - x0, len, mx, ROAD_Y - 0.002, mid, 0x4b4a43, 'solid', { tex: 'asphalt' });
     for (let v = from + 0.5; v < to - 1; v += 1.9) {
-      if (alongX) b.decal(1.05, 0.14, v, ROAD_Y + 0.004, mz, 0xf0bd66, 'solid');
-      else b.decal(0.14, 1.05, mx, ROAD_Y + 0.004, v, 0xf0bd66, 'solid');
+      if (alongX) b.decal(1.05, 0.14, v, ROAD_Y + 0.004, mz, 0xab8e44, 'solid');
+      else b.decal(0.14, 1.05, mx, ROAD_Y + 0.004, v, 0xab8e44, 'solid');
     }
   };
   run(-90, WORLD.x0, true);

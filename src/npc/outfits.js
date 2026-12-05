@@ -136,7 +136,8 @@ export function dress(character, outfit, materials) {
   object.updateMatrixWorld(true);
   const head = shape(measured(regionOf(object, ['Head', 'Head_end']), height, [0.2, 0.78, 1, 0.2]));
   const torso = shape(measured(regionOf(object, ['Torso', 'Abdomen']), height, [0.28, 0.5, 0.76, 0.15]));
-  const batches = { chest: createBatch(), hips: createBatch(), head: createBatch() };
+  const plain = () => createBatch({ graded: false });
+  const batches = { chest: plain(), hips: plain(), head: plain() };
   OUTFITS[outfit](batches, { head, torso }).head?.(batches.head);
   for (const [name, bone] of [['chest', 'Torso'], ['hips', 'Hips'], ['head', 'Head']]) {
     const part = batches[name].build(materials.shared, { receive: false });

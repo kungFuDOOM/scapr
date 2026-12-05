@@ -18,7 +18,7 @@ export const NODE_EXAMINE = {
 
 /** Per landmark, shop or prop id (world/landmarks.js). */
 export const LANDMARK_EXAMINE = {
-  bank: 'Columns, a dome and a queue rope. Your money would feel very important in here.',
+  bank: 'Heavy stone, a clock tower and a queue rope. Your money would feel very important in here.',
   exchange: 'The Exchange. Numbers go up, numbers go down, someone shouts "fundamentals".',
   'quote-board': 'A public market board. Every figure on it is play money, which is a relief.',
   'bank-door': 'Heavy brass doors, polished daily by someone who takes it very personally.',
@@ -50,7 +50,7 @@ export const GROUND = {
   water: { name: 'Water', examine: 'Harbor water. Refreshing to look at and strictly to look at.' },
   downtown: { name: 'Pavement', examine: 'Downtown paving, decorated with gum of several historical periods.' },
   harbor: { name: 'Quayside', examine: 'Salt-stained concrete. It squeaks under wet trainers.' },
-  park: { name: 'Lawn', examine: 'Grass. Someone is paid to make it look this relaxed.' },
+  park: { name: 'Turf', examine: 'City grass. The bare patches have been here longer than the council.' },
   quarry: { name: 'Gravel', examine: 'Gravel. Some of it is already in your shoe.' },
   market: { name: 'Square paving', examine: 'Market cobbles, worn smooth by bargain hunters.' },
   city: { name: 'Ground', examine: 'Solid ground. An underrated feature.' },

@@ -9,15 +9,16 @@ import { trafficLightModel } from './kit.js';
 import { DECOR_KINDS, decorTree } from './flora.js';
 import { LIGHTS, BENCHES, PLANTERS, BINS, PATH_LAMPS, SIGNPOSTS, cafeTable } from './furniture.js';
 
-const DARK = 0x2c2d40;
-const STEEL = 0x747b8e;
-const STONE = 0xd2c4b6;
-const WOOD = 0xb67a58;
-const TEAL = 0x2f7f83;
-const CORAL = 0xdd7260;
-const AMBER = 0xeaa740;
-const WARM = 0xffc17a;
-const LEAVES = [0x5f8f68, 0x78a06a, 0x4d8070];
+const DARK = 0x292a27;
+const STEEL = 0x6e736f;
+const STONE = 0x8f8a7c;
+const WOOD = 0x7d6246;
+const TEAL = 0x3f5a54;
+const CORAL = 0x8a503e;
+const AMBER = 0xa8802f;
+const WARM = 0xd9a968;
+const SLATE = 0x4c524e;
+const LEAVES = [0x445a34, 0x586438, 0x3a4c36];
 const HALF_PI = Math.PI / 2;
 
 export function createProps(grid, materials) {
@@ -52,7 +53,7 @@ export function createProps(grid, materials) {
 
   function bench(x, z, ry, style) {
     block(x, z);
-    const hex = rngFor('bench', x, z).pick([TEAL, CORAL, AMBER, 0x55607c]);
+    const hex = rngFor('bench', x, z).pick([TEAL, CORAL, 0x6e6444, SLATE]);
     b.at(x, 0, z, ry, () => BENCHES[style](b, hex));
     shadow(x, z, 1.4, 1);
   }
@@ -134,29 +135,29 @@ export function createProps(grid, materials) {
   const cz = 7.5;
   for (const x of [7.5, 8.5]) block(x, cz);
   b.round(1.65, 0.78, 0.85, 0.09, cx, 0.76, cz, TEAL, { ao: 0.75 });
-  b.box(1.78, 0.09, 0.98, cx, 1.2, cz, 0xf0e2cf);
-  b.box(1.3, 0.34, 0.03, cx, 0.78, cz + 0.44, 0xffe3ae, { bucket: 'glow', boost: 1.15, ao: 0.7 });
+  b.box(1.78, 0.09, 0.98, cx, 1.2, cz, 0x8e9088, { bucket: 'metal' });
+  b.box(1.3, 0.34, 0.03, cx, 0.78, cz + 0.44, 0xb89c68, { bucket: 'glow', boost: 0.75, ao: 0.7 });
   for (const [dx, w] of [[-0.42, 0.34], [0.02, 0.42], [0.45, 0.28]]) b.box(w, 0.045, 0.035, cx + dx, 0.82, cz + 0.462, DARK);
   for (const dx of [-0.62, 0.62]) {
     b.cyl(0.3, 0.3, 0.12, 12, cx + dx, 0.3, cz + 0.45, DARK, { rx: HALF_PI });
     b.cyl(0.11, 0.11, 0.14, 8, cx + dx, 0.3, cz + 0.45, AMBER, { rx: HALF_PI });
   }
-  for (const [dx, hex] of [[-0.55, CORAL], [-0.3, AMBER], [0.5, 0xf2e6d8]]) b.cyl(0.08, 0.07, 0.22, 8, cx + dx, 1.35, cz + 0.15, hex);
+  for (const [dx, hex] of [[-0.55, CORAL], [-0.3, AMBER], [0.5, 0xaca690]]) b.cyl(0.08, 0.07, 0.22, 6, cx + dx, 1.35, cz + 0.15, hex);
   b.cyl(0.035, 0.035, 1.5, 6, cx, 1.95, cz, STEEL, { bucket: 'metal' });
   for (let k = 0; k < 10; k++) {
     const wedge = new THREE.ConeGeometry(1.25, 0.5, 2, 1, true, (k / 10) * Math.PI * 2, Math.PI / 5);
-    b.add(wedge, cx, 2.75, cz, k % 2 ? 0xf6ead9 : CORAL);
+    b.add(wedge, cx, 2.75, cz, k % 2 ? 0x66705c : 0x5a6452, { jitter: 0.18 });
     const under = new THREE.CircleGeometry(1.24, 2, (k / 10) * Math.PI * 2, Math.PI / 5);
     under.rotateX(Math.PI / 2);
     under.rotateY(-HALF_PI);
-    b.add(under, cx, 2.5, cz, 0x9a5a58);
+    b.add(under, cx, 2.5, cz, 0x3c4236);
   }
   b.ico(0.1, 0, cx, 3.05, cz, AMBER);
   pool(cx, cz + 0.6, 3.6, 0x6e4528);
   shadow(cx, cz, 2.8, 1.9);
 
-  // ---- plaza furniture and festoon lights
-  planter(-0.5, 2.5, 'tree', 0xd2c4b6);
+  // ---- plaza furniture and the overhead cables
+  planter(-0.5, 2.5, 'tree', STONE);
   planter(9.5, 2.5, 'pot');
   planter(-0.5, 6.5, 'square');
   bench(2.5, 9.5, Math.PI, 'stone');
@@ -175,20 +176,20 @@ export function createProps(grid, materials) {
   for (let k = 0; k < 3; k++) {
     const [ax, az] = posts[k];
     const [bx, bz] = posts[k + 1];
-    const n = 15;
+    const n = 8;
     let last = null;
     for (let s = 0; s <= n; s++) {
       const t = s / n;
-      const p = [ax + (bx - ax) * t, 3.14 - Math.sin(t * Math.PI) * 0.5, az + (bz - az) * t];
+      const p = [ax + (bx - ax) * t, 3.14 - Math.sin(t * Math.PI) * 0.32, az + (bz - az) * t];
       if (last) {
         const dx = p[0] - last[0];
         const dy = p[1] - last[1];
         const dz = p[2] - last[2];
         const run = Math.hypot(dx, dz);
-        b.box(0.015, 0.015, Math.hypot(run, dy), (p[0] + last[0]) / 2, (p[1] + last[1]) / 2, (p[2] + last[2]) / 2, DARK,
-          { bucket: 'glow', ry: Math.atan2(dx, dz), rx: -Math.atan2(dy, run) });
+        b.box(0.022, 0.022, Math.hypot(run, dy), (p[0] + last[0]) / 2, (p[1] + last[1]) / 2, (p[2] + last[2]) / 2, DARK,
+          { ry: Math.atan2(dx, dz), rx: -Math.atan2(dy, run) });
       }
-      if (s > 0 && s < n) b.ico(0.065, 0, p[0], p[1] - 0.09, p[2], WARM, { bucket: 'glow', boost: 3 });
+      if (s === n / 2) b.box(0.18, 0.13, 0.18, p[0], p[1] - 0.1, p[2], WARM, { bucket: 'glow', boost: 1.5 });
       last = p;
     }
   }
@@ -199,12 +200,12 @@ export function createProps(grid, materials) {
     b.at(x, 0, z, 0, () => cafeTable(b, shape, hex));
     shadow(x, z, 1.8, 1.3);
   }
-  planter(4.5, -7.5, 'trough', 0x55607c);
-  planter(11.5, -7.5, 'topiary', 0x55607c);
-  planter(-11.5, -7.5, 'trough', 0xe9a23b);
-  planter(17.5, -7.5, 'topiary', 0xcdbfa8);
+  planter(4.5, -7.5, 'trough', SLATE);
+  planter(11.5, -7.5, 'topiary', 0x7e7c72);
+  planter(-11.5, -7.5, 'trough', AMBER);
+  planter(17.5, -7.5, 'topiary', 0x8b877a);
   sign(0.75, -7.6, 'aframe', 0.25, CORAL);
-  sign(7, -7.55, 'aframe', -0.3, 0x4ff0e0);
+  sign(7, -7.55, 'aframe', -0.3, 0x7ea49c);
   sign(-13.2, -7.5, 'aframe', 0.2);
   sign(-10.4, -6.45, 'street');
   sign(-2.6, 1.4, 'street');
@@ -223,7 +224,7 @@ export function createProps(grid, materials) {
   bench(-13.5, 1.5, Math.PI, 'loop');
 
   // ---- alleys: bins and crates
-  for (const [x, z, hex] of [[1.5, -14.5, TEAL], [8.5, -14.5, 0x55607c], [-15.5, -14.5, CORAL], [16.5, -14.5, TEAL]]) {
+  for (const [x, z, hex] of [[1.5, -14.5, TEAL], [8.5, -14.5, SLATE], [-15.5, -14.5, 0x7a4c38], [16.5, -14.5, TEAL]]) {
     block(x - 0.4, z);
     block(x + 0.4, z);
     const lid = rngFor('dumpster', x, z).range(0.04, 0.14);
@@ -240,8 +241,8 @@ export function createProps(grid, materials) {
       }
     } else {
       const turn = rngFor('crates', x, z).range(0.2, 0.8);
-      b.box(0.66, 0.66, 0.66, x, 0.33, z, WOOD, { jitter: 0.15, ao: 0.7 });
-      b.box(0.46, 0.46, 0.46, x + 0.08, 0.89, z, 0xc89468, { ry: turn, jitter: 0.15 });
+      b.box(0.66, 0.66, 0.66, x, 0.33, z, WOOD, { jitter: 0.15, ao: 0.65, tex: 'planks' });
+      b.box(0.46, 0.46, 0.46, x + 0.08, 0.89, z, 0x8e7454, { ry: turn, jitter: 0.15, tex: 'planks' });
     }
     shadow(x, z, 1.2, 1.2);
   });
@@ -254,17 +255,17 @@ export function createProps(grid, materials) {
     g.rotateX(HALF_PI);
     b.add(g, fx, y, fz, hex, { jitter: 0.07 });
   };
-  b.cyl(r, r + 0.08, 0.2, 16, fx, 0.1, fz, 0x356f7c);
+  b.cyl(r, r + 0.08, 0.2, 16, fx, 0.1, fz, 0x39544e);
   ring(r - 0.05, 0.24, 0.3, STONE);
-  ring(r - 0.05, 0.09, 0.5, 0xf0e4d6);
+  ring(r - 0.05, 0.09, 0.5, 0xa39e8e);
   b.cyl(0.28, 0.42, 1.1, 8, fx, 0.7, fz, STONE, { ao: 0.7 });
   b.cyl(0.82, 0.4, 0.28, 12, fx, 1.34, fz, STONE, { ao: 0.75 });
-  b.cyl(0.72, 0.72, 0.04, 12, fx, 1.49, fz, 0x7fd8dc, { bucket: 'glow', boost: 0.9 });
+  b.cyl(0.72, 0.72, 0.04, 12, fx, 1.49, fz, 0x557470, { bucket: 'metal' });
   b.cyl(0.08, 0.14, 0.45, 8, fx, 1.7, fz, STONE);
   b.ico(0.13, 0, fx, 1.98, fz, AMBER, { bucket: 'metal' });
   for (let k = 0; k < 6; k++) {
     const a = (k / 6) * Math.PI * 2;
-    b.ico(0.08, 0, fx + Math.cos(a) * 1.4, 0.33, fz + Math.sin(a) * 1.4, 0x9ff4ee, { bucket: 'glow', boost: 2.2 });
+    b.ico(0.08, 0, fx + Math.cos(a) * 1.4, 0.33, fz + Math.sin(a) * 1.4, 0xa8bcae, { bucket: 'glow', boost: 1.1 });
   }
   shadow(fx, fz, r * 3, r * 3);
 
@@ -279,18 +280,18 @@ export function createProps(grid, materials) {
       const z = z0 + rng() * (z1 - z0);
       if (!free(x, z, 0.7)) continue;
       if (k % 9 === 0) {
-        const hex = [CORAL, 0xf7d98e, 0xf3ece4, 0xc58fc4][k % 4];
+        // dry weeds gone to seed
         for (let n = 0; n < 4; n++) {
           const px = x + rng() * 0.5 - 0.25;
           const pz = z + rng() * 0.5 - 0.25;
-          b.cyl(0.012, 0.012, 0.16, 3, px, 0.08, pz, 0x4f7a52);
-          b.ico(0.055, 0, px, 0.18, pz, hex, { bucket: 'glow', boost: 0.55 });
+          b.cyl(0.012, 0.012, 0.2, 3, px, 0.1, pz, 0x5e5e36);
+          b.ico(0.035, 0, px, 0.21, pz, [0x8e8250, 0x7a6a44, 0x98906c][k % 3]);
         }
       } else if (k % 31 === 1) {
         bush(x, 0.14, z, 0.28);
         bush(x + 0.27, 0.09, z + 0.12, 0.18);
       } else {
-        b.cone(0.07, 0.2 + rng() * 0.12, 3, x, 0.09, z, [0x7fa46a, 0x5c8660, 0x93ad6c][k % 3], { bucket: 'leaf', ry: rng() * 3 });
+        b.cone(0.07, 0.2 + rng() * 0.12, 3, x, 0.09, z, [0x60703a, 0x475832, 0x7c7442][k % 3], { bucket: 'leaf', ry: rng() * 3 });
       }
     }
   }
@@ -316,7 +317,7 @@ export function createProps(grid, materials) {
   for (let k = 0; k < 40; k++) {
     const x = -19 + rng() * 7.2;
     const z = 10.7 + rng() * 8.5;
-    if (free(x, z, 0.75)) b.rock(0.06 + rng() * 0.1, x, 0.04, z, [0x8f8290, 0xaa9c9a, 0x716879][k % 3]);
+    if (free(x, z, 0.75)) b.rock(0.06 + rng() * 0.1, x, 0.04, z, [0x77736a, 0x8a8372, 0x5e5c54][k % 3]);
   }
   for (const [x, z] of [[-11.5, 11.5], [-11.5, 15.5], [-16.5, 9.5], [-14.5, 9.5]]) {
     // works barrier
@@ -360,9 +361,9 @@ export function createWater() {
           float r = length(vUv);
           float wave = sin(r * 26.0 - time * 3.2) * 0.5 + 0.5;
           float swirl = sin(vUv.x * 9.0 + time) * sin(vUv.y * 11.0 - time * 1.3);
-          vec3 color = mix(vec3(0.03, 0.17, 0.23), vec3(0.09, 0.42, 0.46), r * 0.7 + swirl * 0.22);
-          color += vec3(0.95, 0.55, 0.38) * smoothstep(0.86, 1.0, wave) * 0.28 * (1.0 - r * 0.4);
-          color += vec3(0.5, 1.0, 0.95) * smoothstep(0.62, 0.95, swirl) * 0.3;
+          vec3 color = mix(vec3(0.025, 0.06, 0.052), vec3(0.09, 0.18, 0.15), r * 0.7 + swirl * 0.22);
+          color += vec3(0.5, 0.46, 0.34) * smoothstep(0.86, 1.0, wave) * 0.2 * (1.0 - r * 0.4);
+          color += vec3(0.3, 0.45, 0.38) * smoothstep(0.62, 0.95, swirl) * 0.2;
           gl_FragColor = vec4(color, 1.0);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
@@ -377,7 +378,7 @@ export function createWater() {
   const COUNT = 96;
   const drops = new THREE.InstancedMesh(
     new THREE.IcosahedronGeometry(0.05, 0),
-    new THREE.MeshBasicMaterial({ color: new THREE.Color(0xbdf3f2).multiplyScalar(1.25) }),
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(0x9db4aa) }),
     COUNT,
   );
   drops.frustumCulled = false;

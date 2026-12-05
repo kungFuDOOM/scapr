@@ -4,9 +4,9 @@ const KEY = 'scaper.drawDistance';
 
 /** `fog` is FogExp2 density; `cull` is how far from the player chunks stay drawn. */
 export const DRAW_DISTANCES = {
-  low: { fog: 0.0165, cull: 44 },
-  medium: { fog: 0.0112, cull: 62 },
-  high: { fog: 0.0085, cull: 92 },
+  low: { fog: 0.019, cull: 44 },
+  medium: { fog: 0.0138, cull: 62 },
+  high: { fog: 0.0105, cull: 92 },
 };
 
 /** What a player who has never chosen gets: medium, or low on a weak phone. */

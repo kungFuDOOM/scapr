@@ -33,12 +33,12 @@ export function createWorld({ renderer, shadowSize = 2048, textureSize = 2048, p
   scene.fog = new THREE.FogExp2(fogColor(postProcessed), drawDistance().fog);
   onDrawDistance(() => { scene.fog.density = drawDistance().fog; });
   scene.environment = createEnvironment(renderer);
-  scene.environmentIntensity = 0.6;
+  scene.environmentIntensity = 0.32;
   const sky = createSky();
   scene.add(sky);
 
-  // Cool fill from above, warm low sun from the south-west.
-  scene.add(new THREE.HemisphereLight(0x9fbcf0, 0x7d5663, 1.35));
+  // Weak overcast fill, so the hard sun from the south-west shapes every face.
+  scene.add(new THREE.HemisphereLight(0xaab6c0, 0x4e4436, 0.82));
   const sun = createSun(shadowSize);
   scene.add(sun.light, sun.light.target);
 
@@ -46,7 +46,7 @@ export function createWorld({ renderer, shadowSize = 2048, textureSize = 2048, p
   const materials = createMaterials(createTextures());
   const occluders = createOccluders();
   const culler = createCuller();
-  const ground = createGround(materials, { textureSize, anisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()) });
+  const ground = createGround(materials, { textureSize, anisotropy: Math.min(4, renderer.capabilities.getMaxAnisotropy()) });
 
   // ---- Downtown, the hub
   const downtown = new THREE.Group();

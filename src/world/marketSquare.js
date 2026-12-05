@@ -2,107 +2,124 @@
 import * as THREE from 'three';
 import { createBatch, rngFor } from './batch.js';
 import { BANK, EXCHANGE, STALLS } from './districts.js';
-import { awning, DARK, CONCRETE, WARM, acUnit, antenna, solarRow } from './rooftops.js';
+import {
+  awning, DARK, CONCRETE, METAL, RUST, BRICK, acUnit, antenna, solarRow, vent, pipeRun, chimney, stairHead,
+  parapet, litWindow,
+} from './rooftops.js';
 
-const STONE = 0xeadcc4;
-const LIGHT = 0xf6ecd8;
-const COPPER = 0x5f9c8c;
-const STEEL = 0x8f9bb0;
-const FRAME = 0xdde6ef;
-const CYAN = 0x6fe0ff;
-const TIMBER = 0x8a5e46;
+const STONE = 0x948d7b;
+const LIGHT = 0xa49c88;
+const SOOT = 0x6f6a5e;
+const BRONZE = 0x6e5c38;
+const STEEL = 0x70767a;
+const FRAME = 0x8b8e87;
+const SIGNAL = 0x6fa29a;
+const TIMBER = 0x6a4e3a;
 const HALF_PI = Math.PI / 2;
 
-/** Stone temple front, facing +z, centred on the batch origin. */
+/** Rusticated stone and brick bank with a squat clock tower, facing +z. */
 function bankModel(b, w, d) {
-  const f = d / 2 - 1.3; // wall behind the colonnade
-  const front = d / 2 - 0.5; // column line
-  b.box(w, 0.2, d, 0, 0.1, 0, CONCRETE);
-  b.box(w - 0.3, 0.2, d - 0.3, 0, 0.25, -0.1, STONE);
-  b.box(w - 0.8, 4.5, d - 1.9, 0, 2.6, -0.65, 0xd9c8ad, { ao: 0.7, jitter: 0.05 });
-  // tall windows and the doors
+  const f = d / 2 - 1.3; // wall behind the piers
+  const front = d / 2 - 0.5; // pier line
+  b.box(w, 0.2, d, 0, 0.1, 0, CONCRETE, { tex: 'concrete' });
+  b.box(w - 0.3, 0.2, d - 0.3, 0, 0.25, -0.1, SOOT, { tex: 'stone' });
+  b.box(w - 0.8, 4.5, d - 1.9, 0, 2.6, -0.65, BRICK, { ao: 0.65, jitter: 0.08, tex: 'brick' });
+  b.box(w - 0.7, 1.15, d - 1.8, 0, 0.9, -0.65, SOOT, { ao: 0.75, tex: 'stone' });
+  // barred windows and the doors
   for (const x of [-5.1, -3.1, 3.1, 5.1]) {
-    b.box(1.05, 2.7, 0.08, x, 2.2, f + 0.02, TIMBER);
-    b.box(0.85, 2.5, 0.05, x, 2.2, f + 0.07, 0xffd59a, { bucket: 'glow', boost: 1.1, ao: 0.45 });
-    b.box(0.06, 2.5, 0.04, x, 2.2, f + 0.11, TIMBER);
-    b.box(0.85, 0.06, 0.04, x, 2.6, f + 0.11, TIMBER);
+    b.box(1.15, 2.5, 0.1, x, 2.5, f + 0.04, LIGHT, { tex: 'stone' });
+    litWindow(b, x, 2.45, f + 0.08, 0.8, 2.1, 0x8d7c58, 0.6);
+    for (const dx of [-0.24, 0.24]) b.box(0.05, 2.15, 0.05, x + dx, 2.45, f + 0.16, DARK, { bucket: 'metal' });
+    b.box(1.3, 0.16, 0.24, x, 1.28, f + 0.1, LIGHT, { tex: 'stone' });
+    b.box(1.35, 0.26, 0.2, x, 3.86, f + 0.08, LIGHT, { tex: 'stone' });
   }
-  b.box(2.3, 2.9, 0.1, 0, 1.8, f + 0.02, 0xb89a62, { bucket: 'metal' });
+  b.box(2.5, 3, 0.12, 0, 1.85, f + 0.03, STONE, { tex: 'stone' });
+  b.box(2.2, 2.75, 0.1, 0, 1.72, f + 0.06, BRONZE, { bucket: 'metal' });
   for (const x of [-0.52, 0.52]) {
-    b.box(0.92, 2.5, 0.08, x, 1.6, f + 0.07, 0x3d3348);
-    b.box(0.58, 1.6, 0.04, x, 1.85, f + 0.12, 0xffe2b0, { bucket: 'glow', boost: 1.25, ao: 0.5 });
-    b.box(0.07, 0.5, 0.08, x * 0.28, 1.4, f + 0.16, 0xf1d7a8, { bucket: 'metal' });
+    b.box(0.92, 2.5, 0.08, x, 1.6, f + 0.1, 0x41362a, { tex: 'planks' });
+    litWindow(b, x, 2.1, f + 0.14, 0.5, 0.8, 0xa88c5c, 0.65);
+    b.box(0.07, 0.5, 0.08, x * 0.28, 1.3, f + 0.2, 0xa4905c, { bucket: 'metal' });
   }
-  // colonnade
+  // square stone piers
   for (const x of [-5.9, -4.1, -2.1, -1.35, 1.35, 2.1, 4.1, 5.9]) {
     if (Math.abs(x) === 2.1) continue;
-    b.box(0.72, 0.22, 0.72, x, 0.46, front, LIGHT);
-    b.cyl(0.23, 0.29, 3.6, 12, x, 2.35, front, STONE, { ao: 0.72 });
-    b.box(0.74, 0.24, 0.74, x, 4.26, front, LIGHT);
+    b.box(0.76, 0.34, 0.76, x, 0.5, front, SOOT, { tex: 'stone' });
+    b.box(0.52, 3.55, 0.52, x, 2.4, front, STONE, { ao: 0.65, tex: 'stone' });
+    b.box(0.72, 0.26, 0.72, x, 4.26, front, LIGHT, { tex: 'stone' });
   }
-  b.box(w - 0.1, 0.34, d - 0.1, 0, 4.55, 0, LIGHT);
+  b.box(w - 0.1, 0.34, d - 0.1, 0, 4.55, 0, LIGHT, { tex: 'concrete' });
   // frieze carrying the name
-  b.box(w - 0.5, 1.5, d - 0.5, 0, 5.46, -0.1, 0xd9c8ad, { ao: 0.85 });
+  b.box(w - 0.5, 1.5, d - 0.5, 0, 5.46, -0.1, STONE, { ao: 0.8, tex: 'stone' });
   b.box(5.3, 1.38, 0.1, 0, 5.46, d / 2 - 0.3, DARK);
   b.panel(5.1, 1.275, 0, 5.46, d / 2 - 0.23, 'sign:bank');
-  for (const x of [-4.6, 4.6]) {
-    b.cyl(0.46, 0.46, 0.12, 14, x, 5.46, d / 2 - 0.3, 0xe9a23b, { rx: HALF_PI, bucket: 'metal' });
-    b.cyl(0.27, 0.27, 0.14, 14, x, 5.46, d / 2 - 0.29, LIGHT, { rx: HALF_PI });
-  }
-  b.box(w + 0.1, 0.26, d + 0.1, 0, 6.34, 0, LIGHT);
-  b.at(0, 6.47, d / 2 - 0.7, HALF_PI, () => {
-    b.prism([[-w / 2, 0], [w / 2, 0], [0, 2]], 0.7, 0, 0, 0, LIGHT);
-    b.prism([[-w / 2 + 1.5, 0.22], [w / 2 - 1.5, 0.22], [0, 1.5]], 0.74, 0, 0, 0, 0xcdbb98);
-  });
-  b.cyl(0.4, 0.4, 0.8, 14, 0, 7.15, d / 2 - 0.7, 0xe9a23b, { rx: HALF_PI, bucket: 'metal' });
-  // copper dome on a drum
-  b.cyl(2.5, 2.6, 1, 16, 0, 6.95, -1, STONE, { ao: 0.8 });
-  b.add(new THREE.SphereGeometry(2.3, 16, 6, 0, Math.PI * 2, 0, HALF_PI), 0, 7.45, -1, COPPER, { bucket: 'metal', ao: 0.6 });
-  b.cyl(0.3, 0.4, 0.6, 8, 0, 9.95, -1, LIGHT);
-  b.cone(0.36, 0.7, 8, 0, 10.6, -1, COPPER, { bucket: 'metal' });
+  for (const x of [-4.6, -3.3, 3.3, 4.6]) litWindow(b, x, 5.46, d / 2 - 0.31, 0.6, 0.7, 0x56605c, 0.55);
+  b.box(w + 0.3, 0.36, d + 0.2, 0, 6.38, 0, SOOT, { tex: 'concrete' });
+  const roof = 6.56;
+  b.box(w - 0.2, 0.08, d - 0.2, 0, roof, 0, 0x56554e, { tex: 'tar' });
+  b.at(0, 0, 0, 0, () => parapet(b, w - 0.3, d - 0.3, roof, BRICK, 0.5));
+  // clock tower
+  b.box(3.5, 2.4, 3, 0, roof + 1.2, -0.9, BRICK, { ao: 0.75, tex: 'brick' });
+  for (const x of [-1.7, 1.7]) b.box(0.4, 2.45, 0.4, x, roof + 1.22, 0.55, STONE, { tex: 'stone' });
+  b.box(3.85, 0.3, 3.35, 0, roof + 2.55, -0.9, LIGHT, { tex: 'stone' });
+  b.cone(2.4, 1.2, 4, 0, roof + 3.3, -0.9, 0x4b5a52, { ry: Math.PI / 4, tex: 'corrugated', ao: 0.8 });
+  b.cyl(0.04, 0.06, 0.8, 4, 0, roof + 4.1, -0.9, METAL, { bucket: 'metal' });
+  b.cyl(0.8, 0.8, 0.12, 10, 0, roof + 1.35, 0.62, BRONZE, { rx: HALF_PI, bucket: 'metal' });
+  b.cyl(0.66, 0.66, 0.13, 10, 0, roof + 1.35, 0.64, 0xc0b89e, { rx: HALF_PI });
+  b.box(0.08, 0.46, 0.03, 0, roof + 1.55, 0.72, DARK);
+  b.box(0.34, 0.08, 0.03, 0.15, roof + 1.35, 0.72, DARK);
+  // roof plant either side
+  acUnit(b, -4.2, roof, -1.2, 1.4);
+  vent(b, -5.3, roof, 0.9, 1.6);
+  pipeRun(b, -3.9, roof, 1.1, 2.2);
+  stairHead(b, 4.1, roof, -1.4, SOOT);
+  chimney(b, 5.4, roof, 0.8, 1.3);
+  vent(b, 2.9, roof, 1.4, 1.2);
   for (const x of [-w / 2 + 0.5, w / 2 - 0.5]) {
-    b.box(0.6, 0.5, 0.6, x, 6.72, -d / 2 + 0.6, STONE);
-    b.ico(0.34, 0, x, 7.28, -d / 2 + 0.6, STONE);
-    // lanterns either side of the steps
-    b.box(0.5, 0.9, 0.5, x, 0.75, d / 2 - 0.3, STONE);
-    b.ico(0.24, 0, x, 1.42, d / 2 - 0.3, WARM, { bucket: 'glow', boost: 2.4 });
+    // iron lanterns either side of the steps
+    b.box(0.5, 0.9, 0.5, x, 0.75, d / 2 - 0.3, SOOT, { tex: 'stone' });
+    b.box(0.1, 0.55, 0.1, x, 1.45, d / 2 - 0.3, DARK, { bucket: 'metal' });
+    b.box(0.28, 0.32, 0.28, x, 1.86, d / 2 - 0.3, 0xcfae72, { bucket: 'glow', boost: 1.3 });
+    b.box(0.42, 0.08, 0.42, x, 2.06, d / 2 - 0.3, DARK);
   }
 }
 
-/** Glass and steel, with the market board over the doors. */
+/** A 90s trading block: concrete and tinted glass, the market board over the doors. */
 function exchangeModel(b, w, d) {
   const f = d / 2;
-  b.box(w, 0.2, d, 0, 0.1, 0, 0x8a93a8);
+  b.box(w, 0.2, d, 0, 0.1, 0, 0x74766e, { tex: 'concrete' });
   // glazed lobby
-  b.box(w - 0.8, 2.5, d - 1.4, 0, 1.45, -0.5, 0x26324f);
+  b.box(w - 0.8, 2.5, d - 1.4, 0, 1.45, -0.5, 0x2b3434);
   for (let x = -5.4; x <= 5.5; x += 1.2) {
     if (Math.abs(x) < 1.3) continue;
-    b.box(1.02, 2.1, 0.05, x, 1.4, f - 1.17, 0x9fdcf0, { bucket: 'glow', boost: 0.85, ao: 0.35 });
+    b.box(1.02, 2.1, 0.05, x, 1.4, f - 1.17, 0x5f7672, { bucket: 'glow', boost: 0.6, ao: 0.35 });
   }
   b.box(2.2, 2.3, 0.1, 0, 1.35, f - 1.17, FRAME, { bucket: 'metal' });
-  for (const x of [-0.5, 0.5]) b.box(0.9, 2.05, 0.06, x, 1.28, f - 1.1, 0xd6f6ff, { bucket: 'glow', boost: 1.1, ao: 0.5 });
-  for (const x of [-w / 2 + 0.35, -3, 3, w / 2 - 0.35]) b.cyl(0.14, 0.14, 2.6, 8, x, 1.5, f - 0.45, FRAME, { bucket: 'metal' });
+  for (const x of [-0.5, 0.5]) b.box(0.9, 2.05, 0.06, x, 1.28, f - 1.1, 0x8fa49a, { bucket: 'glow', boost: 0.7, ao: 0.5 });
+  for (const x of [-w / 2 + 0.35, -3, 3, w / 2 - 0.35]) b.box(0.36, 2.6, 0.36, x, 1.5, f - 0.45, FRAME, { ao: 0.7, tex: 'concrete' });
   // canopy with the scrolling tape along its lip
-  b.box(w + 0.4, 0.22, d + 0.1, 0, 2.9, 0, FRAME, { bucket: 'metal' });
+  b.box(w + 0.4, 0.26, d + 0.1, 0, 2.9, 0, FRAME, { tex: 'concrete' });
   b.box(w + 0.1, 0.72, 0.16, 0, 3.37, f - 0.02, DARK);
   b.panel(w - 0.1, 0.62, 0, 3.37, f + 0.07, 'sign:tape');
   // upper floors
-  b.facade(w - 0.6, 6.2, d - 1, 0, 3, -0.4, 'facade1', 0xdff4ff, { seed: 41, ao: 0.8 });
-  b.box(w - 0.3, 0.24, d - 0.7, 0, 9.3, -0.4, FRAME, { bucket: 'metal' });
-  b.facade(w - 3.4, 4.4, d - 2.4, -0.8, 9.4, -0.8, 'facade0', 0xffffff, { seed: 13, ao: 0.85 });
-  b.box(w - 3.1, 0.24, d - 2.1, -0.8, 13.9, -0.8, FRAME, { bucket: 'metal' });
-  b.box(w - 3.05, 0.09, 0.09, -0.8, 14.05, d / 2 - 1.85, CYAN, { bucket: 'glow', boost: 2.2 });
-  for (const x of [-w / 2 + 0.3, w / 2 - 0.3]) b.box(0.22, 6.8, 0.5, x, 6.2, f - 0.8, FRAME, { bucket: 'metal' });
+  b.facade(w - 0.6, 6.2, d - 1, 0, 3, -0.4, 'facade0', 0xdde0d6, { seed: 41, ao: 0.75 });
+  b.box(w - 0.3, 0.3, d - 0.7, 0, 9.3, -0.4, FRAME, { tex: 'concrete' });
+  b.facade(w - 3.4, 4.4, d - 2.4, -0.8, 9.4, -0.8, 'facade1', 0xd8d4c8, { seed: 13, ao: 0.85 });
+  b.box(w - 3.1, 0.3, d - 2.1, -0.8, 13.9, -0.8, FRAME, { tex: 'concrete' });
+  for (const x of [-w / 2 + 0.3, -w / 4, w / 4, w / 2 - 0.3]) b.box(0.28, 6.3, 0.34, x, 6.15, f - 0.82, FRAME, { ao: 0.7, tex: 'concrete' });
   // the market board
-  b.box(6.9, 4.35, 0.2, -1.5, 6.4, f - 0.78, DARK);
-  b.panel(6.6, 4.1, -1.5, 6.4, f - 0.66, 'sign:board');
+  b.box(6.9, 4.35, 0.2, -1.5, 6.4, f - 0.66, DARK);
+  b.panel(6.6, 4.1, -1.5, 6.4, f - 0.54, 'sign:board');
   // name sign
   b.box(4.4, 1.2, 0.2, 2.4, 9.95, f - 0.6, DARK);
   b.panel(4.24, 1.06, 2.4, 9.95, f - 0.48, 'sign:exchange');
-  for (const [x, h] of [[3.9, 2.4], [4.5, 3.4], [5.1, 4.4]]) b.box(0.38, h, 0.12, x, 4.2 + h / 2, f - 0.82, CYAN, { bucket: 'glow', boost: 1.1, ao: 0.35 });
-  solarRow(b, 3.2, 9.4, -1.6, 4);
-  acUnit(b, -3, 14, -1.4);
+  for (const [x, h] of [[3.9, 2.4], [4.5, 3.4], [5.1, 4.4]]) b.box(0.38, h, 0.12, x, 4.2 + h / 2, f - 0.6, SIGNAL, { bucket: 'glow', boost: 0.75, ao: 0.35 });
+  solarRow(b, 3.2, 9.45, -1.6, 4);
+  acUnit(b, 4.7, 9.45, 0.9, 1.2);
+  acUnit(b, -3, 14.05, -1.4);
+  vent(b, -4.2, 14.05, 0.1, 1.6);
+  stairHead(b, 0.2, 14.05, -1.3, FRAME);
   antenna(b, 1.8, 14, -1, 3);
+  antenna(b, -1.6, 14, 0.3, 1.8);
 }
 
 export function buildMarketSquare({ grid, chunks, kit, materials, occluders }) {
@@ -116,47 +133,49 @@ export function buildMarketSquare({ grid, chunks, kit, materials, occluders }) {
     occluders.register(built);
     group.add(built);
     grid.blockRect(spec.x0, spec.z0, spec.x0 + spec.w, spec.z0 + spec.d);
-    chunks.at(cx, cz).decal(spec.w + 2, spec.d + 2, cx, 0.012, cz, 0x120d22, 'ao');
-    kit.pool(spec.entrance.x, spec.entrance.z - 0.2, 6, spec === BANK ? 0x7d522c : 0x2f5f78);
+    chunks.at(cx, cz).decal(spec.w + 2, spec.d + 2, cx, 0.012, cz, 0x100e08, 'ao');
+    kit.pool(spec.entrance.x, spec.entrance.z - 0.2, 6, spec === BANK ? 0x6a5434 : 0x3a5452);
   }
 
-  // ---- stalls
-  const CLOTH = [[0xe07a5f, 0xf3e5d3], [0x2f8f94, 0xf0e2cf], [0xe9a23b, 0x7a4a5a], [0x7d6ab0, 0xefe6f4], [0x5f9460, 0xf3ecd2]];
+  // ---- stalls, under sun-faded canvas
+  const CLOTH = [[0x7e5240, 0x714a3b], [0x50665e, 0x475b54], [0x8e7a42, 0x7f6d3c], [0x6c675c, 0x605c53], [0x99896a, 0x8a7b60]];
   const GOODS = {
-    fruit: [0xf08a45, 0xd9534f, 0x9fc25a, 0xf2c94c],
-    bread: [0xd9a066, 0xc4854a, 0xe8bd82, 0xa86d42],
-    flowers: [0xe79aa8, 0xf7d98e, 0xc58fc4, 0xf3ece4],
-    gadgets: [0x5ee0d0, 0x8ab6ff, 0x3d4660, 0xdfe6ee],
-    pots: [0xb5604e, 0x4f8288, 0xd2a248, 0x6d5470],
+    fruit: [0xb8703c, 0xa0463a, 0x7d8c42, 0xb89c42],
+    bread: [0xa8814e, 0x91663c, 0xb59668, 0x7c5334],
+    flowers: [0x9c6a62, 0xb09a5c, 0x7c6a80, 0xaaa690],
+    gadgets: [0x5a827a, 0x66788c, 0x42464c, 0xa4a8a0],
+    pots: [0x8a5442, 0x4f6a68, 0x9a7c40, 0x62525c],
   };
   const KINDS = Object.keys(GOODS);
   STALLS.forEach(([x, z], k) => {
-      grid.blockRect(x - 1.5, z - 0.5, x + 1.5, z + 0.5);
-      kit.shadow(x, z, 4.2, 2.2);
-      kit.pool(x, z + 1, 3.6, 0x6e4528);
-      const rng = rngFor('stall', x, z);
-      const kind = KINDS[k % KINDS.length];
-      kit.place(x, z, 0, (b) => {
-        for (const dx of [-1.32, 1.32]) {
-          b.box(0.1, 2.35, 0.1, dx, 1.17, -0.42, TIMBER);
-          b.box(0.1, 1.95, 0.1, dx, 0.97, 0.42, TIMBER);
+    grid.blockRect(x - 1.5, z - 0.5, x + 1.5, z + 0.5);
+    kit.shadow(x, z, 4.2, 2.2);
+    const rng = rngFor('stall', x, z);
+    const kind = KINDS[k % KINDS.length];
+    kit.place(x, z, 0, (b) => {
+      for (const dx of [-1.32, 1.32]) {
+        b.box(0.12, 2.35, 0.12, dx, 1.17, -0.42, TIMBER, { tex: 'planks' });
+        b.box(0.12, 1.95, 0.12, dx, 0.97, 0.42, TIMBER, { tex: 'planks' });
+      }
+      b.box(2.7, 0.82, 0.78, 0, 0.41, 0, rng.pick([0x80674c, 0x6c5844, 0x5e6460]), { ao: 0.65, jitter: 0.14, tex: 'planks' });
+      b.box(2.82, 0.09, 0.9, 0, 0.87, 0, 0x9a8260, { tex: 'planks' });
+      awning(b, 2.9, 0, 2.34, -0.38, CLOTH[k % CLOTH.length], k % 4 === 2 ? 'tin' : 'stripe');
+      for (let n = 0; n < 12; n++) {
+        const px = -1.1 + (n % 6) * 0.44;
+        const pz = n < 6 ? -0.2 : 0.18;
+        const hex = GOODS[kind][(n + k) % 4];
+        if (kind === 'gadgets') b.box(0.26, 0.16 + (n % 3) * 0.08, 0.2, px, 1.02, pz, hex);
+        else if (kind === 'pots') b.cyl(0.13, 0.09, 0.24, 6, px, 1.04, pz, hex);
+        else if (kind === 'bread') b.box(0.32, 0.17, 0.22, px, 1.01, pz, hex, { ry: rng() });
+        else {
+          for (let m = 0; m < 3; m++) b.ico(0.085, 0, px + (m - 1) * 0.1, 0.98 + (m === 1 ? 0.09 : 0), pz, hex);
         }
-        b.box(2.7, 0.82, 0.78, 0, 0.41, 0, rng.pick([0xb67a58, 0x9a6a55, 0x6d7890]), { ao: 0.7, jitter: 0.1 });
-        b.box(2.82, 0.09, 0.9, 0, 0.87, 0, 0xe6c8a0);
-        awning(b, 2.9, 0, 2.34, -0.38, CLOTH[k % CLOTH.length], k % 3 === 1 ? 'scallop' : 'stripe');
-        for (let n = 0; n < 12; n++) {
-          const px = -1.1 + (n % 6) * 0.44;
-          const pz = n < 6 ? -0.2 : 0.18;
-          const hex = GOODS[kind][(n + k) % 4];
-          if (kind === 'gadgets') b.box(0.26, 0.16 + (n % 3) * 0.08, 0.2, px, 1.02, pz, hex);
-          else if (kind === 'pots') b.cyl(0.13, 0.09, 0.24, 8, px, 1.04, pz, hex);
-          else if (kind === 'bread') b.round(0.32, 0.17, 0.22, 0.07, px, 1.01, pz, hex, { ry: rng() });
-          else {
-            for (let m = 0; m < 3; m++) b.ico(0.085, 0, px + (m - 1) * 0.1, 0.98 + (m === 1 ? 0.09 : 0), pz, hex);
-          }
-        }
-        b.box(2.2, 0.05, 0.05, 0, 1.92, -0.36, WARM, { bucket: 'glow', boost: 2.2 });
-      });
+      }
+      // a crate under the counter and one bare bulb
+      b.box(0.55, 0.42, 0.4, rng.range(-0.9, 0.9), 0.21, 0.55, 0x80694c, { ry: rng(), tex: 'planks' });
+      b.box(0.012, 0.3, 0.012, 0.9, 2.02, -0.1, DARK);
+      b.ico(0.07, 0, 0.9, 1.84, -0.1, 0xd8b878, { bucket: 'glow', boost: 1.6 });
+    });
   });
   kit.crate(-27.5, -28.5);
   kit.crate(19.5, -27.5);
@@ -164,15 +183,15 @@ export function buildMarketSquare({ grid, chunks, kit, materials, occluders }) {
 
   // ---- clock post in the east square
   kit.solid(17.5, -38.5, 0, (b) => {
-    b.cyl(0.32, 0.42, 0.45, 8, 0, 0.22, 0, 0x2f4a48);
-    b.cyl(0.09, 0.12, 3.2, 8, 0, 2, 0, 0x2f4a48, { bucket: 'metal' });
-    b.box(0.86, 0.86, 0.36, 0, 3.95, 0, 0x2f4a48);
+    b.cyl(0.32, 0.42, 0.45, 8, 0, 0.22, 0, 0x33403a);
+    b.cyl(0.09, 0.12, 3.2, 6, 0, 2, 0, 0x33403a, { bucket: 'metal' });
+    b.box(0.86, 0.86, 0.36, 0, 3.95, 0, 0x33403a);
     for (const s of [-1, 1]) {
-      b.cyl(0.34, 0.34, 0.04, 16, 0, 3.95, s * 0.2, 0xfff1cf, { rx: HALF_PI, bucket: 'glow', boost: 1.2 });
+      b.cyl(0.34, 0.34, 0.04, 10, 0, 3.95, s * 0.2, 0xc4bca2, { rx: HALF_PI });
       b.box(0.04, 0.25, 0.02, 0, 4.05, s * 0.23, DARK);
       b.box(0.19, 0.04, 0.02, 0.08, 3.95, s * 0.23, DARK);
     }
-    b.cone(0.62, 0.36, 4, 0, 4.58, 0, 0x2f4a48, { ry: Math.PI / 4 });
+    b.cone(0.62, 0.36, 4, 0, 4.58, 0, 0x33403a, { ry: Math.PI / 4 });
   });
 
   // ---- standing quote screen beside The Exchange
@@ -183,9 +202,9 @@ export function buildMarketSquare({ grid, chunks, kit, materials, occluders }) {
     b.box(3.35, 2.2, 0.2, 0, 2.25, 0, DARK);
     b.panel(3.15, 1.97, 0, 2.25, 0.12, 'sign:board');
     b.panel(3.15, 1.97, 0, 2.25, -0.12, 'sign:board', { ry: Math.PI });
-    b.box(3.4, 0.09, 0.26, 0, 3.4, 0, CYAN, { bucket: 'glow', boost: 1.8 });
+    b.box(3.4, 0.12, 0.3, 0, 3.4, 0, RUST, { tex: 'corrugated' });
   });
-  kit.pool(-27.7, -37.4, 4, 0x2f5f78);
+  kit.pool(-27.7, -37.4, 4, 0x3a5452);
 
   // ---- street furniture
   kit.crossing('z', -25.4, -9, -3);
@@ -195,34 +214,41 @@ export function buildMarketSquare({ grid, chunks, kit, materials, occluders }) {
     kit.lamp(-2.5, z, -HALF_PI, 'heritage');
   }
   for (const x of [-29.5, -12.5, 1.5, 18.5]) kit.lamp(x, -23.5, Math.PI, 'curve');
-  for (const [x, z] of [[1.5, -38.5], [-29.5, -46.5], [19.5, -46.5], [-11.5, -46.5]]) kit.planter(x, z, 'tree');
-  for (const [x, z] of [[4.5, -38.5], [14.5, -38.5], [-24.5, -38.5], [-14.5, -38.5]]) kit.planter(x, z, 'topiary', 0xcdbfa8);
+  for (const [x, z] of [[1.5, -38.5], [-29.5, -46.5], [19.5, -46.5], [-11.5, -46.5]]) kit.planter(x, z, 'tree', 0x85827a);
+  for (const [x, z] of [[4.5, -38.5], [14.5, -38.5], [-24.5, -38.5], [-14.5, -38.5]]) kit.planter(x, z, 'topiary', 0x85827a);
   for (const [x, z, ry] of [[5.5, -23.5, 0], [13.5, -23.5, 0], [-18.5, -23.5, 0], [20.5, -34.5, -HALF_PI], [-29.5, -33.5, HALF_PI]]) {
-    kit.bench(x, z, ry, 'loop', 0x7d6ab0);
+    kit.bench(x, z, ry, 'loop', 0x44524a);
   }
   kit.bin(8.5, -23.5, 'twin');
   kit.bin(-12.5, -27.5, 'slats');
+  // a back wall of brick piers and railings closes the square to the north
   for (let x = -1.5; x <= 20; x += 2.5) {
     const b = chunks.at(x, -50);
     grid.blockTile(x, -51.5);
-    b.cyl(0.32, 0.38, 0.5, 8, x, 0.25, -51.3, 0xcdbfa8);
-    b.ico(0.46, 0, x, 0.85, -51.3, 0x5f8f68, { bucket: 'leaf', ao: 0.55, jitter: 0.18 });
+    b.box(0.6, 1.25, 0.6, x, 0.62, -51.3, BRICK, { ao: 0.65, tex: 'brick' });
+    b.box(0.72, 0.14, 0.72, x, 1.31, -51.3, STONE, { tex: 'concrete' });
+    if (x + 2.5 <= 20) {
+      for (const y of [0.45, 0.95]) b.box(1.9, 0.06, 0.06, x + 1.25, y, -51.3, DARK, { bucket: 'metal' });
+      for (let n = 0.55; n < 2; n += 0.28) b.box(0.04, 0.95, 0.04, x + n, 0.55, -51.3, DARK, { bucket: 'metal' });
+    }
   }
-  // strings of bunting over the stall rows
-  const flags = [0xe07a5f, 0xf6d58a, 0x5ee0d0, 0xc58fc4];
+  // overhead cables with a few work lamps over the stall rows
   for (const [x0, x1] of [[-27, -12], [1, 19]]) {
     const z = -30.5;
     for (const x of [x0, x1]) {
       grid.blockTile(x, z);
-      chunks.at(x, z).cyl(0.05, 0.07, 3.7, 6, x, 1.85, z, DARK, { bucket: 'metal' });
+      chunks.at(x, z).box(0.14, 3.8, 0.14, x, 1.9, z, TIMBER, { tex: 'planks' });
     }
-    const n = Math.round((x1 - x0) / 0.62);
-    for (let k = 1; k < n; k++) {
-      const t = k / n;
-      const x = x0 + (x1 - x0) * t;
-      const y = 3.65 - Math.sin(t * Math.PI) * 0.55;
-      chunks.at(x, z).cone(0.13, 0.28, 3, x, y - 0.14, z, flags[k % 4], { rx: Math.PI, bucket: 'glow', boost: 0.8, scale: [1, 1, 0.2] });
-      if (k % 3 === 0) chunks.at(x, z).ico(0.07, 0, x, y + 0.03, z, WARM, { bucket: 'glow', boost: 3 });
+    const n = 12;
+    const height = (t) => 3.65 - Math.sin(t * Math.PI) * 0.45;
+    for (let k = 0; k < n; k++) {
+      const a = k / n;
+      const c = (k + 1) / n;
+      const x = x0 + (x1 - x0) * (a + c) / 2;
+      const run = (x1 - x0) / n;
+      const rise = height(c) - height(a);
+      chunks.at(x, z).box(Math.hypot(run, rise), 0.025, 0.025, x, (height(a) + height(c)) / 2, z, DARK, { rz: Math.atan2(rise, run) });
+      if (k % 4 === 2) chunks.at(x, z).box(0.2, 0.16, 0.2, x, (height(a) + height(c)) / 2 - 0.12, z, 0xd8b878, { bucket: 'glow', boost: 1.4 });
     }
   }
   return group;

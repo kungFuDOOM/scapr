@@ -1,13 +1,14 @@
 // Painted ground textures for the districts outside Downtown (which keeps its
-// own in textures.js). Painters draw in world units.
+// own in textures.js). Painters draw in world units, filling with the shared
+// chunky tiles.
 import { seeded } from './batch.js';
-import { canvas, texture } from './textures.js';
+import { canvas, texture, tilePatterns } from './textures.js';
 import { EW_ROAD, NS_ROAD } from './layout.js';
 import {
   APRON, BANK, EXCHANGE, DISTRICT_BY_ID, MARKET_ROUNDELS, QUARRY_BEDS, QUAY_DECKING, TRAILS, WATER,
 } from './districts.js';
 
-function brush(g, rng) {
+function brush(g, rng, tile) {
   const pick = (list) => list[Math.floor(rng() * list.length)];
   const rect = (x0, z0, x1, z1, fill) => {
     g.fillStyle = fill;
@@ -21,6 +22,18 @@ function brush(g, rng) {
       g.fillRect(x0 + rng() * (x1 - x0), z0 + rng() * (z1 - z0), s, s);
     }
   };
+  /** Irregular stains and patches: clumps of small squares. */
+  const stains = (x0, z0, x1, z1, count, color, reach) => {
+    for (let n = 0; n < count; n++) {
+      const x = x0 + rng() * (x1 - x0);
+      const z = z0 + rng() * (z1 - z0);
+      g.fillStyle = color;
+      for (let k = 0; k < 14; k++) {
+        const s = 0.12 + rng() * reach * 0.7;
+        g.fillRect(x + (rng() - 0.5) * reach * 2, z + (rng() - 0.5) * reach * 2, s, s);
+      }
+    }
+  };
   const disc = (x, z, r, fill) => {
     g.fillStyle = fill;
     g.beginPath();
@@ -29,7 +42,7 @@ function brush(g, rng) {
   };
   const path = (points, width, edge, fill) => {
     g.lineCap = g.lineJoin = 'round';
-    for (const [w, stroke] of [[width + 0.3, edge], [width, fill]]) {
+    for (const [w, stroke] of [[width + 0.35, edge], [width, fill]]) {
       g.strokeStyle = stroke;
       g.lineWidth = w;
       g.beginPath();
@@ -38,169 +51,150 @@ function brush(g, rng) {
       g.stroke();
     }
   };
-  /** Offset rows of rounded setts. */
-  const cobbles = (x0, z0, x1, z1, w, h, colors, mortar) => {
-    rect(x0, z0, x1, z1, mortar);
-    let row = 0;
-    for (let z = z0; z < z1; z += h, row++) {
-      for (let x = x0 - (row % 2 ? w / 2 : 0); x < x1; x += w) {
-        g.fillStyle = pick(colors);
-        g.beginPath();
-        g.roundRect(x + 0.04, z + 0.04, w - 0.08, h - 0.08, 0.1);
-        g.fill();
+  /** Boards running east-west, grey with weather. */
+  const planks = (x0, z0, x1, z1) => {
+    rect(x0, z0, x1, z1, tile('planks', '#6e5c48'));
+    for (let z = z0; z < z1 - 0.4; z += 0.5) {
+      for (let x = x0 + rng() * 3; x < x1; x += 4 + rng() * 5) {
+        rect(x, z, Math.min(x1, x + 1 + rng() * 2), z + 0.5, pick(['rgba(30,22,14,0.28)', 'rgba(175,165,140,0.2)']));
       }
     }
   };
-  /** Boards running east-west. */
-  const planks = (x0, z0, x1, z1, colors) => {
-    for (let z = z0; z < z1; z += 0.42) {
-      for (let x = x0 - rng() * 2; x < x1;) {
-        const len = 2 + rng() * 2.5;
-        rect(Math.max(x0, x), z, Math.min(x1, x + len), Math.min(z1, z + 0.42), pick(colors));
-        rect(Math.max(x0, x), z, Math.max(x0, x) + 0.05, Math.min(z1, z + 0.42), 'rgba(40,22,20,0.55)');
-        x += len;
-      }
-      rect(x0, z, x1, z + 0.05, 'rgba(40,22,20,0.45)');
-    }
-  };
-  return { rect, speckle, disc, path, cobbles, planks, pick };
+  return { rect, speckle, stains, disc, path, planks, pick, tile };
 }
+
+const PAINT = '#aaa696';
+const YELLOW = '#a2873f';
+const WORN = ['#4a4943', '#5c5a52'];
 
 /** Asphalt, lane paint and the listed crosswalks, clipped to the district. */
 function roads(p, b, { crossX = [], crossZ = [] } = {}) {
   const { z0, z1 } = EW_ROAD;
   const { x0, x1, end } = NS_ROAD;
-  const grain = ['rgba(20,18,30,0.22)', 'rgba(210,190,210,0.1)'];
-  const paint = '#e9e1d6';
+  const asphalt = p.tile('asphalt', '#474640');
   const mz = (z0 + z1) / 2;
   const mx = (x0 + x1) / 2;
+  const zebra = (a, c, d, e) => {
+    p.rect(a, c, d, e, PAINT);
+    p.speckle(a, c, d, e, 12, WORN, 0.07, 0.16);
+  };
   if (b.z0 < z1 && b.z1 > z0) {
-    p.rect(b.x0, z0, b.x1, z1, '#4a4857');
-    p.speckle(b.x0, z0, b.x1, z1, 9, grain, 0.04, 0.11);
-    for (let v = Math.ceil(b.x0 / 1.9) * 1.9; v < b.x1; v += 1.9) p.rect(v, mz - 0.07, v + 1.05, mz + 0.07, '#f0bd66');
+    p.rect(b.x0, z0, b.x1, z1, asphalt);
+    p.stains(b.x0, z0 + 0.5, b.x1, z1 - 0.5, Math.round((b.x1 - b.x0) / 2), 'rgba(12,11,8,0.18)', 0.4);
+    for (let v = Math.ceil(b.x0 / 1.9) * 1.9; v < b.x1; v += 1.9) p.rect(v, mz - 0.0625, v + 1.0625, mz + 0.0625, YELLOW);
     for (const x of crossX) {
-      p.rect(x - 0.2, z0, x + 1.8, z1, '#4a4857');
-      for (let z = z0 + 0.25; z < z1 - 0.3; z += 0.78) p.rect(x, z, x + 1.6, z + 0.42, paint);
+      p.rect(x - 0.2, z0, x + 1.8, z1, asphalt);
+      for (let z = z0 + 0.25; z < z1 - 0.3; z += 0.78) zebra(x, z, x + 1.6, z + 0.42);
     }
   }
   if (b.x0 < x1 && b.x1 > x0 && b.z0 < end) {
     const to = Math.min(end, b.z1);
-    p.rect(x0, b.z0, x1, to, '#4a4857');
-    p.speckle(x0, b.z0, x1, to, 9, grain, 0.04, 0.11);
-    for (let v = Math.ceil(b.z0 / 1.9) * 1.9; v + 1.05 < to; v += 1.9) p.rect(mx - 0.07, v, mx + 0.07, v + 1.05, '#f0bd66');
+    p.rect(x0, b.z0, x1, to, asphalt);
+    p.stains(x0 + 0.5, b.z0, x1 - 0.5, to, Math.round((to - b.z0) / 2), 'rgba(12,11,8,0.18)', 0.4);
+    for (let v = Math.ceil(b.z0 / 1.9) * 1.9; v + 1.05 < to; v += 1.9) p.rect(mx - 0.0625, v, mx + 0.0625, v + 1.0625, YELLOW);
     for (const z of crossZ) {
-      p.rect(x0, z - 0.2, x1, z + 1.8, '#4a4857');
-      for (let x = x0 + 0.25; x < x1 - 0.3; x += 0.78) p.rect(x, z, x + 0.42, z + 1.6, paint);
+      p.rect(x0, z - 0.2, x1, z + 1.8, asphalt);
+      for (let x = x0 + 0.25; x < x1 - 0.3; x += 0.78) zebra(x, z, x + 0.42, z + 1.6);
     }
   }
 }
 
 function harbor(g, p, b) {
-  // concrete yard
-  p.cobbles(b.x0, b.z0, b.x1, WATER.z0, 2, 2, ['#8f98a0', '#949da4', '#89929b'], '#6c747e');
-  p.speckle(b.x0, b.z0, b.x1, WATER.z0, 5, ['rgba(40,50,65,0.2)', 'rgba(220,235,240,0.14)'], 0.04, 0.13);
+  // stained concrete yard
+  p.rect(b.x0, b.z0, b.x1, WATER.z0, p.tile('concrete', '#74746d'));
+  p.stains(b.x0, b.z0, b.x1, WATER.z0, 90, 'rgba(30,30,24,0.16)', 0.9);
+  p.stains(40, 23, b.x1, WATER.z0, 22, 'rgba(120,66,30,0.28)', 0.7); // rust
   // timber promenade along the water
   const [promenade, boardwalk] = QUAY_DECKING;
-  p.planks(promenade.x0, promenade.z0, promenade.x1, promenade.z1, ['#a97c5c', '#b28563', '#9d7153', '#bb8e6a']);
-  p.planks(boardwalk.x0, boardwalk.z0, boardwalk.x1, boardwalk.z1, ['#a97c5c', '#b28563', '#9d7153']); // down from the park
+  p.planks(promenade.x0, promenade.z0, promenade.x1, promenade.z1);
+  p.planks(boardwalk.x0, boardwalk.z0, boardwalk.x1, boardwalk.z1); // down from the park
   // dock yard markings
-  p.rect(40, 31.4, 60, 31.65, '#f2bd45');
-  for (let x = 40; x < 60; x += 1.2) p.rect(x, 33.2, x + 0.6, WATER.z0, '#f2bd45');
-  p.rect(41, 23, 59, 23.14, '#dfe6ea');
+  p.rect(40, 31.4, 60, 31.65, '#a5843a');
+  for (let x = 40; x < 60; x += 1.2) p.rect(x, 33.2, x + 0.6, WATER.z0, '#a5843a');
+  p.rect(41, 23, 59, 23.14, '#a4a496');
   roads(p, b, { crossZ: [24.2] });
   // turning apron at the end of the road
-  p.disc(APRON.x, APRON.z, APRON.r, '#c9cdd0');
-  p.disc(APRON.x, APRON.z, APRON.r - 0.25, '#4a4857');
-  p.disc(APRON.x, APRON.z + 0.4, 1.1, '#8f98a0');
+  p.disc(APRON.x, APRON.z, APRON.r, p.tile('concrete', '#8d8b81'));
+  p.disc(APRON.x, APRON.z, APRON.r - 0.25, p.tile('asphalt', '#474640'));
+  p.disc(APRON.x, APRON.z + 0.4, 1.1, p.tile('concrete', '#6c6c65'));
   // wet patches and the stone lip of the quay
-  for (let k = 0; k < 26; k++) p.disc(b.x0 + ((k * 31.7) % 80), 30.5 + ((k * 7.3) % 3), 0.2 + (k % 4) * 0.12, 'rgba(60,90,120,0.22)');
-  p.rect(b.x0, WATER.z0 - 0.45, b.x1, WATER.z0, '#c9c2b8');
-  for (let x = b.x0; x < b.x1; x += 1.5) p.rect(x, WATER.z0 - 0.45, x + 0.05, WATER.z0, '#847e7a');
+  p.stains(b.x0, 30.5, b.x1, 33.2, 30, 'rgba(25,40,40,0.24)', 0.5);
+  p.rect(b.x0, WATER.z0 - 0.5, b.x1, WATER.z0, p.tile('stone', '#8a867a'));
 }
 
 function park(g, p, b) {
-  p.rect(b.x0, b.z0, b.x1, b.z1, '#5f8657');
-  for (let x = b.x0; x < b.x1; x += 4) p.rect(x, b.z0, x + 2, b.z1, 'rgba(165,196,105,0.13)');
-  p.speckle(b.x0, b.z0, b.x1, b.z1, 11, ['#6f9960', '#537a50', '#80a566', '#4b6f4c'], 0.06, 0.18);
-  // woodland floor under the trees to the north
+  p.rect(b.x0, b.z0, b.x1, b.z1, p.tile('turf', '#505c37'));
+  p.stains(b.x0, b.z0, b.x1, b.z1, 150, 'rgba(112,90,58,0.42)', 1.1);
+  p.stains(b.x0, b.z0, b.x1, b.z1, 130, 'rgba(34,48,26,0.38)', 1.2);
+  // bare leaf-littered floor under the trees to the north
   const floor = g.createLinearGradient(0, -16, 0, -30);
-  floor.addColorStop(0, 'rgba(62,62,44,0)');
-  floor.addColorStop(1, 'rgba(62,62,44,0.82)');
+  floor.addColorStop(0, 'rgba(58,48,32,0)');
+  floor.addColorStop(1, 'rgba(58,48,32,0.74)');
   p.rect(32, b.z0, b.x1, -16, floor);
-  p.speckle(33, b.z0, b.x1, -22, 5, ['#8a6a45', '#a5814c', '#4a5636', '#6e5a3e'], 0.08, 0.22);
-  const EDGE = '#8d7b5e';
-  const DIRT = '#c2a47e';
-  for (const t of TRAILS.park) p.path(t.points, t.width, EDGE, t.wild ? '#a98c68' : DIRT);
+  p.speckle(33, b.z0, b.x1, -22, 6, ['#6e5232', '#80683c', '#3b4228', '#55432e'], 0.1, 0.2);
+  const EDGE = p.tile('gravel', '#5d533e');
+  const DIRT = p.tile('dirt', '#85725a');
+  for (const t of TRAILS.park) p.path(t.points, t.width, EDGE, t.wild ? p.tile('dirt', '#6d5b42') : DIRT);
   p.disc(37, 15.5, 2.9, EDGE);
-  p.disc(37, 15.5, 2.65, DIRT);
-  p.disc(47.5, -14, 5.7, '#8d7b5e'); // pond bank
-  p.disc(47.5, -14, 5.25, '#6a6a55');
-  p.speckle(32, 20, 60, 22, 14, ['#e8d77a', '#e79aa8', '#f3ece4'], 0.07, 0.13);
+  p.disc(37, 15.5, 2.65, p.tile('cobble', '#77736a'));
+  p.disc(47.5, -14, 5.7, p.tile('gravel', '#665b46')); // pond bank
+  p.disc(47.5, -14, 5.25, p.tile('dirt', '#4a4632'));
+  p.stains(32, 20.4, 60, 21.6, 20, 'rgba(110,90,60,0.5)', 0.5);
   roads(p, b, { crossX: [24, 30.2, 42.2] });
 }
 
 function quarry(g, p, b) {
-  p.rect(b.x0, b.z0, b.x1, b.z1, '#a98664');
-  for (let k = 0; k < 90; k++) {
-    const x = b.x0 + ((k * 17.3) % 38);
-    const z = b.z0 + ((k * 29.9) % 74);
-    p.disc(x, z, 1 + (k % 5) * 0.55, ['rgba(130,95,70,0.28)', 'rgba(205,170,130,0.24)', 'rgba(100,80,75,0.2)'][k % 3]);
-  }
-  p.speckle(b.x0, b.z0, b.x1, b.z1, 9, ['#8d6f55', '#c3a27c', '#766256', '#b4a08c'], 0.06, 0.2);
+  p.rect(b.x0, b.z0, b.x1, b.z1, p.tile('dirt', '#86705a'));
+  p.stains(b.x0, b.z0, b.x1, b.z1, 150, 'rgba(66,50,38,0.2)', 1.3);
+  p.stains(b.x0, b.z0, b.x1, b.z1, 110, 'rgba(176,160,132,0.18)', 1.2);
   // gravel beds under each seam
-  for (const [x, z, r, tone] of QUARRY_BEDS) {
-    p.disc(x, z, r, tone);
-    p.speckle(x - r * 0.7, z - r * 0.7, x + r * 0.7, z + r * 0.7, 7, ['rgba(40,30,35,0.3)', 'rgba(255,240,220,0.22)'], 0.08, 0.2);
-  }
+  const TONES = ['#7f7a70', '#8a6449', '#665850', '#716f74'];
+  QUARRY_BEDS.forEach(([x, z, r], k) => p.disc(x, z, r, p.tile('gravel', TONES[k])));
   // haul road and tyre tracks
   const [haul, spur] = TRAILS.quarry;
-  p.path(haul.points, haul.width, '#8a6c52', '#bd9d78');
+  p.path(haul.points, haul.width, p.tile('gravel', '#675543'), p.tile('dirt', '#94806a'));
   for (const off of [-0.65, 0.65]) {
     // sideways on the north-south leg, then north-south on the east-west one
     const rut = haul.points.map(([x, z], k) => (k < 3 ? [x + off, z] : [x, z + off]));
-    p.path(rut, 0.16, 'rgba(0,0,0,0)', 'rgba(80,56,44,0.5)');
+    p.path(rut, 0.1875, 'rgba(0,0,0,0)', 'rgba(56,42,30,0.55)');
   }
-  p.path(spur.points, spur.width, '#8a6c52', '#b2926f');
+  p.path(spur.points, spur.width, p.tile('gravel', '#675543'), p.tile('dirt', '#8d7862'));
   // concrete pad of the building site
-  p.cobbles(-55, -21, -37, -8.5, 3, 3, ['#a8a49f', '#b0aca6', '#a19d99'], '#857f7c');
-  p.speckle(-55, -21, -37, -8.5, 3, ['rgba(60,50,45,0.25)'], 0.08, 0.24);
+  p.rect(-55, -21, -37, -8.5, p.tile('concrete', '#8b8980'));
+  p.stains(-54, -20, -38, -9.5, 28, 'rgba(70,52,34,0.28)', 0.8);
   roads(p, b, { crossX: [-25.6, -37] });
   // hazard stripes at the gate
-  for (let z = 1; z < 7.5; z += 0.7) p.rect(-24, z, -23.3, z + 0.35, z % 1.4 < 0.7 ? '#e9b23c' : '#3a3440');
+  for (let z = 1; z < 7.5; z += 0.7) p.rect(-24, z, -23.3125, z + 0.3125, z % 1.4 < 0.7 ? '#a8842f' : '#2c2a24');
 }
 
 function marketSquare(g, p, b) {
-  p.cobbles(b.x0, b.z0, b.x1, b.z1, 0.9, 0.6, ['#ab9aa8', '#b9a7ad', '#a2939f', '#c4b0ac', '#9d909f'], '#6f6270');
+  p.rect(b.x0, b.z0, b.x1, b.z1, p.tile('cobble', '#77716a'));
+  p.stains(b.x0, b.z0, b.x1, b.z1, 70, 'rgba(48,40,28,0.2)', 0.9);
   // two squares either side of the road, with concentric pavers
   for (const [cx, cz] of MARKET_ROUNDELS) {
-    for (const [r, fill] of [[5.4, '#e3cdb4'], [5.1, '#8f7690'], [3.6, '#e3cdb4'], [3.3, '#b89a96'], [1.3, '#4b8385']]) p.disc(cx, cz, r, fill);
-    g.strokeStyle = 'rgba(70,50,70,0.45)';
-    g.lineWidth = 0.06;
-    for (let k = 0; k < 24; k++) {
-      const a = (k / 24) * Math.PI * 2;
-      g.beginPath();
-      g.moveTo(cx + Math.cos(a) * 1.3, cz + Math.sin(a) * 1.3);
-      g.lineTo(cx + Math.cos(a) * 5.1, cz + Math.sin(a) * 5.1);
-      g.stroke();
-    }
+    p.disc(cx, cz, 5.4, p.tile('stone', '#8d8879'));
+    p.disc(cx, cz, 5, p.tile('cobble', '#765c4d'));
+    p.disc(cx, cz, 3.4, p.tile('stone', '#8d8879'));
+    p.disc(cx, cz, 3.05, p.tile('cobble', '#6c675f'));
+    p.disc(cx, cz, 1.3, p.tile('paving', '#585a54'));
+    p.stains(cx - 4, cz - 4, cx + 4, cz + 4, 14, 'rgba(40,32,20,0.2)', 0.6);
   }
-  // pale stone forecourts
+  // flagged forecourts
   for (const f of [BANK, EXCHANGE]) {
     const dark = f === EXCHANGE;
-    p.cobbles(f.x0 - 1, f.z0 + f.d, f.x0 + f.w + 1, f.z0 + f.d + 3, 1.5, 1.5,
-      dark ? ['#7f8b9f', '#8793a6'] : ['#e4d5bd', '#d9c8b0'], dark ? '#525c70' : '#a8967e');
-    p.rect(f.entrance.x - 1, f.z0 + f.d, f.entrance.x + 1, f.z0 + f.d + 4.5, dark ? '#4fa8b8' : '#b5655a');
+    p.rect(f.x0 - 1, f.z0 + f.d, f.x0 + f.w + 1, f.z0 + f.d + 3, p.tile('paving', dark ? '#66696a' : '#8b8576'));
+    p.rect(f.entrance.x - 1, f.z0 + f.d, f.entrance.x + 1, f.z0 + f.d + 4.5, p.tile('stone', dark ? '#4b5456' : '#6e5546'));
   }
   roads(p, b, { crossZ: [-25.4, -37.4] });
 }
 
 const PAINTERS = { harbor, park, quarry, market: marketSquare };
 
-export function districtTexture(id, pixelsPerUnit, anisotropy) {
+export function districtTexture(id, ppu, anisotropy) {
   const b = DISTRICT_BY_ID[id].bounds;
-  const [c, g] = canvas(Math.round((b.x1 - b.x0) * pixelsPerUnit), Math.round((b.z1 - b.z0) * pixelsPerUnit));
-  g.scale(pixelsPerUnit, pixelsPerUnit);
+  const [c, g] = canvas(Math.round((b.x1 - b.x0) * ppu), Math.round((b.z1 - b.z0) * ppu));
+  g.scale(ppu, ppu);
   g.translate(-b.x0, -b.z0);
-  PAINTERS[id](g, brush(g, seeded(500 + id.length * 31 + id.charCodeAt(0))), b);
+  PAINTERS[id](g, brush(g, seeded(500 + id.length * 31 + id.charCodeAt(0)), tilePatterns(g, ppu)), b);
   return texture(c, { anisotropy });
 }

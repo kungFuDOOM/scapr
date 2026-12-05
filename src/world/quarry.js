@@ -3,14 +3,14 @@ import { rngFor } from './batch.js';
 import { ROCK_SPOTS, STRUCTURES } from './districts.js';
 import { onRoad } from './layout.js';
 
-const DARK = 0x2c2d40;
-const STEEL = 0x747b8e;
-const CONCRETE = 0xb9b2ac;
-const AMBER = 0xf0b02e;
-const ORANGE = 0xf08a45;
-const BONE = 0xf4ede2;
-const TIMBER = 0xb98a62;
-const ROCKFACE = [0x9c7a64, 0x8a6b5c, 0xad8a6c, 0x7c6258];
+const DARK = 0x292a27;
+const STEEL = 0x6c716e;
+const CONCRETE = 0x8e8b81;
+const AMBER = 0xac8228;
+const ORANGE = 0xa45a2c;
+const BONE = 0xb4ae9c;
+const TIMBER = 0x82694a;
+const ROCKFACE = [0x7e6650, 0x6e594a, 0x8c7459, 0x62524a];
 const HALF_PI = Math.PI / 2;
 
 export function buildQuarry({ grid, chunks, kit }) {
@@ -28,8 +28,8 @@ export function buildQuarry({ grid, chunks, kit }) {
       const z = alongZ ? z0 + s + span / 2 : (z0 + z1) / 2;
       const h = high * rng.range(0.82, 1.14);
       const b = chunks.at(x, z);
-      b.box(w * 0.98, h, d + 0.1, x, h / 2 - 0.05, z, rng.pick(ROCKFACE), { ao: 0.55, jitter: 0.2 });
-      b.box(w * 0.9, 0.14, d * 0.92, x, h, z, 0xc2a27e, { jitter: 0.1 });
+      b.box(w * 0.98, h, d + 0.1, x, h / 2 - 0.05, z, rng.pick(ROCKFACE), { ao: 0.5, jitter: 0.22, tex: 'stone' });
+      b.box(w * 0.9, 0.14, d * 0.92, x, h, z, 0x94805f, { jitter: 0.14, tex: 'dirt' });
       b.rock(rng.range(0.3, 0.6), x + (alongZ ? w / 2 : rng.range(-0.8, 0.8)), 0.2, z + (alongZ ? rng.range(-0.8, 0.8) : -d / 2),
         rng.pick(ROCKFACE), { ry: rng() * 6, rx: rng(), jitter: 0.2 });
     }
@@ -53,28 +53,28 @@ export function buildQuarry({ grid, chunks, kit }) {
     const y = floor * 2.5;
     const wide = floor === 2 ? 8 : 11.4;
     const mx = floor === 2 ? -48.7 : -47;
-    site.box(wide, 0.28, 8, mx, y + 2.5, -15.7, CONCRETE, { ao: 0.85, jitter: 0.06 });
+    site.box(wide, 0.28, 8, mx, y + 2.5, -15.7, CONCRETE, { ao: 0.85, jitter: 0.1, tex: 'concrete' });
     for (let x = -52.4; x <= -41.4; x += 3.65) {
       for (const z of [-19.4, -15.7, -12]) {
         if (floor === 2 && x > -45) continue;
-        site.box(0.36, 2.5, 0.36, x, y + 1.25, z, 0xa7a19c, { ao: 0.75 });
+        site.box(0.36, 2.5, 0.36, x, y + 1.25, z, 0x848178, { ao: 0.65, tex: 'concrete' });
       }
     }
   }
   for (const [x, z] of [[-44.9, -19.4], [-44.9, -15.7], [-41.45, -12], [-41.45, -19.4]]) {
-    for (const d of [-0.09, 0.09]) site.box(0.03, 0.9, 0.03, x + d, x < -43 ? 5.9 : 8, z + d, 0x9a5b48);
+    for (const d of [-0.09, 0.09]) site.box(0.03, 0.9, 0.03, x + d, x < -43 ? 5.9 : 8, z + d, 0x7e4a30);
   }
-  site.box(5, 2.2, 0.2, -50, 1.25, -19.3, 0xb5765c, { jitter: 0.18 });
-  site.box(0.2, 1.4, 3.4, -52.5, 0.8, -14, 0xb5765c, { jitter: 0.18 });
+  site.box(5, 2.2, 0.2, -50, 1.25, -19.3, 0x825040, { jitter: 0.18, tex: 'brick' });
+  site.box(0.2, 1.4, 3.4, -52.5, 0.8, -14, 0x825040, { jitter: 0.18, tex: 'brick' });
   for (let x = -52.8; x <= -41; x += 1.95) {
     for (const z of [-11.7, -11.1]) site.cyl(0.04, 0.04, 5.6, 5, x, 2.8, z, STEEL, { bucket: 'metal' });
   }
   for (const y of [1.7, 3.4, 5.1]) {
-    site.box(11.9, 0.09, 0.66, -46.95, y, -11.4, TIMBER, { jitter: 0.12 });
+    site.box(11.9, 0.09, 0.66, -46.95, y, -11.4, TIMBER, { jitter: 0.12, tex: 'planks' });
     site.box(11.9, 0.05, 0.05, -46.95, y + 0.55, -11.08, AMBER);
   }
   for (const x of [-51.8, -48, -44]) site.box(0.05, 2.5, 0.05, x, 2.6, -11.1, STEEL, { bucket: 'metal', rz: 0.86 });
-  site.box(1.6, 1.1, 0.05, -49, 4.1, -11.05, 0x3f8f70);
+  site.box(1.6, 1.1, 0.05, -49, 4.1, -11.05, 0x45604e, { jitter: 0.2 });
   for (const x of [-50.5, -43.5]) {
     site.box(0.5, 0.3, 0.2, x, 2.35, -11.6, DARK);
     site.box(0.4, 0.2, 0.05, x, 2.35, -11.47, 0xfff0c8, { bucket: 'glow', boost: 2.4 });
@@ -85,7 +85,7 @@ export function buildQuarry({ grid, chunks, kit }) {
   grid.blockRect(-37, -17, -34, -14);
   kit.shadow(-35.5, -15.5, 4.6, 4.6);
   kit.place(-35.5, -15.5, 0, (b) => {
-    b.box(2.8, 0.5, 2.8, 0, 0.25, 0, CONCRETE);
+    b.box(2.8, 0.5, 2.8, 0, 0.25, 0, CONCRETE, { tex: 'concrete' });
     for (const x of [-0.45, 0.45]) for (const z of [-0.45, 0.45]) b.box(0.14, 11.5, 0.14, x, 6, z, AMBER);
     for (let y = 1; y < 11.4; y += 1.15) {
       for (const [x, z, ry] of [[0, 0.45, 0], [0, -0.45, 0], [0.45, 0, HALF_PI], [-0.45, 0, HALF_PI]]) {
@@ -107,12 +107,12 @@ export function buildQuarry({ grid, chunks, kit }) {
   blockFootprint(STRUCTURES.office);
   kit.shadow(-30, -19, 7.6, 5.2);
   kit.place(-30, -19, 0, (b) => {
-    b.box(5.4, 2.3, 3.2, 0, 1.3, 0, 0x4f8f9c, { ao: 0.75 });
-    b.box(5.6, 0.2, 3.4, 0, 2.52, 0, BONE);
+    b.box(5.4, 2.3, 3.2, 0, 1.3, 0, 0x546a68, { ao: 0.65, jitter: 0.1, tex: 'corrugated' });
+    b.box(5.6, 0.2, 3.4, 0, 2.52, 0, 0x7c4c34, { jitter: 0.2, tex: 'corrugated' });
     for (const x of [-2.4, 2.4]) b.box(0.4, 0.2, 3, x, 0.1, 0, DARK);
     b.box(0.95, 1.75, 0.08, -1.6, 1.03, 1.63, DARK);
-    for (const x of [0.1, 1.65]) b.box(1.1, 0.75, 0.05, x, 1.55, 1.63, 0xffd59a, { bucket: 'glow', boost: 1.15, ao: 0.5 });
-    b.box(1.4, 0.18, 0.6, -1.6, 0.09, 1.95, TIMBER);
+    for (const x of [0.1, 1.65]) b.box(1.1, 0.75, 0.05, x, 1.55, 1.63, 0xa89466, { bucket: 'glow', boost: 0.7, ao: 0.5 });
+    b.box(1.4, 0.18, 0.6, -1.6, 0.09, 1.95, TIMBER, { tex: 'planks' });
   });
 
   // ---- machines
@@ -175,25 +175,25 @@ export function buildQuarry({ grid, chunks, kit }) {
     grid.blockWhere((px, pz) => Math.hypot(px - x, pz - z) < r * 0.85);
     kit.shadow(x, z, r * 2.8, r * 2.8);
     const b = chunks.at(x, z);
-    b.cone(r, r * 0.95, 11, x, r * 0.47, z, hex, { ao: 0.65, jitter: 0.24 });
+    b.cone(r, r * 0.95, 9, x, r * 0.47, z, hex, { ao: 0.6, jitter: 0.24, tex: 'gravel' });
     const rng = rngFor('heap', x, z);
     for (let k = 0; k < 9; k++) {
       const a = rng() * 6.3;
       b.rock(rng.range(0.09, 0.2), x + Math.cos(a) * r, 0.08, z + Math.sin(a) * r, hex, { ry: a, jitter: 0.2 });
     }
   }
-  heap(-31, 38.5, 1.9, 0x9d9690);
-  heap(-34, 42, 1.4, 0xc9a77c);
-  heap(-29.5, -10.5, 1.3, 0x8b8089);
-  heap(-55, 16, 1.2, 0xb08a66);
+  heap(-31, 38.5, 1.9, 0x7e7a70);
+  heap(-34, 42, 1.4, 0x9a825e);
+  heap(-29.5, -10.5, 1.3, 0x6e6a66);
+  heap(-55, 16, 1.2, 0x88694c);
 
   function pipes(x, z) {
     grid.blockRect(x - 1.5, z - 1, x + 1.5, z + 1);
     kit.shadow(x, z, 3.8, 2.6);
     const b = chunks.at(x, z);
     for (const [dz, y] of [[-0.55, 0.28], [0, 0.28], [0.55, 0.28], [-0.28, 0.75], [0.28, 0.75]]) {
-      b.cyl(0.27, 0.27, 2.8, 10, x, y, z + dz, 0xa7a19c, { rz: HALF_PI, jitter: 0.08 });
-      for (const dx of [-1.41, 1.41]) b.cyl(0.18, 0.18, 0.02, 10, x + dx, y, z + dz, 0x4a4550, { rz: HALF_PI });
+      b.cyl(0.27, 0.27, 2.8, 8, x, y, z + dz, 0x86635a, { rz: HALF_PI, jitter: 0.2, tex: 'concrete' });
+      for (const dx of [-1.41, 1.41]) b.cyl(0.18, 0.18, 0.02, 8, x + dx, y, z + dz, 0x2e2c28, { rz: HALF_PI });
     }
   }
   pipes(-44.5, 6.5);
@@ -204,7 +204,7 @@ export function buildQuarry({ grid, chunks, kit }) {
     kit.shadow(x, z, 1.5, 1.5);
     const b = chunks.at(x, z);
     b.box(0.95, 0.14, 0.95, x, 0.07, z, TIMBER);
-    for (let y = 0; y < 3; y++) b.box(0.84, 0.26, 0.84, x, 0.29 + y * 0.28, z, y % 2 ? 0xb5765c : 0xc4866a, { jitter: 0.14 });
+    for (let y = 0; y < 3; y++) b.box(0.84, 0.26, 0.84, x, 0.29 + y * 0.28, z, y % 2 ? 0x825040 : 0x905e48, { jitter: 0.18, tex: 'brick' });
   }
   kit.barrels(-25.5, -19.5);
   kit.crate(-33.5, -9.5);
@@ -247,7 +247,7 @@ export function buildQuarry({ grid, chunks, kit }) {
     const z = -21.5 + rng() * 71;
     if (onRoad(x, z) || (z > -7.2 && z < 1.2) || ROCK_SPOTS.some((s) => Math.hypot(s.x - x, s.z - z) < 0.9)) continue;
     const b = chunks.at(x, z);
-    if (k % 13 === 0) b.cone(0.09, 0.28, 3, x, 0.12, z, 0xb2a262, { bucket: 'leaf', ry: rng() * 3 });
+    if (k % 13 === 0) b.cone(0.09, 0.28, 3, x, 0.12, z, 0x857a46, { bucket: 'leaf', ry: rng() * 3 });
     else b.rock(0.04 + rng() * 0.1, x, 0.03, z, ROCKFACE[k % 4], { ry: rng() * 6, jitter: 0.2 });
   }
 

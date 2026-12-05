@@ -56,9 +56,8 @@ renderer.shadowMap.type = THREE.PCFShadowMap;
 container.append(renderer.domElement);
 
 const touchDevice = window.matchMedia('(pointer: coarse)').matches;
-const weakDevice = (navigator.hardwareConcurrency ?? 8) < 4;
-const bloomParam = new URLSearchParams(location.search).get('bloom'); // ?bloom=0 or 1 to force
-const wantBloom = bloomParam ? bloomParam === '1' : !touchDevice && !weakDevice;
+const bloomParam = new URLSearchParams(location.search).get('bloom'); // ?bloom=1 turns it on
+const wantBloom = bloomParam === '1';
 const maxPixelRatio = touchDevice ? 1.75 : 2;
 const shadowSize = touchDevice ? 1024 : 2048;
 

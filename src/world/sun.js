@@ -1,4 +1,4 @@
-// The low warm sun. Its shadow box is small, so it travels with the player in
+// The hard late-afternoon sun. Its shadow box is small, so it travels with the player in
 // whole shadow-map texels (which keeps shadow edges from crawling).
 import * as THREE from 'three';
 import { SUN_DIR } from './sky.js';
@@ -7,13 +7,13 @@ const REACH = 31; // half the side of the shadowed square
 const BACK = 55;
 
 export function createSun(shadowSize) {
-  const light = new THREE.DirectionalLight(0xffb884, 3.5);
+  const light = new THREE.DirectionalLight(0xffe2bc, 4.1);
   light.castShadow = true;
   light.shadow.mapSize.set(shadowSize, shadowSize);
   Object.assign(light.shadow.camera, { left: -REACH, right: REACH, top: REACH, bottom: -REACH, near: 5, far: 110 });
   light.shadow.bias = -0.0004;
   light.shadow.normalBias = 0.035;
-  light.shadow.radius = 3;
+  light.shadow.radius = 1.2;
 
   const right = new THREE.Vector3(0, 1, 0).cross(SUN_DIR).normalize();
   const up = new THREE.Vector3().crossVectors(SUN_DIR, right).normalize();

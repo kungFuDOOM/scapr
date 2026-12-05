@@ -14,23 +14,23 @@ export const WORLD = { x0: -60, z0: -52, x1: 60, z1: 52 };
 export const DISTRICTS = [
   {
     id: 'downtown', name: 'Downtown Core', subtitle: 'Neon storefronts and the old fountain',
-    skills: [], color: '#c39a86', bounds: { x0: -22, z0: -22, x1: 22, z1: 22 },
+    skills: [], color: '#8a6e5c', bounds: { x0: -22, z0: -22, x1: 22, z1: 22 },
   },
   {
     id: 'harbor', name: 'Harbor Row', subtitle: 'Salt air, long piers and restless water',
-    skills: ['fishing', 'cooking'], color: '#4f8fa8', bounds: { x0: -22, z0: 22, x1: 60, z1: 52 },
+    skills: ['fishing', 'cooking'], color: '#4f6c6c', bounds: { x0: -22, z0: 22, x1: 60, z1: 52 },
   },
   {
     id: 'park', name: 'Mill Park', subtitle: 'Open lawns and the old timber edge',
-    skills: ['woodcutting'], color: '#668a60', bounds: { x0: 22, z0: -52, x1: 60, z1: 22 },
+    skills: ['woodcutting'], color: '#535e38', bounds: { x0: 22, z0: -52, x1: 60, z1: 22 },
   },
   {
     id: 'quarry', name: 'Quarry Yard', subtitle: 'Cut stone, raw ore and half-built towers',
-    skills: ['mining'], color: '#b08a66', bounds: { x0: -60, z0: -22, x1: -22, z1: 52 },
+    skills: ['mining'], color: '#8c7259', bounds: { x0: -60, z0: -22, x1: -22, z1: 52 },
   },
   {
     id: 'market', name: 'Market Square', subtitle: 'Stalls, savings and the trading floor',
-    skills: ['trading'], color: '#b5a3b8', bounds: { x0: -30, z0: -52, x1: 22, z1: -22 },
+    skills: ['trading'], color: '#827a6e', bounds: { x0: -30, z0: -52, x1: 22, z1: -22 },
   },
 ];
 
@@ -138,11 +138,11 @@ export const MARKET_ROUNDELS = [[9.5, -31], [-19.5, -31]];
 
 /** Footprints of the larger buildings that are not in the Downtown city plan. */
 export const STRUCTURES = {
-  shack: { x0: 12, z0: 26, x1: 17, z1: 30, roof: '#9d5348' },
-  warehouse: { x0: -20, z0: 25, x1: -13, z1: 30, roof: '#8e9aa8' },
-  mill: { x0: 51, z0: -18, x1: 56, z1: -10, roof: '#7d5f78' },
-  frame: { x0: -53, z0: -20, x1: -41, z1: -11, roof: '#c9c2bc' },
-  office: { x0: -33, z0: -21, x1: -27, z1: -17, roof: '#4f8f9c' },
+  shack: { x0: 12, z0: 26, x1: 17, z1: 30, roof: '#82492e' },
+  warehouse: { x0: -20, z0: 25, x1: -13, z1: 30, roof: '#747a75' },
+  mill: { x0: 51, z0: -18, x1: 56, z1: -10, roof: '#5c5e56' },
+  frame: { x0: -53, z0: -20, x1: -41, z1: -11, roof: '#9a968c' },
+  office: { x0: -33, z0: -21, x1: -27, z1: -17, roof: '#7c4c34' },
 };
 /** Shipping containers on the dock yard: [x, z, stack height]. */
 export const CONTAINER_STACKS = [[44.5, 25, 3], [50, 25, 2], [55.5, 25, 3], [44.5, 28, 1], [55.5, 28, 2], [37, 24.5, 1]];

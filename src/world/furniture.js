@@ -2,17 +2,17 @@
 // and merged into the scenery, so extra styles cost no extra draw calls.
 import { decorTree } from './flora.js';
 
-const DARK = 0x2c2d40;
-const STEEL = 0x747b8e;
-const STONE = 0xd2c4b6;
-const WOOD = 0xb67a58;
-const TEAL = 0x2f7f83;
-const CORAL = 0xdd7260;
-const AMBER = 0xeaa740;
-const WARM = 0xffc17a;
-const IRON = 0x2f4a48;
+const DARK = 0x292a27;
+const STEEL = 0x6e736f;
+const STONE = 0x948f82;
+const WOOD = 0x7d6246;
+const TEAL = 0x3f5a54;
+const CORAL = 0x8a503e;
+const AMBER = 0xa8802f;
+const WARM = 0xd9a968;
+const IRON = 0x2f3a34;
 const HALF_PI = Math.PI / 2;
-const FLOWERS = [CORAL, 0xf6d58a, 0xf3ece4, 0xc58fc4];
+const FLOWERS = [0xb0a678, 0x9a8c4a, 0x8a8466]; // seed heads more than blooms
 
 /** Street lights. The head reaches toward +z; returns how far the pool sits. */
 export const LIGHTS = {
@@ -96,7 +96,7 @@ function bloom(b, rng, x, y, z, spread, n) {
 }
 
 const bush = (b, rng, x, y, z, r) =>
-  b.ico(r, 0, x, y, z, rng.pick([0x5f8f68, 0x78a06a, 0x4d8070]), { bucket: 'leaf', ao: 0.55, jitter: 0.18, ry: rng() * 6 });
+  b.ico(r, 0, x, y, z, rng.pick([0x445a34, 0x586438, 0x3a4c36]), { bucket: 'leaf', ao: 0.55, jitter: 0.18, ry: rng() * 6 });
 
 /** Planters; all stay within one walk tile. */
 export const PLANTERS = {
@@ -120,16 +120,18 @@ export const PLANTERS = {
     for (const x of [-0.3, 0, 0.3]) bush(b, rng, x, 0.57, 0, 0.17);
     bloom(b, rng, 0, 0.66, 0, 0.35, 7);
   },
+  /** Once a clipped shrub; now a concrete tub gone to scrub. */
   topiary(b, rng, hex) {
-    b.box(0.6, 0.6, 0.6, 0, 0.3, 0, hex, { ao: 0.7 });
-    b.box(0.68, 0.08, 0.68, 0, 0.62, 0, STONE);
-    b.cyl(0.04, 0.05, 0.9, 5, 0, 1.05, 0, 0x6b4a42);
-    for (const [y, r] of [[1.0, 0.3], [1.5, 0.22], [1.87, 0.14]]) b.ico(r, 1, 0, y, 0, 0x4d8070, { bucket: 'leaf', ao: 0.55 });
+    b.box(0.78, 0.55, 0.78, 0, 0.27, 0, hex, { ao: 0.65, tex: 'concrete' });
+    b.box(0.86, 0.1, 0.86, 0, 0.58, 0, STONE, { tex: 'concrete' });
+    bush(b, rng, -0.08, 0.72, 0.04, 0.25);
+    bush(b, rng, 0.2, 0.66, -0.15, 0.15);
+    b.cyl(0.015, 0.025, 0.7, 4, 0.1, 0.95, 0.08, 0x5a4636, { rz: -0.3 });
   },
   tree(b, rng, hex) {
-    b.cyl(0.46, 0.42, 0.44, 8, 0, 0.22, 0, hex, { ao: 0.72 });
-    b.cyl(0.38, 0.38, 0.04, 8, 0, 0.45, 0, 0x4d3a3c);
-    decorTree(b, rng.pick(['palm', 'columnar', 'blossom']), 0, 0.4, 0, rng.range(0.68, 0.82), rng);
+    b.cyl(0.46, 0.42, 0.44, 8, 0, 0.22, 0, hex, { ao: 0.65, tex: 'concrete' });
+    b.cyl(0.38, 0.38, 0.04, 8, 0, 0.45, 0, 0x40342a);
+    decorTree(b, rng.pick(['pine', 'columnar', 'columnar']), 0, 0.4, 0, rng.range(0.68, 0.82), rng);
   },
 };
 

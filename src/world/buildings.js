@@ -19,7 +19,7 @@ export function createBuildings(grid, materials, occluders) {
     occluders.register(model);
     group.add(model);
     grid.blockWhere((x, z) => x > spec.x0 && x < spec.x0 + spec.w && z > spec.z0 && z < spec.z0 + spec.d);
-    ground.decal(spec.w + 1.6, spec.d + 1.6, cx, 0.012, cz, 0x120d22, 'ao');
+    ground.decal(spec.w + 1.6, spec.d + 1.6, cx, 0.012, cz, 0x100e08, 'ao');
   };
   SHOPS.forEach((s) => place(s, shop));
   TOWERS.forEach((t) => place(t, tower));

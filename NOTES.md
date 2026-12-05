@@ -83,3 +83,15 @@ Replaces chunk 1's runtime-spot notes: `resources.js`, `gather.js`, `visit()`, `
 
 - `createSea()` (`world/harbor.js`) is one flat quad shaded from drifting value noise (no sine products, which drew a dot lattice): broad swells, long thin ripples that fade out with distance, patchy warm sunset streaks.
 - Foam is only along the north and west quay walls. No textures, extra passes or vertex displacement (fishing rings sit just above `WATER.y`); the far-water time freeze is unchanged.
+
+## City restyle: gritty low-poly
+
+Replaces the pastel dusk look. The sea paragraph above still holds, but the water is now murky grey-green with dull glints.
+
+- **Tiles**: `world/tiles.js` holds 32 px multiplier tiles (`TILE_NAMES`). 'solid' and 'metal' batches take `tex: '<name>'`; they sample one shared texture array through a per-vertex `tileUv` (shader patch in `materials.js`), 2 world units per tile. Ground canvases use the same tiles (`tilePatterns` in `textures.js`) at 16 px/unit, 12 on touch.
+- **Grade**: `batch.add` desaturates and darkens world colours (`WEATHER`). Characters use `createBatch({ graded: false })`.
+- **Light**: harder sun, weaker fill, grey-brown fog (`sky.js`, `sun.js`, `settings.js`). Bloom is off unless `?bloom=1`.
+- **Buildings**: low fabric in `houses.js` (tenement, warehouse, row stores, workshop, slab block); shared parts in `rooftops.js` (`shopfront`, `tradeSign`, `flatRoof`, ...). Painted shop signs share the `sign:trade` sheet.
+- **Unchanged by design**: walk-grid blocking, footprints and heights of shops and towers, node/NPC/landmark positions, landmark pick volumes, camera and UI.
+- **QA changes**: `graphics.bloom` is false by default on desktop; park ground examines as 'Turf'.
+- **Not yet verified**: `npm run build` passes, but the restyle has not been run in a browser (shader, visuals, picking, draw-call/triangle budget). Check tower shop awnings, which overhang the pavement at about head height.

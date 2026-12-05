@@ -35,7 +35,7 @@ const IRON = { bucket: 'metal' };
 function buildTool(materials, head) {
   const WOOD = 0x8f6c48;
   const WRAP = 0x4f3d2e;
-  const b = createBatch();
+  const b = createBatch({ graded: false });
   const wedge = (points, hex) => b.add(hull(points), 0, 0, 0, hex, { jitter: 0.07, ...IRON });
   b.cyl(0.019, 0.022, 0.52, 6, 0, 0, 0.17, WOOD, { rx: Math.PI / 2 });
   b.cyl(0.027, 0.027, 0.1, 6, 0, 0, 0, WRAP, { rx: Math.PI / 2 });
@@ -62,7 +62,7 @@ const buildPickaxe = (materials) => buildTool(materials, (wedge) => {
 
 /** A long rod with its line hanging from the tip. */
 function buildRod(materials) {
-  const b = createBatch();
+  const b = createBatch({ graded: false });
   const LIFT = 0.38; // radians above level
   const tipY = Math.sin(LIFT) * 1.3;
   const tipZ = Math.cos(LIFT) * 1.3;
@@ -76,7 +76,7 @@ function buildRod(materials) {
 
 /** A hoop net on a short pole. */
 function buildNet(materials) {
-  const b = createBatch();
+  const b = createBatch({ graded: false });
   b.cyl(0.018, 0.022, 0.8, 6, 0, 0, 0.3, 0x8f6c48, { rx: Math.PI / 2 });
   b.add(new THREE.TorusGeometry(0.2, 0.018, 5, 12), 0, 0, 0.9, 0xcfd3d6, { rx: Math.PI / 2, ...IRON });
   for (const k of [-0.12, -0.04, 0.04, 0.12]) {
@@ -91,7 +91,7 @@ const SWUNG = new Set(['axe', 'pickaxe']);
 
 /** Soft contact shadow, so the feet always read as grounded. */
 export function buildBlobShadow(materials) {
-  const b = createBatch();
+  const b = createBatch({ graded: false });
   b.decal(0.9, 0.9, 0, 0.012, 0, 0x090714, 'ao:round');
   b.decal(0.5, 0.5, 0, 0.0135, 0, 0x090714, 'ao:round');
   return b.build(materials.shared);

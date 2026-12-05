@@ -4,7 +4,7 @@ import * as THREE from 'three';
 const MOUSE_SLOP = 6; // px of travel before a press stops counting as a click
 const TOUCH_SLOP = 10;
 
-export function createInput(element, { onTap, onRotate, onTwist, onZoom }) {
+export function createInput(element, { enabled, onTap, onRotate, onTwist, onZoom }) {
   const pointers = new Map();
   let gestured = false; // true once this press became a drag or multi-touch
   let pinch = null;
@@ -20,6 +20,7 @@ export function createInput(element, { onTap, onRotate, onTwist, onZoom }) {
   };
 
   function down(e) {
+    if (!enabled()) return;
     e.preventDefault();
     if (pointers.size === 0) gestured = false;
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, startX: e.clientX, startY: e.clientY, button: e.button });
@@ -81,12 +82,14 @@ export function createInput(element, { onTap, onRotate, onTwist, onZoom }) {
   element.addEventListener('contextmenu', (e) => e.preventDefault());
   element.addEventListener('wheel', (e) => {
     e.preventDefault();
+    if (!enabled()) return;
     const pixels = e.deltaMode === 1 ? e.deltaY * 32 : e.deltaY;
     // Trackpad pinches arrive as ctrl+wheel with small deltas.
     onZoom(Math.exp(pixels * (e.ctrlKey ? 0.01 : 0.0012)));
   }, { passive: false });
 
   window.addEventListener('keydown', (e) => {
+    if (!enabled()) return; // the menus need the arrow keys
     if (e.key === 'ArrowLeft') onRotate(24, 0);
     else if (e.key === 'ArrowRight') onRotate(-24, 0);
     else if (e.key === 'ArrowUp') onZoom(0.9);

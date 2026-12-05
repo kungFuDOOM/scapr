@@ -1,16 +1,12 @@
 // The player: a rigged glTF character, path following and animation.
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { ConvexGeometry } from 'three/examples/jsm/geometries/ConvexGeometry.js';
+import { createCharacterModel, findNode, MODELS } from './character-model.js';
+import { DEFAULT_APPEARANCE } from './character.js';
 import { createBatch } from './world/batch.js';
 import { heightAt, SPAWN } from './world/layout.js';
 
-const MODEL_URL = `${import.meta.env.BASE_URL}models/player.glb`;
 const SPEED = 4.2;
-// World units. The shop doors top out at about 1.84, car roofs at about 1.25.
-const HEIGHT = 1.6;
-// Other materials keep their colour. Skin is set a touch light so it lands near #e8b796 at dusk.
-const TINTS = { Shirt: 0x2c8f86, Pants: 0x4b6a9b, Skin: 0xf6cbaa };
 const FADE = 0.2; // seconds to blend between animations
 const SWING = 0.8; // seconds per chop; gather.js counts strikes at the same pace
 const IMPACT = 0.75; // seconds into each swing at which the blow lands
@@ -72,24 +68,6 @@ function buildBlobShadow(materials) {
   return b.build(materials.shared);
 }
 
-/** Find a node by name, ignoring the punctuation GLTFLoader strips or keeps. */
-function findNode(root, name) {
-  const plain = (s) => s.replace(/[^a-z0-9]/gi, '').toLowerCase();
-  let found = null;
-  root.traverse((node) => {
-    if (!found && plain(node.name) === plain(name)) found = node;
-  });
-  if (!found) throw new Error(`Player model has no node "${name}"`);
-  return found;
-}
-
-/** Match clips by suffix, so "HumanArmature|Man_Walk" answers to "Walk". */
-function findClip(clips, name) {
-  const clip = clips.find((c) => new RegExp(`(^|[|_])${name}$`, 'i').test(c.name));
-  if (!clip) throw new Error(`Player model has no "${name}" animation`);
-  return clip;
-}
-
 /** World positions of `node` at even steps through `clip`. */
 function trace(model, mixer, clip, node, steps = 48) {
   const action = mixer.clipAction(clip).play();
@@ -102,34 +80,6 @@ function trace(model, mixer, clip, node, steps = 48) {
   }
   action.stop();
   return points;
-}
-
-/** Scale to HEIGHT and stand the feet on the ground, measured in the idle pose. */
-function fitToGround(model, mixer, idle) {
-  const action = mixer.clipAction(idle).play();
-  mixer.update(0);
-  model.updateMatrixWorld(true);
-  const box = new THREE.Box3().setFromObject(model);
-  action.stop();
-  const scale = HEIGHT / (box.max.y - box.min.y);
-  model.scale.multiplyScalar(scale);
-  model.position.y = -box.min.y * scale;
-  model.updateMatrixWorld(true);
-}
-
-function restyle(model) {
-  model.traverse((mesh) => {
-    if (!mesh.isMesh) return;
-    mesh.castShadow = true;
-    mesh.receiveShadow = false;
-    if (mesh.isSkinnedMesh) mesh.frustumCulled = false; // bind-pose bounds don't follow the bones
-    const material = mesh.material.clone();
-    if (material.name in TINTS) material.color.set(TINTS[material.name]);
-    material.flatShading = true;
-    material.metalness = 0; // the export is faintly metallic, which reads muddy here
-    material.roughness = 0.86;
-    mesh.material = material;
-  });
 }
 
 /** Put a tool in the right fist: haft out past the thumb, blade past the knuckles. */
@@ -146,20 +96,15 @@ function grip(model, tool) {
   tool.position.copy(knuckles).multiplyScalar(0.5);
   tool.scale.setScalar(TOOL_SCALE / hand.getWorldScale(new THREE.Vector3()).x); // bones carry the rig's scale
   tool.visible = false;
-  hand.add(tool);
+  hand.add(tool); // moves it out of any previous hand
 }
 
 /**
- * Prepare a loaded glTF. Returns `{ model, animate(dt, state) }`; the model
- * faces +z and is sized in world units.
+ * Fit a freshly built character for play: measure its gait and swing, hand it
+ * the tools. Returns `animate(dt, state)`.
  */
-function createCharacter(gltf, materials) {
-  const model = gltf.scene;
-  const mixer = new THREE.AnimationMixer(model);
-  const clip = (name) => findClip(gltf.animations, name);
-  const idle = clip('Idle');
-  restyle(model);
-  fitToGround(model, mixer, idle);
+function createRig({ model, mixer, clip }, tools) {
+  mixer.stopAllAction(); // measurements need one clip at a time
 
   /** Ground speed a gait clip was drawn for: the foot's reach over its time planted. */
   const foot = findNode(model, 'Foot.L');
@@ -186,11 +131,10 @@ function createCharacter(gltf, materials) {
   const swing = clip('SwordSlash'); // the overhand chop serves for mining too
   const strike = strikeAt(swing);
 
-  const tools = { axe: buildHatchet(materials), pickaxe: buildPickaxe(materials) };
   Object.values(tools).forEach((tool) => grip(model, tool));
 
   const actions = {
-    idle: mixer.clipAction(idle),
+    idle: mixer.clipAction(clip('Idle')),
     move: mixer.clipAction(gait),
     swing: mixer.clipAction(swing),
   };
@@ -199,8 +143,9 @@ function createCharacter(gltf, materials) {
   actions.move.timeScale = rate;
   actions.swing.timeScale = 0; // scrubbed by hand, to stay in step with gather.js
   const weights = { idle: 1, move: 0, swing: 0 };
+  mixer.update(0);
 
-  function animate(dt, { moving, tool, swingClock }) {
+  return function animate(dt, { moving, tool, swingClock }) {
     const state = moving ? 'move' : tool ? 'swing' : 'idle';
     if (state === 'move' && weights.move === 0) actions.move.time = 0;
     let total = 0;
@@ -216,18 +161,20 @@ function createCharacter(gltf, materials) {
     }
     for (const [name, mesh] of Object.entries(tools)) mesh.visible = name === tool;
     mixer.update(dt);
-  }
-
-  return { model, animate };
+  };
 }
 
-export function createPlayer(grid, materials, start = SPAWN) {
+export function createPlayer(grid, materials, start = SPAWN, appearance = DEFAULT_APPEARANCE) {
   // Usable at once: the character joins this group when it has loaded.
   const root = new THREE.Group();
   root.position.set(start.x, heightAt(start.x, start.z), start.z);
   root.add(buildBlobShadow(materials));
 
+  // One set of tools, passed from hand to hand when the character is swapped.
+  const tools = { axe: buildHatchet(materials), pickaxe: buildPickaxe(materials) };
   let character = null;
+  let animate = null;
+  let latest = 0; // so that only the newest requested appearance is applied
   let path = [];
   let onArrive = null;
   let action = null; // 'axe' | 'pickaxe' while gathering
@@ -236,19 +183,30 @@ export function createPlayer(grid, materials, start = SPAWN) {
   let slip = 0; // leftover swing phase, eased out after the rhythm restarts
   root.rotation.y = heading;
 
-  new GLTFLoader().load(
-    MODEL_URL,
-    (gltf) => {
-      try {
-        character = createCharacter(gltf, materials);
-        root.add(character.model);
-      } catch (error) {
-        console.error('Could not set up the player model:', error);
+  /** Dress the player. Recolours in place, or swaps models once the new one has loaded. */
+  async function setAppearance(next) {
+    const wanted = { ...next };
+    const ticket = ++latest;
+    if (character?.gender === wanted.gender) {
+      character.tint(wanted);
+      return;
+    }
+    try {
+      const fresh = await createCharacterModel(wanted);
+      if (ticket !== latest) {
+        fresh.dispose();
+        return;
       }
-    },
-    undefined,
-    (error) => console.error(`Could not load ${MODEL_URL}:`, error),
-  );
+      const rig = createRig(fresh, tools); // takes the tools before the old model goes
+      character?.dispose();
+      character = fresh;
+      animate = rig;
+      root.add(fresh.object);
+    } catch (error) {
+      console.error('Could not set up the player model:', error);
+    }
+  }
+  setAppearance(appearance);
 
   function setAction(tool) {
     // Restarting the same swing shouldn't make the arm jump.
@@ -299,7 +257,7 @@ export function createPlayer(grid, materials, start = SPAWN) {
 
     clock += dt;
     slip *= Math.exp(-dt * 10);
-    character?.animate(dt, { moving, tool: action, swingClock: clock + slip });
+    animate?.(dt, { moving, tool: action, swingClock: clock + slip });
   }
 
   return {
@@ -308,7 +266,9 @@ export function createPlayer(grid, materials, start = SPAWN) {
     follow,
     face,
     setAction,
+    setAppearance,
     update,
+    get height() { return (character ?? MODELS[appearance.gender]).height; },
     get moving() { return path.length > 0; },
   };
 }

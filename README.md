@@ -1,6 +1,6 @@
-# Scapr
+# Scaper
 
-Working title. An original, modern-day browser MMO-lite set in a stylized low-poly city block at dusk, built with Vite and Three.js. The block has streets, crosswalks, glass towers, neon storefronts, cars, a park with choppable trees, a rock garden with minable rocks and a fountain. All art is procedural: code-generated geometry and canvas textures, with no downloaded assets. This starter is a single-player prototype that runs entirely in the browser, with no backend.
+An original, modern-day browser MMO-lite set in a stylized low-poly city block at dusk, built with Vite and Three.js. The block has streets, crosswalks, glass towers, neon storefronts, cars, a park with choppable trees, a rock garden with minable rocks and a fountain. The city is procedural: code-generated geometry and canvas textures. The two playable characters are CC0 models by Quaternius (see [CREDITS.md](CREDITS.md)). This starter is a single-player prototype that runs entirely in the browser, with no backend.
 
 **Play:** https://kungfudoom.github.io/scapr/
 
@@ -19,9 +19,13 @@ npm run preview    # serve the build locally
 
 Pushing to `main` runs `.github/workflows/deploy.yml`, which builds and publishes to GitHub Pages (set the repository's Pages source to "GitHub Actions"). The workflow uses `npm ci`, so `package-lock.json` must be committed.
 
+## Menus
+
+The game opens on a home screen over a slow orbit of the plaza. **Play** goes straight into the game, or to the character creator first if no character has been saved. **Customize Character** picks a guy or woman, skin, hair, shirt and pants colours and a name (1-12 letters, digits, spaces, `_` or `-`). **Save & Play** keeps the character in the browser's local storage; **Back** discards the changes. The **Home** button in the dock returns to the menu; position, skills and bag are kept until the page is reloaded.
+
 ## Rendering
 
-Bloom is mild on desktop and off on touch devices and weak machines. Add `?bloom=0` or `?bloom=1` to the URL to force it off or on.
+Bloom is mild on desktop and off on touch devices and weak machines. Add `?bloom=0` or `?bloom=1` to the URL to force it off or on. **Settings > Graphics quality > Low** caps the pixel ratio at 1, turns bloom off and halves the shadow map. The sound switch is a saved placeholder: there is no audio yet.
 
 ## Controls
 
@@ -34,12 +38,13 @@ Bloom is mild on desktop and off on touch devices and weak machines. Add `?bloom
 | Zoom | Mouse wheel, or Up/Down arrows | Pinch |
 | Reset camera | Compass button | Compass button |
 | Panels | Bottom dock: Skills, Bag, Market, Log | Bottom dock: Skills, Bag, Market, Log |
+| Home screen | Dock: Home | Dock: Home |
 
 Escape closes panels. Lower the camera pitch to see the skyline.
 
 The Market is a placeholder with simulated play-money tickers. There is no trading.
 
-To drop items, select one in the bag and press **Drop**, or press **Drop all**. Progress is not saved yet: reloading starts over.
+To drop items, select one in the bag and press **Drop**, or press **Drop all**. Progress is not saved yet: reloading starts over (your character and settings are kept).
 
 ## Layout
 
@@ -47,8 +52,13 @@ To drop items, select one in the bag and press **Drop**, or press **Drop all**. 
 src/
   main.js        wiring and game loop
   postfx.js      mild bloom post-processing
-  player.js      character model, movement, animation
-  camera.js      follow / orbit camera
+  player.js      player movement, animation and tools
+  character-model.js  loads and tints the character models
+  character.js   appearance and settings, saved locally
+  screens.js     home screen, settings and character creator
+  creator-preview.js  the creator's 3D preview
+  logo.js        the home screen wordmark
+  camera.js      follow camera and home screen orbit
   input.js       mouse, touch, wheel, keyboard
   marker.js      click marker
   gather.js      woodcutting and mining loop

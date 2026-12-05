@@ -192,7 +192,11 @@ export function buildHarbor({ grid, chunks, kit }) {
   }
 }
 
-/** The animated sea surface. */
+/**
+ * The animated sea surface: one flat quad shaded from drifting value noise, so
+ * nothing repeats. Swells set the colour, long ripples catch the sky and the low
+ * sun, and foam keeps to the two quay walls.
+ */
 export function createSea() {
   const uniforms = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { time: { value: 0 } }]);
   const geometry = new THREE.PlaneGeometry(172, 126);
@@ -214,16 +218,50 @@ export function createSea() {
       uniform float time;
       varying vec2 vPos;
       #include <fog_pars_fragment>
+
+      float hash(vec2 c) {
+        vec3 q = fract(c.xyx * 0.1031);
+        q += dot(q, q.yzx + 33.33);
+        return fract((q.x + q.y) * q.z);
+      }
+      float noise(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+                   mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+      }
+      // turned off the axes, so the noise lattice never lines up with the quay
+      vec2 turn(vec2 p, float a) {
+        return mat2(cos(a), sin(a), -sin(a), cos(a)) * p;
+      }
+
       void main() {
         vec2 p = vPos;
-        float swell = sin(p.x * 0.55 + sin(p.y * 0.31 + time * 0.4) * 2.0 + time * 0.7) * sin(p.y * 0.8 - time * 0.9);
-        float ripple = sin(p.x * 2.3 + p.y * 0.9 + time * 1.7) * sin(p.y * 2.9 - p.x * 0.7 - time * 1.2);
-        vec3 color = mix(vec3(0.025, 0.12, 0.19), vec3(0.07, 0.3, 0.37), swell * 0.5 + 0.5);
-        color += vec3(0.95, 0.52, 0.36) * smoothstep(0.55, 0.95, ripple) * 0.2;
-        color += vec3(0.35, 0.72, 0.75) * smoothstep(0.78, 0.99, swell + ripple * 0.35) * 0.25;
-        // foam along the quay
-        float edge = 1.0 - smoothstep(0.0, 0.7, vPos.y - ${WATER.z0.toFixed(1)} + sin(p.x * 3.0 + time * 1.6) * 0.18);
-        color = mix(color, vec3(0.55, 0.75, 0.76), edge * 0.45);
+        float swell = noise(turn(p, 0.35) * vec2(0.09, 0.17) + vec2(time * 0.05, -time * 0.11));
+        float roll = noise(turn(p, -0.5) * vec2(0.17, 0.36) + vec2(-time * 0.09, -time * 0.16));
+        // ripples are long and thin, bent by the swell
+        vec2 bent = p + vec2(roll, swell) * 1.6;
+        float ripple = noise(turn(bent, 0.18) * vec2(0.55, 1.7) + vec2(time * 0.22, -time * 0.5))
+          - noise(turn(bent, -0.27) * vec2(0.75, 2.3) + vec2(-time * 0.3, -time * 0.38));
+        // fine detail settles out before it can shimmer in the distance
+        ripple *= 1.0 - smoothstep(0.12, 0.5, max(fwidth(p.x), fwidth(p.y)));
+
+        float body = smoothstep(0.15, 0.85, swell * 0.6 + roll * 0.4);
+        vec3 color = mix(vec3(0.022, 0.105, 0.17), vec3(0.052, 0.225, 0.29), body);
+        color = mix(color, vec3(0.1, 0.29, 0.36), smoothstep(0.04, 0.5, ripple) * 0.65);
+        color *= 1.0 - smoothstep(0.04, 0.5, -ripple) * 0.28;
+        // sunset glints: short warm streaks, gathered in a few drifting patches
+        float patches = smoothstep(0.45, 0.8, noise(p * 0.075 + vec2(11.0 - time * 0.04, time * 0.025)));
+        color += vec3(0.95, 0.5, 0.3) * smoothstep(0.16, 0.55, ripple) * patches * 0.32;
+        color += vec3(0.16, 0.07, 0.06) * patches * body * 0.25;
+        // soft foam lapping the north and west quay walls
+        float shore = min(p.y - ${WATER.z0.toFixed(1)}, p.x - (${(WATER.x0 + 0.25).toFixed(2)}));
+        float lap = noise(p * 1.3 + vec2(time * 0.35, -time * 0.27));
+        float reach = 0.35 + lap * 0.55 + sin(time * 1.1 + roll * 6.0) * 0.08;
+        float foam = 1.0 - smoothstep(0.05, reach, shore);
+        color = mix(color, vec3(0.5, 0.66, 0.66), foam * (0.3 + lap * 0.25));
+
         gl_FragColor = vec4(color, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

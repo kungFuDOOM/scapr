@@ -78,3 +78,8 @@ Replaces chunk 1's runtime-spot notes: `resources.js`, `gather.js`, `visit()`, `
 - **Unchanged**: touch pixel-ratio cap 1.75, no bloom on touch. NPC context verb is now 'Talk to'.
 - **QA**: `perfReport()` (async, in game), `frameCost()` (includes shadow pass; `stats` does not), `graphics`, `settings`, `openSettings`, `setShowFps`, `fps`, `fpsShown`, `defaultDrawDistance`, `resetSave` (reloads), `npcs[].inView`. Test ids: `draw-low|medium|high`, `show-fps`, `reset-save|cancel|confirm`.
 - **Not yet measured**: the budget (< 250 calls, < 250k triangles at medium, phone viewport) has not been checked in a browser for this chunk.
+
+## Harbor water
+
+- `createSea()` (`world/harbor.js`) is one flat quad shaded from drifting value noise (no sine products, which drew a dot lattice): broad swells, long thin ripples that fade out with distance, patchy warm sunset streaks.
+- Foam is only along the north and west quay walls. No textures, extra passes or vertex displacement (fishing rings sit just above `WATER.y`); the far-water time freeze is unchanged.

@@ -358,8 +358,8 @@ function billboard() {
   [[0, 60], [52, 92], [104, 44], [300, 38], [450, 74]].forEach(([x, h]) => g.fillRect(x, 256 - h, 46, h));
   g.fillStyle = '#fff4e6';
   g.textAlign = 'center';
-  g.font = `900 112px ${FONT}`;
-  g.fillText('SCAPR', 256, 128, 452); // max width keeps wide fallback fonts unclipped
+  g.font = `900 100px ${FONT}`;
+  g.fillText('SCAPER', 256, 128, 440); // max width keeps wide fallback fonts unclipped
   g.font = `600 30px ${FONT}`;
   g.fillText('city life, one tap at a time', 256, 178, 452);
   return texture(c);

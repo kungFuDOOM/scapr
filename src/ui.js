@@ -31,15 +31,21 @@ function button(className, parent, text, onClick) {
 
 const number = new Intl.NumberFormat('en-US');
 
-export function createUI(root, { skills, inventory, onResetCamera }) {
+export function createUI(root, { skills, inventory, onResetCamera, onHome }) {
   const query = window.matchMedia(COMPACT);
+
+  // Follows the player's head. First in the HUD, so everything else covers it.
+  const nameplate = el('div', 'nameplate', root);
+  nameplate.hidden = true;
 
   const top = el('header', 'topbar', root);
   const brand = el('div', 'glass brand', top);
   icon('brand', brand, 'logo');
   const title = el('div', '', brand);
-  el('strong', '', title, 'Scapr');
-  const total = el('span', '', title);
+  el('strong', '', title, 'SCAPER');
+  const subtitle = el('span', '', title);
+  const who = el('em', '', subtitle);
+  const total = el('span', '', subtitle);
   const compass = button('glass round', top, '', onResetCamera);
   compass.setAttribute('aria-label', 'Reset camera');
   compass.title = 'Reset camera';
@@ -192,6 +198,10 @@ export function createUI(root, { skills, inventory, onResetCamera }) {
     icon(key, p.button, `glyph ${key}`);
     el('span', 'label', p.button, p.label);
   }
+  const home = button('app', dock, '', onHome);
+  home.dataset.testid = 'home-button';
+  icon('home', home, 'glyph home');
+  el('span', 'label', home, 'Home');
 
   function show(key, open) {
     const p = panels[key];
@@ -274,5 +284,16 @@ export function createUI(root, { skills, inventory, onResetCamera }) {
     node.addEventListener('animationend', () => node.remove());
   }
 
-  return { log, setStatus, floatText };
+  function setPlayerName(name) {
+    who.textContent = name;
+    nameplate.textContent = name;
+  }
+
+  /** Centre the name above a screen position, or hide it when `spot` is null. */
+  function placeNameplate(spot) {
+    nameplate.hidden = !spot;
+    if (spot) nameplate.style.transform = `translate(${spot.x.toFixed(1)}px, ${spot.y.toFixed(1)}px) translate(-50%, -100%)`;
+  }
+
+  return { log, setStatus, floatText, setPlayerName, placeNameplate, closePanels: closeAll };
 }

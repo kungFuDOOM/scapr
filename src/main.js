@@ -11,9 +11,13 @@ import { createInventory } from './inventory.js';
 import { createGathering } from './gather.js';
 import { createMarker } from './marker.js';
 import { createUI } from './ui.js';
+import { createScreens } from './screens.js';
+import { DEFAULT_APPEARANCE, loadCharacter, loadSettings } from './character.js';
+import { SPAWN } from './world/layout.js';
 import { installTestHook } from './testhook.js';
 
 const container = document.getElementById('game');
+const hud = document.getElementById('hud');
 
 function createRenderer() {
   try {
@@ -21,7 +25,7 @@ function createRenderer() {
   } catch (error) {
     const message = document.createElement('p');
     message.className = 'fatal';
-    message.textContent = 'Scapr needs WebGL. Try another browser or enable hardware acceleration.';
+    message.textContent = 'Scaper needs WebGL. Try another browser or enable hardware acceleration.';
     container.append(message);
     throw error;
   }
@@ -40,34 +44,56 @@ const weakDevice = (navigator.hardwareConcurrency ?? 8) < 4;
 const bloomParam = new URLSearchParams(location.search).get('bloom'); // ?bloom=0 or 1 to force
 const wantBloom = bloomParam ? bloomParam === '1' : !touchDevice && !weakDevice;
 const maxPixelRatio = touchDevice ? 1.75 : 2;
+const shadowSize = touchDevice ? 1024 : 2048;
+
+const settings = loadSettings();
+let appearance = loadCharacter() ?? { ...DEFAULT_APPEARANCE };
 
 const world = createWorld({
   renderer,
-  shadowSize: touchDevice ? 1024 : 2048,
+  shadowSize,
   textureSize: touchDevice ? 1536 : 2048,
   postProcessed: wantBloom,
 });
-const player = createPlayer(world.grid, world.materials);
+const player = createPlayer(world.grid, world.materials, SPAWN, appearance);
 const marker = createMarker();
 world.scene.add(player.object, marker.object);
 
 const view = createFollowCamera(player.position);
-let postfx = wantBloom ? createPostFX(renderer, world.scene, view.camera) : null;
+let postfx = null; // created by applyQuality
+let bloomTooSlow = false;
 const skills = createSkills();
 const inventory = createInventory();
-const ui = createUI(document.getElementById('hud'), { skills, inventory, onResetCamera: view.reset });
+const ui = createUI(hud, { skills, inventory, onResetCamera: view.reset, onHome: () => screens.show('home') });
+ui.setPlayerName(appearance.name);
 
 const projected = new THREE.Vector3();
+/** CSS-pixel position of a world point, as seen by the camera. */
+function toScreen(x, y, z) {
+  projected.set(x, y, z).project(view.camera);
+  return {
+    x: ((projected.x + 1) / 2) * container.clientWidth,
+    y: ((1 - projected.y) / 2) * container.clientHeight,
+    visible: Math.abs(projected.x) < 1.1 && Math.abs(projected.y) < 1.1 && Math.abs(projected.z) < 1, // false behind the camera
+  };
+}
+
 function floatAt(spot, text, kind, icon) {
-  projected.set(spot.x, 2.6, spot.z).project(view.camera);
-  const x = ((projected.x + 1) / 2) * container.clientWidth;
-  const y = ((1 - projected.y) / 2) * container.clientHeight;
+  const { x, y } = toScreen(spot.x, 2.6, spot.z);
   ui.floatText(text, x, y, kind, icon);
+}
+
+function placeNameplate() {
+  view.camera.updateMatrixWorld();
+  const { x, y, z } = player.position;
+  const spot = toScreen(x, y + player.height + 0.22, z);
+  ui.placeNameplate(spot.visible ? spot : null);
 }
 
 const gathering = createGathering({ player, grid: world.grid, skills, inventory, ui, floatAt });
 
 createInput(renderer.domElement, {
+  enabled: () => screens.state === 'game',
   onRotate: view.rotate,
   onTwist: view.twist,
   onZoom: view.zoom,
@@ -86,22 +112,38 @@ createInput(renderer.domElement, {
   },
 });
 
+const lowQuality = () => settings.quality === 'low';
+
 function resize() {
   const width = container.clientWidth || window.innerWidth;
   const height = container.clientHeight || window.innerHeight;
-  const pixelRatio = Math.min(window.devicePixelRatio, maxPixelRatio);
+  const pixelRatio = Math.min(window.devicePixelRatio, lowQuality() ? 1 : maxPixelRatio);
   renderer.setPixelRatio(pixelRatio);
   renderer.setSize(width, height, false);
   postfx?.setSize(width, height, pixelRatio);
   view.resize(width, height);
 }
+
+/**
+ * Apply the graphics setting, at once. Low caps the pixel ratio at 1, turns off
+ * bloom post-processing and halves the sun's shadow map. High is the full look
+ * this device gets by default.
+ */
+function applyQuality() {
+  const bloom = wantBloom && !bloomTooSlow && !lowQuality();
+  if (bloom && !postfx) {
+    postfx = createPostFX(renderer, world.scene, view.camera);
+  } else if (!bloom && postfx) {
+    postfx.dispose();
+    postfx = null;
+  }
+  world.scene.fog.color.copy(fogColor(Boolean(postfx)));
+  world.setShadowSize(lowQuality() ? shadowSize / 2 : shadowSize);
+  resize();
+}
 new ResizeObserver(resize).observe(container);
 window.addEventListener('resize', resize);
-resize();
-installTestHook({ world, player, camera: view.camera, canvas: renderer.domElement });
-
-ui.log('Welcome to Scapr! Tap the street to walk.', 'good');
-ui.log('Tap a tree to chop it, or a rock to mine it.');
+applyQuality();
 
 // If bloom proves too slow on this machine, drop it for good.
 const budget = { frames: 0, time: 0, strikes: 0 };
@@ -113,23 +155,63 @@ function watchFrameRate(seconds) {
   budget.strikes = budget.time / budget.frames > 1 / 38 ? budget.strikes + 1 : 0;
   budget.frames = budget.time = 0;
   if (budget.strikes < 2) return;
-  postfx.dispose();
-  postfx = null;
-  world.scene.fog.color.copy(fogColor(false));
+  bloomTooSlow = true;
+  applyQuality();
 }
+
+let welcomed = false;
+function onScreenChange(state, previous) {
+  if (previous === 'game') {
+    // Stop where we stand; skills, bag and position are all kept.
+    gathering.stop();
+    player.follow([]);
+    marker.hide();
+    ui.closePanels();
+    ui.placeNameplate(null);
+  }
+  if (state !== 'game') return;
+  view.arrive();
+  if (welcomed) return;
+  welcomed = true;
+  ui.log('Welcome to Scaper! Tap the street to walk.', 'good');
+  ui.log('Tap a tree to chop it, or a rock to mine it.');
+}
+
+const screens = createScreens({
+  parent: document.body,
+  hud,
+  settings,
+  getAppearance: () => appearance,
+  onSave(next) {
+    appearance = next;
+    player.setAppearance(next);
+    ui.setPlayerName(next.name);
+  },
+  onSettings: applyQuality,
+  onChange: onScreenChange,
+});
+installTestHook({ world, player, camera: view.camera, canvas: renderer.domElement, screens });
 
 let last = performance.now();
 renderer.setAnimationLoop((now) => {
   const elapsed = Math.max(0, (now - last) / 1000);
   const dt = Math.min(0.1, elapsed);
   last = now;
+  const { state } = screens;
+  if (state === 'creator') return; // it covers the scene and draws its own preview
+  const playing = state === 'game';
   watchFrameRate(elapsed);
   player.update(dt);
   world.update(dt, player.position);
-  gathering.update(dt);
-  marker.update(dt);
-  view.update(dt);
-  world.fadeOccluders(dt, view.camera, player.position);
+  if (playing) {
+    gathering.update(dt);
+    marker.update(dt);
+    view.update(dt);
+  } else {
+    view.orbit(dt);
+  }
+  world.fadeOccluders(dt, view.camera, playing ? player.position : view.plaza);
   if (postfx) postfx.render();
   else renderer.render(world.scene, view.camera);
+  if (playing) placeNameplate();
 });

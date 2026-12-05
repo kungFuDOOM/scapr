@@ -1,17 +1,25 @@
-// Isometric-style orbit camera that follows a target.
+// Isometric-style orbit camera that follows a target, plus the slow fly-round
+// of the plaza behind the home screen.
 import * as THREE from 'three';
+import { PLAZA } from './world/layout.js';
 
 const clamp = THREE.MathUtils.clamp;
-const DEFAULTS = { yaw: Math.PI / 4, pitch: 0.7, distance: 31 };
+// `lift` is how far above the focus point the camera aims.
+const DEFAULTS = { yaw: Math.PI / 4, pitch: 0.7, distance: 31, lift: 1.4, fov: 36 };
 const MIN_DIST = 11;
 const MAX_DIST = 46;
+const ORBIT_SPEED = 0.055; // radians per second: a lap takes about two minutes
+const ARRIVAL = 1.8; // seconds of gentler easing when leaving the orbit
 
 export function createFollowCamera(target) {
-  const camera = new THREE.PerspectiveCamera(36, 1, 0.5, 340);
+  const camera = new THREE.PerspectiveCamera(DEFAULTS.fov, 1, 0.5, 340);
   const goal = { ...DEFAULTS };
   const now = { ...DEFAULTS };
   const focus = new THREE.Vector3().copy(target);
+  const plaza = new THREE.Vector3(PLAZA.cx, 0, PLAZA.cz);
   let portraitScale = 1;
+  let orbitTime = 0;
+  let arriving = 0;
 
   function resize(width, height) {
     camera.aspect = width / height;
@@ -29,23 +37,50 @@ export function createFollowCamera(target) {
   const zoom = (factor) => { goal.distance = clamp(goal.distance * factor, MIN_DIST, MAX_DIST); };
   const reset = () => Object.assign(goal, DEFAULTS, {
     // Return the short way round.
-    yaw: DEFAULTS.yaw + Math.round((goal.yaw - DEFAULTS.yaw) / (Math.PI * 2)) * Math.PI * 2,
+    yaw: DEFAULTS.yaw + Math.round((now.yaw - DEFAULTS.yaw) / (Math.PI * 2)) * Math.PI * 2,
   });
 
-  function update(dt) {
-    const k = 1 - Math.exp(-dt * 12);
-    for (const key of ['yaw', 'pitch', 'distance']) now[key] += (goal[key] - now[key]) * k;
-    focus.lerp(target, 1 - Math.exp(-dt * 8));
-    const dist = now.distance * portraitScale;
-    const flatDist = Math.cos(now.pitch) * dist;
+  function place(distance) {
+    const flatDist = Math.cos(now.pitch) * distance;
     camera.position.set(
       focus.x + Math.sin(now.yaw) * flatDist,
-      focus.y + Math.sin(now.pitch) * dist,
+      focus.y + Math.sin(now.pitch) * distance,
       focus.z + Math.cos(now.yaw) * flatDist,
     );
-    // Aim a little above the player so more of the street ahead is in frame.
-    camera.lookAt(focus.x, focus.y + 1.4, focus.z);
+    camera.lookAt(focus.x, focus.y + now.lift, focus.z);
+    if (camera.fov !== now.fov) {
+      camera.fov = now.fov;
+      camera.updateProjectionMatrix();
+    }
   }
 
-  return { camera, resize, rotate, twist, zoom, reset, update };
+  /** Follow the target. */
+  function update(dt) {
+    arriving = Math.max(0, arriving - dt);
+    const k = 1 - Math.exp(-dt * (arriving ? 3.2 : 12));
+    for (const key in DEFAULTS) now[key] += (goal[key] - now[key]) * k;
+    focus.lerp(target, 1 - Math.exp(-dt * (arriving ? 3.2 : 8)));
+    place(now.distance * portraitScale);
+  }
+
+  /** Circle the plaza at dusk, breathing slowly in and out. */
+  function orbit(dt) {
+    orbitTime += dt;
+    focus.copy(plaza);
+    now.yaw = DEFAULTS.yaw + orbitTime * ORBIT_SPEED;
+    now.pitch = 0.39 + Math.sin(orbitTime * 0.13) * 0.02;
+    now.distance = 36.5 + Math.sin(orbitTime * 0.21) * 2;
+    now.lift = 6.5; // aim high, to keep the skyline and sunset in frame
+    now.fov = camera.aspect < 1 ? 48 : 36;
+    // No portrait pull-back here: it would carry the camera into the skyline.
+    place(now.distance);
+  }
+
+  /** Swoop from wherever the orbit is back to the default view of the target. */
+  function arrive() {
+    reset();
+    arriving = ARRIVAL;
+  }
+
+  return { camera, plaza, resize, rotate, twist, zoom, reset, update, orbit, arrive };
 }

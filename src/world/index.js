@@ -74,5 +74,13 @@ export function createWorld({ renderer, shadowSize = 2048, textureSize = 2048, p
     resources.update(dt);
   }
 
-  return { scene, grid, materials, resources, pick, update, fadeOccluders: occluders.update };
+  /** Resize the sun's shadow map; it is rebuilt on the next frame. */
+  function setShadowSize(size) {
+    if (sun.shadow.mapSize.x === size) return;
+    sun.shadow.mapSize.set(size, size);
+    sun.shadow.map?.dispose();
+    sun.shadow.map = null;
+  }
+
+  return { scene, grid, materials, resources, pick, update, setShadowSize, fadeOccluders: occluders.update };
 }

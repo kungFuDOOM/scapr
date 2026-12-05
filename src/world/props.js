@@ -130,7 +130,7 @@ export function createProps(grid, materials) {
   b.cyl(0.25, 0.25, 0.07, 12, 3.75, 2.5, 0.6, AMBER, { rx: HALF_PI, bucket: 'glow', boost: 1.3 });
   pool(5.5, 1.1, 3.8, 0x6a4326);
   shadow(5.5, 1.5, 4.2, 2);
-  // SCAPR sign on the shelter roof: low enough to sit in the default view.
+  // SCAPER sign on the shelter roof: low enough to sit in the default view.
   // One panel per face, so the lettering is never mirrored.
   b.box(2.76, 1.42, 0.12, 5.5, 3.14, 1.45, DARK);
   b.panel(2.6, 1.3, 5.5, 3.14, 1.52, 'sign:billboard');

@@ -37,5 +37,7 @@ export function createMarker() {
     if (age > 1.4) group.visible = false;
   }
 
-  return { object: group, show, update };
+  const hide = () => { group.visible = false; };
+
+  return { object: group, show, hide, update };
 }

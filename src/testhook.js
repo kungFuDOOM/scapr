@@ -3,7 +3,7 @@ import * as THREE from 'three';
 
 const AIM_HEIGHT = { tree: 2.1, rock: 0.45 };
 
-export function installTestHook({ world, player, camera, canvas }) {
+export function installTestHook({ world, player, camera, canvas, screens }) {
   const point = new THREE.Vector3();
 
   /** CSS-pixel position of the nearest tappable 'tree' or 'rock', or null. */
@@ -27,6 +27,7 @@ export function installTestHook({ world, player, camera, canvas }) {
 
   window.__scapr = {
     screenOf,
+    screens, // show('home' | 'creator' | 'game') and `state`
     get player() {
       return { x: player.position.x, y: player.position.y, z: player.position.z };
     },

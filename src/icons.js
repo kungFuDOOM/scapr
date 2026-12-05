@@ -7,6 +7,10 @@ const line = (body, width = 2) => svg(
 );
 
 export const ICONS = {
+  home: line('<path d="m4 11 8-7 8 7"/><path d="M6.500 9.500V20h11V9.500M10 20v-5h4v5"/>'),
+  settings: line('<path d="M4 7h9m4 0h3M4 17h3m4 0h9"/><circle cx="15" cy="7" r="2.300"/><circle cx="9" cy="17" r="2.300"/>'),
+  play: svg('<path d="M10 7.500v17a1.500 1.500 0 0 0 2.300 1.300l13.200-8.500a1.500 1.500 0 0 0 0-2.600L12.300 6.200A1.500 1.500 0 0 0 10 7.500Z" fill="currentColor"/>'),
+  person: line('<circle cx="12" cy="8" r="4"/><path d="M4.500 20.500c.800-4.200 3.800-6.500 7.500-6.500s6.700 2.300 7.500 6.500"/>'),
   // skills
   woodcutting: svg(
     '<path d="M7.5 27.5 20 11.5l2.8 2.3L10.5 29.6a1.8 1.8 0 0 1-3-2.1Z" fill="#c58a5c"/>'

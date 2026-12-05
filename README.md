@@ -62,13 +62,19 @@ src/
     index.js       world assembly
     layout.js      city plan: roads, buildings, resource positions
     grid.js        walk grid and A* pathfinding
-    batch.js       geometry merging helpers
+    batch.js       geometry merging helpers and the seeded city RNG
     materials.js   shared materials
     textures.js    procedural canvas textures (ground, windows, signs)
     ground.js      roads, pavements, curbs
-    buildings.js   shops, towers and the distant skyline
+    buildings.js   places the playable-area buildings
+    shops.js       the four street shops
+    towers.js      the six towers, one design each
+    rooftops.js    shared building details (roofs, awnings, fire escapes)
+    skyline.js     distant city, split into districts
+    flora.js       choppable and scenery tree shapes
     occlusion.js   whole-building fade
-    props.js       street furniture, plaza, park and fountain
+    props.js       plaza, park, fountain and prop placement
+    furniture.js   bench, lamp, planter, bin and sign styles
     cars.js        parked and driving cars
     resources.js   choppable trees and minable rocks
     sky.js         dusk sky, fog colour and reflections

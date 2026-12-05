@@ -16,19 +16,21 @@ export const SPAWN = { x: 2.5, z: 4.5 };
 
 // Street-level shops face south (+z), toward the camera's default side.
 export const SHOPS = [
-  { id: 'coffee', x0: -1, z0: -13, w: 5, d: 5, h: 5.8, upper: 'facade2', tint: 0xf0d2bd, trim: 0x8a4f45, awning: [0xe07a5f, 0xf3e5d3] },
-  { id: 'tech', x0: 5, z0: -13, w: 6, d: 5, h: 7.2, upper: 'facade0', tint: 0xdfe8ee, trim: 0x2b3448, awning: [0x2f8f94, 0x246d75] },
+  { id: 'coffee', x0: -1, z0: -13, w: 5, d: 5, h: 5.8, upper: 'facade4', tint: 0xffe8da, trim: 0x8a4f45, awning: [0xe07a5f, 0xf3e5d3] },
+  { id: 'tech', x0: 5, z0: -13, w: 6, d: 5, h: 7.2, upper: 'facade6', tint: 0xdfe8ff, trim: 0x2b3448, awning: [0x2f8f94, 0x246d75] },
   { id: 'bank', x0: 12, z0: -13, w: 6, d: 5, h: 6.4, upper: 'facade3', tint: 0xf3e6d0, trim: 0xcdbfa8, awning: [0x2d3a5c, 0x3d5078] },
-  { id: 'gym', x0: -18, z0: -13, w: 7, d: 5, h: 6.2, upper: 'facade1', tint: 0xd8dde2, trim: 0x30333f, awning: [0xe9a23b, 0x30333f] },
+  { id: 'gym', x0: -18, z0: -13, w: 7, d: 5, h: 6.2, upper: 'facade5', tint: 0xd8dde2, trim: 0x30333f, awning: [0xe9a23b, 0x30333f] },
 ];
 
+// `design` picks the silhouette in buildings.js. Footprints stay rectangular, so
+// the walk grid does not depend on how each one is shaped.
 export const TOWERS = [
-  { x0: -1, z0: -20, w: 5, d: 5, h: 13, style: 'facade0', tint: 0xffffff, crown: 0x2f8f94 },
-  { x0: 6, z0: -20, w: 6, d: 5, h: 19.5, style: 'facade1', tint: 0xffffff, crown: 0xe07a5f, setback: true },
-  { x0: 13, z0: -20, w: 6, d: 5, h: 11, style: 'facade2', tint: 0xe8d3c3, crown: 0x8a6a62 },
-  { x0: -18, z0: -20, w: 6, d: 5, h: 17, style: 'facade0', tint: 0xd8ecff, crown: 0xe9a23b, setback: true },
-  { x0: -19, z0: 2, w: 5, d: 6, h: 9.5, style: 'facade3', tint: 0xf1ddc6, crown: 0x4f6d7a },
-  { x0: 13, z0: 3, w: 6, d: 5, h: 5.4, style: 'facade2', tint: 0xcfe0dc, crown: 0x2f6f73, balconies: true },
+  { design: 'deco', x0: -1, z0: -20, w: 5, d: 5, h: 13, style: 'facade3', tint: 0xf6e2c8, crown: 0x2f8f94 },
+  { design: 'chamfer', x0: 6, z0: -20, w: 6, d: 5, h: 19.5, style: 'facade1', tint: 0xffffff, crown: 0xe07a5f },
+  { design: 'walkup', x0: 13, z0: -20, w: 6, d: 5, h: 10.6, style: 'facade4', tint: 0xffffff, crown: 0xe8d8c4 },
+  { design: 'stacked', x0: -18, z0: -20, w: 6, d: 5, h: 17, style: 'facade5', tint: 0xf4efe8, crown: 0xe9a23b },
+  { design: 'terrace', x0: -19, z0: 2, w: 5, d: 6, h: 9.5, style: 'facade7', tint: 0xf3c3aa, crown: 0x4f6d7a },
+  { design: 'gable', x0: 13, z0: 3, w: 6, d: 5, h: 5.4, style: 'facade7', tint: 0xc4e2d6, crown: 0x9d5a52 },
 ];
 
 // Gatherables, at tile centres.

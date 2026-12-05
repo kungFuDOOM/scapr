@@ -1,0 +1,141 @@
+// Tree shapes. Choppable trees share one recognisable family (brown forked trunk
+// with root flares, faceted canopy); decorative species never use that trunk.
+const TRUNK = 0x7a5348;
+const PALM_TRUNK = 0xa4805f;
+const BIRCH = 0xe8e2d8;
+
+// [low, mid, high]
+const CANOPY = {
+  fresh: [0x4f8a6c, 0x6aa377, 0x86b57c],
+  olive: [0x6f9a5c, 0x8db068, 0xb0c274],
+  amber: [0xd9894a, 0xeaa65a, 0xf2c274],
+  teal: [0x3f7c78, 0x549590, 0x74aea0],
+  coral: [0xcf6f66, 0xe58a78, 0xf0aa92],
+  gold: [0xc9a040, 0xe0bc52, 0xf0d474],
+  deep: [0x35664f, 0x45795a, 0x5c9068],
+  rust: [0x9e5443, 0xbd6a4a, 0xd68a5a],
+};
+
+/** Prototypes for the gatherable trees. Instances vary yaw and size on top. */
+export const CHOPPABLE = [
+  ['round', 'fresh'], ['tall', 'amber'], ['broad', 'olive'], ['pine', 'teal'], ['cluster', 'coral'],
+  ['tiered', 'deep'], ['round', 'gold'], ['tall', 'fresh'], ['cluster', 'olive'], ['broad', 'rust'],
+];
+
+/** A gatherable tree at the batch origin, roughly 3.5 units tall. */
+export function choppableTree(b, [shape, palette], rng) {
+  const [low, mid, high] = CANOPY[palette];
+  const leaf = (r, x, y, z, hex, scale = [1, 1, 1]) =>
+    b.ico(r, 1, x, y, z, hex, { bucket: 'leaf', ao: 0.6, jitter: 0.13, scale, ry: rng() * 6 });
+  const tier = (r, h, y, hex, sides = 8) =>
+    b.cone(r, h, sides, 0, y, 0, hex, { bucket: 'leaf', ao: 0.6, jitter: 0.14, ry: rng() * 6 });
+
+  // the shared trunk
+  b.cyl(0.12, 0.2, 1.35, 7, 0, 0.67, 0, TRUNK, { ao: 0.65 });
+  b.cyl(0.05, 0.08, 0.65, 5, 0.2, 1.3, 0, TRUNK, { rz: -0.7 });
+  b.cyl(0.04, 0.07, 0.5, 5, -0.17, 1.15, 0.05, TRUNK, { rz: 0.8 });
+  for (const a of [0.4, 2.5, 4.4]) {
+    b.cone(0.09, 0.34, 4, Math.sin(a) * 0.19, 0.1, Math.cos(a) * 0.19, TRUNK, { rx: -0.5, ry: a, ao: 0.7 });
+  }
+
+  if (shape === 'tall') {
+    leaf(0.78, 0, 2.05, 0, low, [0.95, 1.2, 0.95]);
+    leaf(0.6, 0.05, 2.85, 0, mid, [0.95, 1.15, 0.95]);
+    leaf(0.36, -0.02, 3.45, 0.02, high, [1, 1.2, 1]);
+  } else if (shape === 'broad') {
+    leaf(0.9, 0, 2.05, 0, low, [1.15, 0.66, 1.1]);
+    leaf(0.62, 0.62, 2.2, 0.15, mid, [1, 0.7, 1]);
+    leaf(0.6, -0.65, 2.15, -0.1, low, [1, 0.7, 1]);
+    leaf(0.62, 0, 2.62, 0, high, [1.2, 0.62, 1.2]);
+  } else if (shape === 'pine') {
+    tier(0.98, 1.2, 1.8, low);
+    tier(0.76, 1.05, 2.45, mid);
+    tier(0.52, 0.95, 3.1, high);
+  } else if (shape === 'cluster') {
+    b.cyl(0.04, 0.07, 0.85, 5, 0.36, 1.65, 0.05, TRUNK, { rz: -0.8 });
+    b.cyl(0.04, 0.07, 0.95, 5, -0.3, 1.75, -0.04, TRUNK, { rz: 0.6 });
+    leaf(0.55, 0.66, 2.05, 0.1, mid);
+    leaf(0.64, -0.56, 2.4, -0.08, low);
+    leaf(0.6, 0.14, 2.96, 0, high);
+    leaf(0.36, 0, 1.98, 0.36, mid);
+  } else if (shape === 'tiered') {
+    b.cyl(0.07, 0.11, 1.7, 6, 0, 2.1, 0, TRUNK);
+    leaf(1.02, 0, 1.82, 0, low, [1, 0.36, 1]);
+    leaf(0.8, 0.08, 2.52, -0.05, mid, [1, 0.36, 1]);
+    leaf(0.54, -0.05, 3.15, 0.04, high, [1, 0.45, 1]);
+  } else {
+    leaf(0.82, 0, 2.05, 0, low, [1, 0.9, 1]);
+    leaf(0.6, 0.5, 1.9, 0.22, mid);
+    leaf(0.55, -0.52, 1.95, -0.14, low);
+    leaf(0.58, 0.05, 2.68, -0.04, high, [1, 0.92, 1]);
+    leaf(0.4, -0.18, 2.2, 0.55, mid);
+  }
+}
+
+export const DECOR_KINDS = ['round', 'pine', 'palm', 'columnar', 'bushy', 'birch', 'umbrella', 'blossom'];
+
+/** A scenery-only tree merged into whatever batch it is given. */
+export function decorTree(b, kind, x, y, z, s, rng) {
+  const leaf = (r, dx, dy, dz, hex, scale = [1, 1, 1]) =>
+    b.ico(r * s, 0, x + dx * s, y + dy * s, z + dz * s, hex, { bucket: 'leaf', ao: 0.55, jitter: 0.16, scale, ry: rng() * 6 });
+  const stem = (rt, rb, h, dx, dy, hex = 0x6b4a42, rz = 0) =>
+    b.cyl(rt * s, rb * s, h * s, 5, x + dx * s, y + dy * s, z, hex, { rz, ao: 0.7 });
+  const cone = (r, h, dy, hex, sides = 7) =>
+    b.cone(r * s, h * s, sides, x, y + dy * s, z, hex, { bucket: 'leaf', ao: 0.55, jitter: 0.12, ry: rng() * 6 });
+
+  if (kind === 'pine') {
+    const hex = rng.pick([0x3f6e5c, 0x35605a, 0x557a58]);
+    stem(0.09, 0.13, 0.6, 0, 0.3);
+    cone(0.82, 1.15, 1.05, hex);
+    cone(0.63, 1, 1.7, hex);
+    cone(0.43, 0.9, 2.35, hex);
+  } else if (kind === 'palm') {
+    const lean = rng.range(-0.08, 0.08);
+    for (let k = 0; k < 4; k++) stem(0.085, 0.12, 0.72, lean * k * k * 0.7, 0.36 + k * 0.68, PALM_TRUNK, -lean * k);
+    const top = lean * 9 * 0.7;
+    const turn = rng() * 6;
+    const hex = rng.pick([0x5f9460, 0x7ba35c, 0x4b8668]);
+    for (let k = 0; k < 7; k++) {
+      const a = turn + (k / 7) * Math.PI * 2;
+      b.cone(0.22 * s, 1.35 * s, 4, x + (top + Math.sin(a) * 0.62) * s, y + 2.72 * s, z + Math.cos(a) * 0.62 * s, hex,
+        { bucket: 'leaf', ry: a, rx: Math.PI / 2 + 0.34, scale: [1, 1, 0.28], jitter: 0.14 });
+    }
+    leaf(0.17, top / s, 2.88, 0, 0x9a7a48);
+  } else if (kind === 'columnar') {
+    const hex = rng.pick([0x4a7458, 0x5d8662, 0x3d665c]);
+    stem(0.07, 0.1, 0.5, 0, 0.25);
+    leaf(0.45, 0, 1.4, 0, hex, [1, 2.5, 1]);
+    leaf(0.28, 0, 2.35, 0, hex, [1, 1.9, 1]);
+  } else if (kind === 'bushy') {
+    const hex = rng.pick([0x5c8a69, 0x7f9f5c, 0xb59a4c]);
+    stem(0.12, 0.17, 0.45, 0, 0.22);
+    leaf(0.72, 0, 0.82, 0, hex, [1.15, 0.8, 1.1]);
+    leaf(0.48, 0.55, 0.62, 0.2, hex);
+    leaf(0.44, -0.55, 0.65, -0.18, hex);
+    leaf(0.4, 0.05, 1.32, 0, hex);
+  } else if (kind === 'birch') {
+    stem(0.065, 0.1, 2.1, 0, 1.05, BIRCH);
+    for (const dy of [0.45, 0.95, 1.4]) stem(0.092, 0.095, 0.05, 0, dy, 0x4a4450);
+    const hex = rng.pick([0xc8b650, 0x9fb862, 0xe0a850]);
+    leaf(0.46, 0.12, 1.9, 0.05, hex, [1, 1.25, 1]);
+    leaf(0.38, -0.22, 2.35, -0.05, hex, [1, 1.2, 1]);
+    leaf(0.32, 0.08, 2.8, 0, hex, [1, 1.2, 1]);
+  } else if (kind === 'umbrella') {
+    const hex = rng.pick([0x587f55, 0x6d8e58, 0x4f7868]);
+    stem(0.09, 0.15, 1.9, 0, 0.95);
+    stem(0.05, 0.07, 0.9, 0.3, 1.85, 0x6b4a42, -0.8);
+    leaf(0.95, 0, 2.35, 0, hex, [1.3, 0.38, 1.3]);
+    leaf(0.6, 0.65, 2.15, 0.2, hex, [1.1, 0.4, 1.1]);
+  } else if (kind === 'blossom') {
+    const hex = rng.pick([0xe79aa8, 0xf0b6bd, 0xc995c6]);
+    stem(0.09, 0.14, 1.2, 0, 0.6, 0x5e424a);
+    leaf(0.68, 0, 1.65, 0, hex, [1.1, 0.85, 1.1]);
+    leaf(0.42, 0.55, 1.5, 0.1, hex);
+    leaf(0.4, -0.45, 2, -0.1, hex);
+  } else {
+    const hex = rng.pick([0x5c8a69, 0x6f9a68, 0xd49a5a, 0xc46f58]);
+    stem(0.12, 0.18, 1.1, 0, 0.5);
+    leaf(0.95, 0, 1.75, 0, hex);
+    leaf(0.5, 0.3, 2.45, 0, hex);
+  }
+}

@@ -2,7 +2,9 @@
 // differently: glass downtown, brick old town, industrial works and a low,
 // leafy residential edge. Tall to the north and west only.
 import * as THREE from 'three';
-import { createBatch, rngFor } from './batch.js';
+import { rngFor } from './batch.js';
+import { createChunks } from './chunks.js';
+import { OUTSKIRTS, WATER, WORLD } from './districts.js';
 import { DECOR_KINDS, decorTree } from './flora.js';
 import { house } from './houses.js';
 import { METAL, DARK, antenna, waterTank, parapet, acUnit } from './rooftops.js';
@@ -13,9 +15,9 @@ const HALF_PI = Math.PI / 2;
 const cycle = (list, n) => list[((n % list.length) + list.length) % list.length];
 
 function district(x, z) {
-  if (z < -22 && x > -11) return 'downtown';
-  if (z < -4) return 'oldtown';
-  if (x < -22) return 'works';
+  if (z < WORLD.z0 && x > -20) return 'downtown';
+  if (z < -20) return 'oldtown';
+  if (x < WORLD.x0 && z < 30) return 'works';
   return 'homes';
 }
 
@@ -147,35 +149,40 @@ function works(b, x, z, w, d, h, rng, gx, gz) {
   }
 }
 
-export function createSkyline(materials) {
-  const b = createBatch();
-  for (let gx = -8; gx <= 8; gx++) {
-    for (let gz = -8; gz <= 8; gz++) {
+export function createSkyline(materials, culler) {
+  const chunks = createChunks(40);
+  for (let gx = -13; gx <= 12; gx++) {
+    for (let gz = -13; gz <= 11; gz++) {
       const rng = rngFor('block', gx, gz);
       const x = gx * 8 + 3 + (rng() - 0.5) * 1.6;
       const z = gz * 8 + 1 + (rng() - 0.5) * 1.6;
       const w = rng.range(3.8, 6);
       const d = rng.range(3.8, 6);
-      const reach = Math.max(Math.abs(x), Math.abs(z));
-      if (Math.abs(x) - w / 2 < 20.8 && Math.abs(z) - d / 2 < 20.8) continue;
-      if (Math.hypot(x, z) > 68) continue;
+      const [x0, x1, z0, z1] = [x - w / 2, x + w / 2, z - d / 2, z + d / 2];
+      // The solid north-west blocks sit inside the walk grid; nothing else does.
+      const corner = x1 < OUTSKIRTS.x1 - 0.5 && z1 < OUTSKIRTS.z1 - 0.5;
+      if (!corner && x1 > WORLD.x0 - 1 && x0 < WORLD.x1 + 1 && z1 > WORLD.z0 - 1 && z0 < WORLD.z1 + 1) continue;
+      if (z1 > WATER.z0 - 1 && x1 > WATER.x0 - 2) continue; // the sea
+      if (Math.hypot(x / 1.2, z) > 94) continue;
       // keep the roads open all the way to the horizon
-      if ((z + d / 2 > -8 && z - d / 2 < 2) || (x + w / 2 > -11 && x - w / 2 < -1)) continue;
-      const back = z < -22 || x < -22;
-      const park = !back && reach < 34;
-      if (park && rng() < 0.55) {
+      if ((z1 > -8 && z0 < 2) || (z < 0 && x1 > -11 && x0 < -1)) continue;
+      const b = chunks.at(x, z);
+      if (x > WORLD.x1 && rng() < 0.65) {
         const main = rng.pick(DECOR_KINDS); // each grove favours one species
         for (let t = 0; t < 5; t++) {
           const tx = x + (rng() - 0.5) * 6.4;
           const tz = z + (rng() - 0.5) * 6.4;
-          if (Math.max(Math.abs(tx), Math.abs(tz)) < 22) continue;
+          if (tx < WORLD.x1 + 0.8) continue;
           decorTree(b, t < 3 ? main : rng.pick(DECOR_KINDS), tx, -0.1, tz, rng.range(0.7, 1.2), rng);
         }
         continue;
       }
+      const back = corner || z < WORLD.z0 || x < WORLD.x0;
+      const beyond = Math.max(WORLD.z0 - z, WORLD.x0 - x);
       let h;
       if (!back) h = rng.range(2.2, 4.4);
-      else if (reach < 34) h = rng.range(4, 8);
+      else if (corner) h = rng.range(4.5, 10);
+      else if (beyond < 14) h = rng.range(4, 8);
       else h = 8 + rng() * rng() * 22;
 
       const area = district(x, z);
@@ -186,5 +193,6 @@ export function createSkyline(materials) {
       if (h > 17 && area !== 'works') antenna(b, x + w * 0.1, h + 0.2, z, 2.4);
     }
   }
-  return b.build(materials.shared, { cast: false, receive: false });
+  // The backdrop stays visible further out than street-level detail.
+  return chunks.build(materials.shared, culler, { scale: 1.45, cast: false, receive: false });
 }

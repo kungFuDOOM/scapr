@@ -1,11 +1,14 @@
 // City plan. One world unit is one walk-grid tile; edges sit on whole numbers.
 // +x is east, +z is south. The default camera looks north-west.
 
+// Both roads run out of Downtown into the other districts. The north-south one
+// ends in a turning apron on the Harbor Row quay.
 export const EW_ROAD = { z0: -6, z1: 0 };
-export const NS_ROAD = { x0: -9, x1: -3 };
+export const NS_ROAD = { x0: -9, x1: -3, end: 30 };
 export const ROAD_Y = -0.1;
 
-export const onRoad = (x, z) => (z > EW_ROAD.z0 && z < EW_ROAD.z1) || (x > NS_ROAD.x0 && x < NS_ROAD.x1);
+export const onRoad = (x, z) =>
+  (z > EW_ROAD.z0 && z < EW_ROAD.z1) || (x > NS_ROAD.x0 && x < NS_ROAD.x1 && z < NS_ROAD.end);
 export const heightAt = (x, z) => (onRoad(x, z) ? ROAD_Y : 0);
 
 export const PLAZA = { x0: -1, z0: 2, x1: 10, z1: 10, cx: 3.5, cz: 5.5 };

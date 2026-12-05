@@ -82,5 +82,14 @@ export function createFollowCamera(target) {
     arriving = ARRIVAL;
   }
 
-  return { camera, plaza, resize, rotate, twist, zoom, reset, update, orbit, arrive };
+  /** Cut to the target with no easing, for teleports. */
+  function snap() {
+    arriving = 0;
+    Object.assign(now, goal);
+    focus.copy(target);
+    update(0);
+    camera.updateMatrixWorld();
+  }
+
+  return { camera, plaza, resize, rotate, twist, zoom, reset, snap, update, orbit, arrive };
 }

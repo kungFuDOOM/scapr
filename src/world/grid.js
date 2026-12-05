@@ -1,18 +1,25 @@
 // Walkability grid + A* pathfinding. Pure logic, no rendering.
-export const SIZE = 40; // tiles per side, 1 world unit each
-export const HALF = SIZE / 2;
+import { WORLD } from './districts.js';
+
+// 1 world unit per tile.
+export const SIZE_X = WORLD.x1 - WORLD.x0;
+export const SIZE_Z = WORLD.z1 - WORLD.z0;
+export const HALF_X = SIZE_X / 2;
+export const HALF_Z = SIZE_Z / 2;
+const CELLS = SIZE_X * SIZE_Z;
 
 const AGENT_RADIUS = 0.28;
+const SMOOTH_WINDOW = 36; // how many waypoints ahead string-pulling looks
 const STEPS = [
   [1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1],
   [1, 1, Math.SQRT2], [1, -1, Math.SQRT2], [-1, 1, Math.SQRT2], [-1, -1, Math.SQRT2],
 ];
 
 export const toCell = (x, z) => ({
-  i: Math.min(SIZE - 1, Math.max(0, Math.floor(x + HALF))),
-  j: Math.min(SIZE - 1, Math.max(0, Math.floor(z + HALF))),
+  i: Math.min(SIZE_X - 1, Math.max(0, Math.floor(x + HALF_X))),
+  j: Math.min(SIZE_Z - 1, Math.max(0, Math.floor(z + HALF_Z))),
 });
-export const cellCenter = (i, j) => ({ x: i - HALF + 0.5, z: j - HALF + 0.5 });
+export const cellCenter = (i, j) => ({ x: i - HALF_X + 0.5, z: j - HALF_Z + 0.5 });
 
 function octile(ai, aj, bi, bj) {
   const dx = Math.abs(ai - bi);
@@ -21,29 +28,35 @@ function octile(ai, aj, bi, bj) {
 }
 
 export function createGrid() {
-  const blocked = new Uint8Array(SIZE * SIZE);
-  const inside = (i, j) => i >= 0 && j >= 0 && i < SIZE && j < SIZE;
-  const walkable = (i, j) => inside(i, j) && !blocked[j * SIZE + i];
-  const walkableAt = (x, z) => walkable(Math.floor(x + HALF), Math.floor(z + HALF));
+  const blocked = new Uint8Array(CELLS);
+  const inside = (i, j) => i >= 0 && j >= 0 && i < SIZE_X && j < SIZE_Z;
+  const walkable = (i, j) => inside(i, j) && !blocked[j * SIZE_X + i];
+  const walkableAt = (x, z) => walkable(Math.floor(x + HALF_X), Math.floor(z + HALF_Z));
 
-  const soft = new Uint8Array(SIZE * SIZE); // walkable, but worth going around
+  const soft = new Uint8Array(CELLS); // walkable, but worth going around
 
   function mark(layer, test) {
-    for (let j = 0; j < SIZE; j++) {
-      for (let i = 0; i < SIZE; i++) {
-        const c = cellCenter(i, j);
-        if (test(c.x, c.z)) layer[j * SIZE + i] = 1;
+    for (let j = 0; j < SIZE_Z; j++) {
+      for (let i = 0; i < SIZE_X; i++) {
+        if (test(i - HALF_X + 0.5, j - HALF_Z + 0.5)) layer[j * SIZE_X + i] = 1;
       }
     }
   }
 
   /** Block every tile whose centre satisfies the predicate. */
   const blockWhere = (test) => mark(blocked, test);
+  /** Block the single tile holding (x, z). */
+  function blockTile(x, z) {
+    const c = toCell(x, z);
+    blocked[c.j * SIZE_X + c.i] = 1;
+  }
+  /** Block every tile whose centre lies inside the rectangle. */
+  const blockRect = (x0, z0, x1, z1) => blockWhere((x, z) => x > x0 && x < x1 && z > z0 && z < z1);
   /** Make paths prefer to avoid these tiles. */
   const penalizeWhere = (test) => mark(soft, test);
   const softAt = (x, z) => {
     const c = toCell(x, z);
-    return soft[c.j * SIZE + c.i] === 1;
+    return soft[c.j * SIZE_X + c.i] === 1;
   };
 
   /** Can a body of AGENT_RADIUS walk straight from a to b? */
@@ -71,7 +84,7 @@ export function createGrid() {
     let anchor = start;
     for (let k = 0; k < points.length; ) {
       let far = k;
-      for (let m = points.length - 1; m > k; m--) {
+      for (let m = Math.min(points.length - 1, k + SMOOTH_WINDOW); m > k; m--) {
         if (lineClear(anchor, points[m])) { far = m; break; }
       }
       anchor = points[far];
@@ -79,6 +92,50 @@ export function createGrid() {
       k = far + 1;
     }
     return out;
+  }
+
+  // Search scratch space, reused between searches. `seen` and `closed` hold the
+  // number of the search that last touched a tile.
+  const g = new Float32Array(CELLS);
+  const parent = new Int32Array(CELLS);
+  const seen = new Uint32Array(CELLS);
+  const closed = new Uint32Array(CELLS);
+  const heapK = []; // binary min-heap of tiles, ordered by estimated cost
+  const heapF = [];
+  let run = 0;
+
+  function push(k, f) {
+    let n = heapK.length;
+    while (n > 0) {
+      const up = (n - 1) >> 1;
+      if (heapF[up] <= f) break;
+      heapK[n] = heapK[up];
+      heapF[n] = heapF[up];
+      n = up;
+    }
+    heapK[n] = k;
+    heapF[n] = f;
+  }
+
+  function pop() {
+    const top = heapK[0];
+    const k = heapK.pop();
+    const f = heapF.pop();
+    const size = heapK.length;
+    if (!size) return top;
+    let n = 0;
+    for (;;) {
+      let down = n * 2 + 1;
+      if (down >= size) break;
+      if (down + 1 < size && heapF[down + 1] < heapF[down]) down++;
+      if (heapF[down] >= f) break;
+      heapK[n] = heapK[down];
+      heapF[n] = heapF[down];
+      n = down;
+    }
+    heapK[n] = k;
+    heapF[n] = f;
+    return top;
   }
 
   /**
@@ -89,33 +146,26 @@ export function createGrid() {
   function search(from, target, isGoal, exactEnd) {
     const s = toCell(from.x, from.z);
     const t = toCell(target.x, target.z);
-    const startK = s.j * SIZE + s.i;
-    const g = new Float32Array(SIZE * SIZE).fill(Infinity);
-    const parent = new Int32Array(SIZE * SIZE).fill(-1);
-    const closed = new Uint8Array(SIZE * SIZE);
+    const startK = s.j * SIZE_X + s.i;
     const h = (i, j) => Math.max(0, octile(i, j, t.i, t.j) - Math.SQRT2);
-    const distTo = (i, j) => {
-      const c = cellCenter(i, j);
-      return Math.hypot(c.x - target.x, c.z - target.z);
-    };
+    const distTo = (i, j) => Math.hypot(i - HALF_X + 0.5 - target.x, j - HALF_Z + 0.5 - target.z);
 
+    run++;
+    heapK.length = heapF.length = 0;
     g[startK] = 0;
-    // The grid is tiny, so a linear scan over the open list is fast enough.
-    const open = [{ k: startK, f: h(s.i, s.j) }];
+    parent[startK] = -1;
+    seen[startK] = run;
+    push(startK, h(s.i, s.j));
     let best = startK;
     let bestDist = distTo(s.i, s.j);
     let found = -1;
 
-    while (open.length) {
-      let m = 0;
-      for (let n = 1; n < open.length; n++) if (open[n].f < open[m].f) m = n;
-      const { k } = open[m];
-      open[m] = open[open.length - 1];
-      open.pop();
-      if (closed[k]) continue;
-      closed[k] = 1;
-      const i = k % SIZE;
-      const j = (k / SIZE) | 0;
+    while (heapK.length) {
+      const k = pop();
+      if (closed[k] === run) continue;
+      closed[k] = run;
+      const i = k % SIZE_X;
+      const j = (k / SIZE_X) | 0;
       if (isGoal(i, j)) { found = k; break; }
       const d = distTo(i, j);
       if (d < bestDist) { bestDist = d; best = k; }
@@ -125,12 +175,13 @@ export function createGrid() {
         const nj = j + dj;
         if (!walkable(ni, nj)) continue;
         if (di && dj && (!walkable(i + di, j) || !walkable(i, j + dj))) continue; // no corner cutting
-        const nk = nj * SIZE + ni;
+        const nk = nj * SIZE_X + ni;
         const ng = g[k] + cost + (soft[nk] ? 4 : 0);
-        if (ng < g[nk]) {
+        if (seen[nk] !== run || ng < g[nk]) {
+          seen[nk] = run;
           g[nk] = ng;
           parent[nk] = k;
-          open.push({ k: nk, f: ng + h(ni, nj) });
+          push(nk, ng + h(ni, nj));
         }
       }
     }
@@ -138,7 +189,7 @@ export function createGrid() {
     const end = found >= 0 ? found : best;
     const points = [];
     for (let k = end; k !== -1 && k !== startK; k = parent[k]) {
-      points.push(cellCenter(k % SIZE, (k / SIZE) | 0));
+      points.push(cellCenter(k % SIZE_X, (k / SIZE_X) | 0));
     }
     points.reverse();
     if (found >= 0 && exactEnd) {
@@ -161,5 +212,23 @@ export function createGrid() {
     return search(from, obj, (i, j) => Math.max(Math.abs(i - t.i), Math.abs(j - t.j)) === 1);
   }
 
-  return { walkable, walkableAt, blockWhere, penalizeWhere, findPath, findPathAdjacent };
+  /** (x, z) itself if walkable, otherwise the centre of the closest free tile. */
+  function nearestWalkable(x, z) {
+    if (Math.abs(x) < HALF_X && Math.abs(z) < HALF_Z && walkableAt(x, z)) return { x, z };
+    let best = null;
+    let bestDist = Infinity;
+    for (let j = 0; j < SIZE_Z; j++) {
+      for (let i = 0; i < SIZE_X; i++) {
+        if (blocked[j * SIZE_X + i]) continue;
+        const c = cellCenter(i, j);
+        const d = (c.x - x) ** 2 + (c.z - z) ** 2;
+        if (d < bestDist) { bestDist = d; best = c; }
+      }
+    }
+    return best;
+  }
+
+  return {
+    walkable, walkableAt, nearestWalkable, blockWhere, blockTile, blockRect, penalizeWhere, findPath, findPathAdjacent,
+  };
 }

@@ -29,7 +29,7 @@ export function createMaterials(textures) {
       }
       case 'shop': return unlit({ map: textures.shops[key] });
       case 'sign': {
-        const boost = key === 'billboard' ? 1.15 : 1.55;
+        const boost = key === 'billboard' || key === 'board' ? 1.15 : 1.55;
         return unlit({ map: textures.signs[key], color: new THREE.Color(boost, boost, boost) });
       }
       case 'pool': return unlit({
@@ -53,8 +53,9 @@ export function createMaterials(textures) {
     return cache.get(bucket);
   };
 
-  /** Slow flash for the rooftop beacons. */
+  /** Slow flash for the rooftop beacons, and the scrolling ticker tape. */
   function update(time) {
+    textures.signs.tape.offset.x = (time * 0.045) % 1;
     const level = time % 1.6 < 0.55 ? 1 : 0.1;
     for (const m of blinkers) m.color.setScalar(level);
   }

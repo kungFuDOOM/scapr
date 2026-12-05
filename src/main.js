@@ -14,6 +14,7 @@ import { createUI } from './ui.js';
 import { createScreens } from './screens.js';
 import { DEFAULT_APPEARANCE, loadCharacter, loadSettings } from './character.js';
 import { SPAWN } from './world/layout.js';
+import { createZones } from './zones.js';
 import { installTestHook } from './testhook.js';
 
 const container = document.getElementById('game');
@@ -92,6 +93,31 @@ function placeNameplate() {
 
 const gathering = createGathering({ player, grid: world.grid, skills, inventory, ui, floatAt });
 
+const zones = createZones((district) => ui.showBanner(district.name, district.subtitle));
+
+function walkTo(target) {
+  gathering.stop();
+  const { path, reached } = world.grid.findPath(player.position, target);
+  player.follow(path);
+  const end = reached ? target : path.at(-1);
+  if (end) marker.show(end.x, end.z);
+  return reached;
+}
+
+/** Outer-district gathering spots can be walked to, but not worked yet. */
+function visit(spot) {
+  gathering.stop();
+  const { path, reached } = spot.stand
+    ? world.grid.findPath(player.position, spot.stand)
+    : world.grid.findPathAdjacent(player.position, spot);
+  if (!reached) ui.log("You can't reach that.", 'warn');
+  player.follow(path, reached ? () => {
+    player.face(spot.x, spot.z);
+    ui.log(`${spot.name}. You can't gather this yet.`);
+  } : null);
+  if (reached) marker.show(spot.x, spot.z, 'act');
+}
+
 createInput(renderer.domElement, {
   enabled: () => screens.state === 'game',
   onRotate: view.rotate,
@@ -102,15 +128,23 @@ createInput(renderer.domElement, {
     if (!hit) return;
     if (hit.resource) {
       if (gathering.interact(hit.resource)) marker.show(hit.resource.x, hit.resource.z, 'act');
-      return;
-    }
-    gathering.stop();
-    const { path, reached } = world.grid.findPath(player.position, hit.point);
-    player.follow(path);
-    const end = reached ? hit.point : path.at(-1);
-    if (end) marker.show(end.x, end.z);
+    } else if (hit.spot) visit(hit.spot);
+    else walkTo(hit.point);
   },
 });
+
+function teleport(x, z) {
+  gathering.stop();
+  const spot = world.grid.nearestWalkable(x, z);
+  player.warp(spot.x, spot.z);
+  marker.hide();
+  view.snap();
+  world.culler.refresh();
+  world.update(0, player.position);
+  zones.reset();
+  zones.update(player.position);
+  return spot;
+}
 
 const lowQuality = () => settings.quality === 'low';
 
@@ -167,6 +201,7 @@ function onScreenChange(state, previous) {
     player.follow([]);
     marker.hide();
     ui.closePanels();
+    ui.hideBanner();
     ui.placeNameplate(null);
   }
   if (state !== 'game') return;
@@ -190,7 +225,7 @@ const screens = createScreens({
   onSettings: applyQuality,
   onChange: onScreenChange,
 });
-installTestHook({ world, player, camera: view.camera, canvas: renderer.domElement, screens });
+installTestHook({ world, player, camera: view.camera, canvas: renderer.domElement, renderer, screens, ui, zones, teleport, walkTo });
 
 let last = performance.now();
 renderer.setAnimationLoop((now) => {
@@ -202,10 +237,11 @@ renderer.setAnimationLoop((now) => {
   const playing = state === 'game';
   watchFrameRate(elapsed);
   player.update(dt);
-  world.update(dt, player.position);
+  world.update(dt, player.position, playing ? player.position : view.plaza);
   if (playing) {
     gathering.update(dt);
     marker.update(dt);
+    zones.update(player.position);
     view.update(dt);
   } else {
     view.orbit(dt);

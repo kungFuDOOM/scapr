@@ -58,6 +58,28 @@ export function createUI(root, { skills, inventory, onResetCamera, onHome }) {
   const statusFill = el('i', '', el('div', 'bar', statusBody));
   status.hidden = true;
 
+  // ---- district banner (before the panels, so an open panel draws over it)
+  const banner = el('div', 'banner', root);
+  banner.setAttribute('role', 'status');
+  const bannerCard = el('div', 'banner-card glass', banner);
+  const bannerName = el('strong', '', bannerCard);
+  el('i', '', bannerCard);
+  const bannerSub = el('span', '', bannerCard);
+  banner.addEventListener('animationend', (e) => {
+    if (e.target === banner) banner.classList.remove('show');
+  });
+
+  function showBanner(name, subtitle) {
+    bannerName.textContent = name;
+    bannerSub.textContent = subtitle;
+    banner.classList.remove('show');
+    void banner.offsetWidth; // restart the animation
+    banner.classList.add('show');
+  }
+
+  /** Drop a banner part way through, so it does not replay when the HUD returns. */
+  const hideBanner = () => banner.classList.remove('show');
+
   const floats = el('div', 'floats', root);
   const area = el('div', 'panels', root);
   const logSlot = el('div', 'slot-left', area);
@@ -295,5 +317,12 @@ export function createUI(root, { skills, inventory, onResetCamera, onHome }) {
     if (spot) nameplate.style.transform = `translate(${spot.x.toFixed(1)}px, ${spot.y.toFixed(1)}px) translate(-50%, -100%)`;
   }
 
-  return { log, setStatus, floatText, setPlayerName, placeNameplate, closePanels: closeAll };
+  /** For tests and later features: open or close a dock panel by key. */
+  const openPanel = (key, open = true) => {
+    if (!panels[key]) return false;
+    setOpen(key, open);
+    return true;
+  };
+
+  return { log, setStatus, floatText, setPlayerName, placeNameplate, showBanner, hideBanner, openPanel, closePanels: closeAll };
 }

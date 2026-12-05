@@ -5,6 +5,7 @@ import { createBatch, rngFor } from './batch.js';
 import { toCell, cellCenter } from './grid.js';
 import { FOUNTAIN, PARK, ROAD_Y, TREES, ROCKS, onRoad } from './layout.js';
 import { addParkedCars } from './cars.js';
+import { trafficLightModel } from './kit.js';
 import { DECOR_KINDS, decorTree } from './flora.js';
 import { LIGHTS, BENCHES, PLANTERS, BINS, PATH_LAMPS, SIGNPOSTS, cafeTable } from './furniture.js';
 
@@ -45,15 +46,7 @@ export function createProps(grid, materials) {
 
   function trafficLight(x, z, ry, green) {
     block(x, z);
-    b.at(x, 0, z, ry, () => {
-      b.cyl(0.07, 0.1, 2.8, 6, 0, 1.4, 0, DARK, { bucket: 'metal' });
-      b.round(0.28, 0.78, 0.24, 0.06, 0, 3.05, 0, DARK);
-      [0xff4d4d, 0xffbe3d, 0x4dffc0].forEach((hex, k) => {
-        const on = green ? k === 2 : k === 0;
-        b.box(0.13, 0.13, 0.05, 0, 3.3 - k * 0.24, 0.13, hex, { bucket: 'glow', boost: on ? 3 : 0.16 });
-      });
-      b.box(0.2, 0.26, 0.12, 0, 1.15, 0.1, AMBER);
-    });
+    b.at(x, 0, z, ry, () => trafficLightModel(b, green));
     shadow(x, z, 0.7, 0.7);
   }
 
@@ -279,7 +272,7 @@ export function createProps(grid, materials) {
   const taken = [...TREES, ...ROCKS];
   const free = (x, z, pad) =>
     !onRoad(x, z) && Math.hypot(x - fx, z - fz) > r + 1.1 && taken.every(([tx, tz]) => Math.hypot(tx - x, tz - z) > pad);
-  const lawns = [[PARK.x0 + 0.4, PARK.z0 + 0.4, 20, 20, 340], [-20, 19.6, -11.4, 24, 40], [-11.9, 9.4, -11.4, 20, 20], [20, 10.4, 25, 25, 70], [-1, 20, 20, 25, 100]];
+  const lawns = [[PARK.x0 + 0.4, PARK.z0 + 0.4, 20, 20, 340], [-20, 19.6, -11.4, 22, 24], [-11.9, 9.4, -11.4, 20, 20], [20, 16.2, 22, 22, 18], [-1, 20, 4.5, 22, 22], [11.5, 20, 20, 22, 34]];
   for (const [x0, z0, x1, z1, count] of lawns) {
     for (let k = 0; k < count; k++) {
       const x = x0 + rng() * (x1 - x0);
@@ -311,10 +304,11 @@ export function createProps(grid, materials) {
     b.at(x, 0, z, 0, () => PATH_LAMPS[style](b));
     pool(x, z, 3.2, 0x74472a);
   });
-  // scenery trees just past the walkable edge, where nobody will try to chop them
-  [[21.2, 11], [21.6, 14.5], [21.1, 18], [22, 21.6], [17, 21.4], [13.5, 22], [3, 21.3], [-0.5, 22.2],
+  // scenery trees along the district edge, where nobody will try to chop them
+  [[21.2, 11], [21.4, 12.8], [21.1, 18], [22, 21.6], [17, 21.4], [13.5, 22], [3, 21.3], [-0.5, 22.2],
     [-12.5, 21.4], [-17, 21.8], [-21.4, 16], [-21.2, 11.5], [21.3, -17], [22.4, 2.5]].forEach(([x, z], k) => {
     const tree = rngFor('edge', x, z);
+    block(x, z);
     decorTree(b, DECOR_KINDS[k % DECOR_KINDS.length], x, 0, z, tree.range(0.75, 1.05), tree);
   });
 

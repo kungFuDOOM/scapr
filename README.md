@@ -1,6 +1,8 @@
 # Scaper
 
-An original, modern-day browser MMO-lite set in a stylized low-poly city block at dusk, built with Vite and Three.js. The block has streets, crosswalks, glass towers, neon storefronts, cars, a park with choppable trees, a rock garden with minable rocks and a fountain. The city is procedural: code-generated geometry and canvas textures. The two playable characters are CC0 models by Quaternius (see [CREDITS.md](CREDITS.md)). This starter is a single-player prototype that runs entirely in the browser, with no backend.
+An original, modern-day browser MMO-lite set in a stylized low-poly city at dusk, built with Vite and Three.js. Five districts join up on foot: Downtown Core (glass towers, neon storefronts, a fountain, choppable trees and minable rocks), Harbor Row, Mill Park, Quarry Yard and Market Square. The city is procedural: code-generated geometry and canvas textures. The two playable characters are CC0 models by Quaternius (see [CREDITS.md](CREDITS.md)). This starter is a single-player prototype that runs entirely in the browser, with no backend.
+
+A banner names each district as you enter it. The trees, rocks and fishing spots outside Downtown can be walked to, but not gathered from yet.
 
 **Play:** https://kungfudoom.github.io/scapr/
 
@@ -59,6 +61,8 @@ src/
   creator-preview.js  the creator's 3D preview
   logo.js        the home screen wordmark
   camera.js      follow camera and home screen orbit
+  zones.js       reports district entry, for the banners
+  settings.js    draw distance setting, saved locally
   input.js       mouse, touch, wheel, keyboard
   marker.js      click marker
   gather.js      woodcutting and mining loop
@@ -70,8 +74,18 @@ src/
   testhook.js    test hooks
   world/
     index.js       world assembly
-    layout.js      city plan: roads, buildings, resource positions
+    districts.js   district bounds, gathering spots, landmarks
+    layout.js      downtown plan: roads, buildings, resource positions
     grid.js        walk grid and A* pathfinding
+    harbor.js      Harbor Row, the sea and fishing markers
+    park.js        Mill Park
+    quarry.js      Quarry Yard
+    marketSquare.js  Market Square, the Bank and The Exchange
+    spots.js       instanced trees and ores outside Downtown
+    kit.js         props shared by the outer districts
+    chunks.js      chunked geometry and distance culling
+    sun.js         sunlight with a shadow box that follows the player
+    groundPaint.js district ground textures
     batch.js       geometry merging helpers and the seeded city RNG
     materials.js   shared materials
     textures.js    procedural canvas textures (ground, windows, signs)

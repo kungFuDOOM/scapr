@@ -223,6 +223,12 @@ export function createPlayer(grid, materials, start = SPAWN, appearance = DEFAUL
 
   const face = (x, z) => { heading = Math.atan2(x - root.position.x, z - root.position.z); };
 
+  /** Jump straight to (x, z), dropping any path or action. */
+  function warp(x, z) {
+    follow([]);
+    root.position.set(x, heightAt(x, z), z);
+  }
+
   function update(dt) {
     let step = SPEED * dt;
     const moving = path.length > 0;
@@ -264,6 +270,7 @@ export function createPlayer(grid, materials, start = SPAWN, appearance = DEFAUL
     object: root,
     position: root.position,
     follow,
+    warp,
     face,
     setAction,
     setAppearance,

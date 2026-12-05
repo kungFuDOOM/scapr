@@ -6,14 +6,14 @@ import { EW_ROAD, NS_ROAD, PLAZA, PARK, ROCK_GARDEN, FOUNTAIN, SHOPS } from './l
 export const GROUND_EXTENT = 28; // the painted ground covers +/- this many units
 const FONT = '"Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 
-function canvas(w, h) {
+export function canvas(w, h) {
   const c = document.createElement('canvas');
   c.width = w;
   c.height = h;
   return [c, c.getContext('2d')];
 }
 
-function texture(c, { repeat = false, anisotropy = 4 } = {}) {
+export function texture(c, { repeat = false, anisotropy = 4 } = {}) {
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = anisotropy;
@@ -263,11 +263,43 @@ const SIGNS = {
   tech: { text: 'TECH LAB', neon: '#4ff0e0', icon: 'chip' },
   bank: { text: 'BANK', neon: '#ffd071', icon: 'columns' },
   gym: { text: 'GYM', neon: '#ffab2e', icon: 'dumbbell' },
+  exchange: { text: 'THE EXCHANGE', neon: '#6fe0ff', icon: 'chart' },
+  bait: { text: 'BAIT & LINE', neon: '#8ff0d8', icon: 'fish' },
+  millpark: { text: 'MILL PARK', neon: '#c6f08c', icon: 'leaf' },
+  quarry: { text: 'QUARRY YARD', neon: '#ffc65c', icon: 'peak' },
 };
 
 function drawIcon(g, icon, x, y) {
   g.beginPath();
-  if (icon === 'cup') {
+  if (icon === 'chart') {
+    g.moveTo(x - 32, y + 24);
+    g.lineTo(x - 12, y + 2);
+    g.lineTo(x + 4, y + 12);
+    g.lineTo(x + 30, y - 22);
+    g.moveTo(x + 12, y - 24);
+    g.lineTo(x + 31, y - 23);
+    g.lineTo(x + 30, y - 4);
+  } else if (icon === 'fish') {
+    g.moveTo(x - 28, y);
+    g.quadraticCurveTo(x - 4, y - 30, x + 18, y);
+    g.quadraticCurveTo(x - 4, y + 30, x - 28, y);
+    g.moveTo(x + 18, y);
+    g.lineTo(x + 34, y - 16);
+    g.lineTo(x + 34, y + 16);
+    g.closePath();
+  } else if (icon === 'leaf') {
+    g.moveTo(x - 26, y + 26);
+    g.quadraticCurveTo(x - 30, y - 28, x + 28, y - 28);
+    g.quadraticCurveTo(x + 28, y + 28, x - 26, y + 26);
+    g.lineTo(x + 8, y - 8);
+  } else if (icon === 'peak') {
+    g.moveTo(x - 34, y + 24);
+    g.lineTo(x - 10, y - 22);
+    g.lineTo(x + 4, y + 2);
+    g.lineTo(x + 14, y - 10);
+    g.lineTo(x + 34, y + 24);
+    g.closePath();
+  } else if (icon === 'cup') {
     g.moveTo(x - 24, y - 8);
     g.lineTo(x - 18, y + 24);
     g.lineTo(x + 12, y + 24);
@@ -383,6 +415,72 @@ function busAd() {
   g.font = `600 15px ${FONT}`;
   g.fillText('PARK LOOP', 64, 170);
   return texture(c);
+}
+
+// ---------------------------------------------------------------- tickers
+
+// Invented listings, matching the placeholder market panel.
+const QUOTES = [
+  ['LUMN', '84.20', 1.4], ['BREW', '23.75', -0.6], ['VOLT', '141.60', 2.1], ['PIXC', '6.318', -3.2],
+  ['MOSS', '0.482', 5.7], ['KITE', '58.04', 0.3], ['DOCK', '12.90', -1.1], ['QRRY', '33.45', 0.9],
+];
+const quoteColor = (change) => (change < 0 ? '#ff8f73' : '#6ff0c8');
+const quoteText = (change) => `${change < 0 ? '▼' : '▲'}${Math.abs(change).toFixed(1)}%`;
+
+/** The large board: a static table with little price lines. */
+function marketBoard() {
+  const [c, g] = canvas(512, 320);
+  g.fillStyle = '#0d1226';
+  g.fillRect(0, 0, 512, 320);
+  g.fillStyle = '#ffd071';
+  g.font = `800 30px ${FONT}`;
+  g.textBaseline = 'middle';
+  g.fillText('MARKET BOARD', 20, 28, 330);
+  g.font = `700 15px ${FONT}`;
+  g.fillStyle = '#8f95c4';
+  g.textAlign = 'right';
+  g.fillText('PLAY MONEY', 494, 29, 120);
+  const rng = seeded(77);
+  QUOTES.forEach(([symbol, price, change], k) => {
+    const y = 72 + k * 31;
+    g.fillStyle = k % 2 ? '#131a36' : '#182042';
+    g.fillRect(10, y - 14, 492, 29);
+    g.textAlign = 'left';
+    g.font = `800 21px ${FONT}`;
+    g.fillStyle = '#f4efff';
+    g.fillText(symbol, 22, y, 90);
+    g.fillText(price, 134, y, 90);
+    g.fillStyle = g.strokeStyle = quoteColor(change);
+    g.fillText(quoteText(change), 250, y, 100);
+    g.lineWidth = 2;
+    g.beginPath();
+    for (let n = 0; n <= 10; n++) {
+      const py = y + 8 - (n / 10) * (change < 0 ? -12 : 12) - (change < 0 ? 14 : 0) + (rng() - 0.5) * 9;
+      if (n) g.lineTo(380 + n * 11, py);
+      else g.moveTo(380, py);
+    }
+    g.stroke();
+  });
+  return texture(c);
+}
+
+/** One strip of quotes; the material scrolls it sideways. */
+function tickerTape() {
+  const [c, g] = canvas(1024, 64);
+  g.fillStyle = '#0a0e1f';
+  g.fillRect(0, 0, 1024, 64);
+  g.font = `800 28px ${FONT}`;
+  g.textBaseline = 'middle';
+  QUOTES.slice(0, 5).forEach(([symbol, price, change], k) => {
+    const x = k * 205 + 10;
+    g.fillStyle = '#f4efff';
+    g.fillText(symbol, x, 22, 90);
+    g.fillStyle = quoteColor(change);
+    g.fillText(quoteText(change), x + 94, 22, 95);
+    g.fillStyle = '#8f95c4';
+    g.fillText(price, x, 50, 150);
+  });
+  return texture(c, { repeat: true });
 }
 
 // ---------------------------------------------------------------- effects
@@ -594,5 +692,7 @@ export function createTextures() {
   const signs = Object.fromEntries(Object.keys(SIGNS).map((id) => [id, sign(id)]));
   signs.billboard = billboard();
   signs.bus = busAd();
+  signs.board = marketBoard();
+  signs.tape = tickerTape();
   return { facades, shops, signs, radial: radial(), soft: softRect() };
 }

@@ -1,0 +1,290 @@
+// Harbor Row: quay, piers, dock yard, fishing shack, the sea and fishing spots.
+import * as THREE from 'three';
+import { rngFor } from './batch.js';
+import { FISHING_SPOTS, PIERS, WATER, isWater } from './districts.js';
+
+const DARK = 0x2c2d40;
+const TIMBER = 0x8a5e46;
+const BOARD = [0xb08260, 0xa67857, 0xbb8d68, 0x9c7052];
+const STEEL = 0x747b8e;
+const AMBER = 0xeaa740;
+const CORAL = 0xd9695a;
+const BONE = 0xeee4d6;
+const HALF_PI = Math.PI / 2;
+const BOXES = [0xc9604f, 0x2f7f83, 0xe0a542, 0x4f648c, 0x8f9a86, 0x9c5a78];
+
+export function buildHarbor({ grid, chunks, kit }) {
+  grid.blockWhere(isWater);
+
+  function pier({ x0, z0, x1, z1 }) {
+    const rng = rngFor('pier', x0, z0);
+    for (let z = z0; z < z1 - 0.01; z += 0.5) {
+      chunks.at(x0, z).box(x1 - x0, 0.12, 0.45, (x0 + x1) / 2, -0.055, z + 0.25, rng.pick(BOARD), { jitter: 0.1 });
+    }
+    const b = chunks.at((x0 + x1) / 2, (z0 + z1) / 2);
+    for (const x of [x0 + 0.07, x1 - 0.07]) b.box(0.16, 0.2, z1 - z0, x, -0.13, (z0 + z1) / 2, TIMBER);
+    for (const z of [z0 + 0.07, z1 - 0.07]) b.box(x1 - x0, 0.2, 0.16, (x0 + x1) / 2, -0.14, z, TIMBER);
+    const spans = Math.ceil((x1 - x0) / 3);
+    for (let k = 0; k <= spans; k++) {
+      const x = x0 + 0.2 + (k * (x1 - x0 - 0.4)) / spans;
+      for (let z = z0 + 0.4; z <= z1; z += 2.6) b.cyl(0.13, 0.15, 1.3, 6, x, -0.65, z, 0x5f4338, { ao: 0.55 });
+    }
+  }
+  PIERS.forEach(pier);
+
+  // stone quay wall along both sea edges
+  for (let x = WATER.x0; x < 70; x += 8) {
+    chunks.at(x, 33).box(8, 0.62, 0.3, x + 4, -0.42, WATER.z0 - 0.12, 0x8d8690, { ao: 0.6, jitter: 0.08 });
+  }
+  for (let z = WATER.z0; z < 58; z += 8) {
+    chunks.at(-23, z).box(0.3, 0.62, 8, WATER.x0 + 0.1, -0.42, z + 4, 0x8d8690, { ao: 0.6, jitter: 0.08 });
+  }
+
+  // mooring bollards on the quay lip, clear of the pier mouths
+  for (let x = -21; x < 59; x += 2.5) {
+    if ((x > 5.4 && x < 10.6) || (x > 27.4 && x < 31.6)) continue;
+    grid.blockTile(x, 33.5);
+    kit.bollard(x, 33.5);
+  }
+  for (const [x, z] of [[-1.6, 47.6], [18.6, 47.6], [-1.6, 45.4], [18.6, 45.4], [44.6, 42.6], [44.6, 40.4]]) kit.bollard(x, z);
+
+  // deck lamps
+  for (const [x, z, ry] of [[6.5, 44.5, HALF_PI], [9.5, 44.5, -HALF_PI], [30.5, 34.5, -HALF_PI], [36.5, 40.5, 0]]) kit.lamp(x, z, ry);
+  for (const x of [-18.5, -10.5, -0.5, 18.5, 24.5, 36.5]) kit.lamp(x, 32.5, 0, 'curve');
+  for (const x of [-14.5, 2.5, 21.5, 34.5]) kit.bench(x, 31.5, 0, 'slat');
+  kit.bin(4.5, 31.5, 'drum');
+  kit.crossing('z', 24.2, -9, -3);
+
+  // ---- the fishing shack
+  grid.blockRect(12, 26, 17, 30);
+  kit.shadow(14.5, 28, 6.8, 5.8);
+  kit.place(14.5, 28, 0, (b) => {
+    b.box(4.6, 2.3, 3.4, 0, 1.15, -0.1, 0x5f93a6, { ao: 0.7 });
+    for (let x = -2.1; x <= 2.1; x += 0.52) b.box(0.05, 2.3, 0.04, x, 1.15, 1.63, 0x4b7c90);
+    b.prism([[-2.05, 0], [2.05, 0], [0, 1.45]], 5.1, 0, 2.3, -0.1, 0x9d5348, { ry: 0, ao: 0.75 });
+    b.box(0.95, 1.6, 0.12, -1.1, 0.8, 1.64, 0x70493a);
+    b.box(1.45, 0.85, 0.08, 0.95, 1.25, 1.64, DARK);
+    b.box(1.28, 0.7, 0.05, 0.95, 1.25, 1.69, 0xffd59a, { bucket: 'glow', boost: 1.2, ao: 0.5 });
+    b.box(1.7, 0.1, 0.4, 0.95, 0.78, 1.8, TIMBER);
+    b.box(3.3, 0.86, 0.12, 0, 2.55, 2.0, DARK);
+    b.panel(3.15, 0.79, 0, 2.55, 2.07, 'sign:bait');
+    b.cyl(0.18, 0.18, 1.1, 8, 1.6, 3.5, -0.6, 0x5a5666);
+    // rods against the wall and a hanging float
+    for (const [x, lean] of [[-2.05, 0.16], [-1.85, 0.08]]) b.cyl(0.018, 0.03, 2.5, 4, x, 1.2, 1.78, AMBER, { rz: lean });
+    b.ico(0.22, 0, 2.05, 1.5, 1.8, CORAL);
+    b.cyl(0.225, 0.225, 0.09, 10, 2.05, 1.5, 1.8, BONE);
+  });
+  kit.pool(14.5, 30.8, 4.4, 0x6e4528);
+  kit.barrels(17.5, 28.5);
+  kit.crate(11.5, 28.5);
+  kit.crate(17.5, 30.5);
+
+  // ---- net racks and a vaulted warehouse to the west
+  grid.blockRect(-20, 25, -13, 30);
+  kit.shadow(-16.5, 27.5, 9.4, 6.8);
+  kit.place(-16.5, 27.5, 0, (b) => {
+    b.box(6.6, 2.2, 4.4, 0, 1.1, 0, 0xb5765c, { ao: 0.65 });
+    const vault = new THREE.CylinderGeometry(0.5, 0.5, 4.6, 12, 1, false, HALF_PI, Math.PI);
+    vault.rotateX(HALF_PI);
+    b.add(vault, 0, 2.2, 0, 0x8e9aa8, { scale: [6.8, 2.4, 1], jitter: 0.06 });
+    for (const x of [-1.7, 1.2]) {
+      b.box(1.9, 1.7, 0.1, x, 0.85, 2.22, 0x3f5568);
+      for (let y = 0.2; y < 1.7; y += 0.28) b.box(1.9, 0.04, 0.04, x, y, 2.28, 0x6d869c);
+    }
+    b.box(0.5, 0.16, 0.14, -0.25, 2.0, 2.26, 0xffd9a0, { bucket: 'glow', boost: 2 });
+  });
+  for (const x of [-9.5, 20.5]) {
+    solidRack(x, 28.5);
+  }
+  function solidRack(x, z) {
+    grid.blockRect(x - 1.5, z - 0.5, x + 0.5, z + 0.5);
+    kit.shadow(x - 0.5, z, 2.8, 1.1);
+    kit.place(x - 0.5, z, 0, (b) => {
+      for (const dx of [-0.85, 0.85]) b.box(0.1, 1.5, 0.1, dx, 0.75, 0, TIMBER);
+      b.box(1.9, 0.08, 0.08, 0, 1.46, 0, TIMBER);
+      for (let k = -7; k <= 7; k++) b.box(0.025, 1.0, 0.025, k * 0.11, 0.92, (k % 2) * 0.03, 0x6f8f8a, { rz: 0.12 * (k % 3) });
+      for (const dx of [-0.5, 0.1, 0.62]) b.ico(0.12, 0, dx, 1.33, 0.08, dx > 0 ? AMBER : CORAL);
+    });
+  }
+
+  // ---- container stacks on the dock yard
+  const container = (b, x, y, z, hex) => {
+    b.box(4.7, 1.45, 1.8, x, y + 0.73, z, hex, { ao: 0.75, jitter: 0.04 });
+    for (let k = -2.1; k <= 2.1; k += 0.42) {
+      for (const dz of [-0.92, 0.92]) b.box(0.1, 1.25, 0.05, x + k, y + 0.73, z + dz, hex);
+    }
+    for (const dz of [-0.45, 0.45]) b.box(0.05, 1.25, 0.07, x + 2.38, y + 0.73, z + dz, BONE);
+  };
+  const stacks = [[44.5, 25, 3], [50, 25, 2], [55.5, 25, 3], [44.5, 28, 1], [55.5, 28, 2], [37, 24.5, 1]];
+  stacks.forEach(([x, z, high], k) => {
+    grid.blockRect(x - 2.5, z - 1, x + 2.5, z + 1);
+    kit.shadow(x, z, 6.4, 3.2);
+    const b = chunks.at(x, z);
+    for (let n = 0; n < high; n++) container(b, x + (n % 2) * 0.25, n * 1.47, z, BOXES[(k * 2 + n * 3) % BOXES.length]);
+  });
+  for (const [x, z] of [[40.5, 30.5], [41.5, 30.5], [48.5, 28.5], [23.5, 27.5], [24.5, 27.5], [25.5, 31.5], [0.5, 29.5], [58.5, 31.5]]) kit.crate(x, z);
+  kit.barrels(33.5, 28.5);
+  kit.barrels(49.5, 31.5);
+
+  // ---- gantry crane straddling the yard, boom out over the water
+  function gantry(x) {
+    for (const [dx, z] of [[-2, 30.5], [2, 30.5], [-2, 32.5], [2, 32.5]]) {
+      grid.blockTile(x + dx, z);
+      chunks.at(x, 31).box(0.34, 7, 0.34, x + dx, 3.5, z, AMBER, { ao: 0.6 });
+      chunks.at(x, 31).box(0.6, 0.3, 0.7, x + dx, 0.15, z, DARK);
+    }
+    const b = chunks.at(x, 31);
+    for (const z of [30.5, 32.5]) {
+      b.box(4.5, 0.36, 0.3, x, 6.9, z, AMBER);
+      b.box(4.4, 0.12, 0.12, x, 4, z, AMBER, { rz: 0.6 });
+    }
+    b.box(0.5, 0.45, 17, x, 7.35, 37, CORAL, { bucket: 'metal' });
+    b.box(0.12, 2.4, 0.12, x, 8.6, 31.5, DARK, { bucket: 'metal' });
+    for (const [z, len, rx] of [[35.5, 8.5, 1.3], [28.8, 5.8, -1.15]]) b.box(0.05, len, 0.05, x, 8.65, z, DARK, { bucket: 'metal', rx });
+    b.box(1.1, 0.9, 1.3, x, 6.45, 31.5, BONE);
+    b.box(0.9, 0.4, 0.05, x, 6.5, 32.18, 0x9fe4ff, { bucket: 'glow', boost: 1.1 });
+    b.box(0.04, 3.6, 0.04, x, 5.35, 42.5, DARK);
+    container(b, x, 2.1, 42.5, BOXES[1]);
+    b.ico(0.16, 0, x, 7.75, 45.4, 0xff3b45, { bucket: 'blink', boost: 4 });
+    kit.shadow(x, 31.5, 6, 4);
+  }
+  gantry(52);
+
+  // small jib crane on the quay
+  grid.blockTile(24.5, 32.5);
+  kit.shadow(24.5, 32.5, 1.6, 1.6);
+  kit.place(24.5, 32.5, 0, (b) => {
+    b.cyl(0.5, 0.6, 0.4, 8, 0, 0.2, 0, DARK);
+    b.cyl(0.18, 0.22, 3.2, 8, 0, 1.9, 0, CORAL, { bucket: 'metal' });
+    b.box(0.22, 0.22, 3.6, 0, 3.6, 1.2, AMBER);
+    b.box(0.1, 0.1, 2.2, 0, 2.85, 0.7, DARK, { bucket: 'metal', rx: -0.65 });
+    b.box(0.03, 1.7, 0.03, 0, 2.75, 2.85, DARK);
+    b.box(0.5, 0.45, 0.5, 0, 1.75, 2.85, 0xb08260);
+  });
+
+  // ---- moored boats and channel buoys
+  function boat(x, z, ry, hull) {
+    kit.place(x, z, ry, (b) => {
+      b.prism([[-1.9, 0.55], [1.5, 0.55], [2.5, 0.75], [1.6, -0.1], [-1.6, -0.1]], 1.5, 0, WATER.y, 0, hull, { ao: 0.7 });
+      b.box(1.62, 0.1, 3.4, 0, WATER.y + 0.55, -0.2, BONE);
+      b.box(1, 0.75, 1.1, 0, WATER.y + 0.96, -0.7, 0xf4ead8);
+      b.box(0.86, 0.3, 0.05, 0, WATER.y + 1.08, -0.13, 0x8fd8f0, { bucket: 'glow', boost: 0.9 });
+      b.cyl(0.04, 0.05, 1.7, 5, 0, WATER.y + 1.45, 0.65, STEEL, { bucket: 'metal' });
+      b.box(0.42, 0.24, 0.03, 0.22, WATER.y + 2.15, 0.65, hull);
+    });
+  }
+  boat(-9, 40, 0.3, 0xd9695a);
+  boat(-15, 47, 1.9, 0x2f7f83);
+  boat(23, 44, -0.2, 0xe0a542);
+  boat(37, 47.5, 1.4, 0x4f648c);
+  boat(58, 37, 3, 0x9c5a78);
+  for (const [x, z] of [[-5, 52], [9, 54], [26, 51], [48, 50], [-18, 38]]) {
+    const b = chunks.at(x, z);
+    b.cyl(0.28, 0.36, 0.4, 8, x, WATER.y + 0.18, z, CORAL);
+    b.cone(0.2, 0.45, 8, x, WATER.y + 0.6, z, BONE);
+    b.ico(0.09, 0, x, WATER.y + 0.9, z, 0xffbe3d, { bucket: 'blink', boost: 3 });
+  }
+  // a low breakwater closes the view to the south-east
+  const rng = rngFor('breakwater');
+  for (let x = 40; x < 76; x += 1.5) {
+    const z = 62 - (x - 40) * 0.18;
+    chunks.at(x, z).rock(rng.range(0.9, 1.4), x, WATER.y, z, rng.pick([0x77707c, 0x8d8690, 0x68616e]), { ry: rng() * 6, scale: [1, 0.7, 1] });
+  }
+}
+
+/** The animated sea surface. */
+export function createSea() {
+  const uniforms = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { time: { value: 0 } }]);
+  const geometry = new THREE.PlaneGeometry(172, 126);
+  geometry.rotateX(-HALF_PI);
+  geometry.translate(WATER.x0 + 86, WATER.y, WATER.z0 + 63);
+  const mesh = new THREE.Mesh(geometry, new THREE.ShaderMaterial({
+    uniforms,
+    fog: true,
+    vertexShader: `
+      varying vec2 vPos;
+      #include <fog_pars_vertex>
+      void main() {
+        vPos = position.xz;
+        vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+        gl_Position = projectionMatrix * mvPosition;
+        #include <fog_vertex>
+      }`,
+    fragmentShader: `
+      uniform float time;
+      varying vec2 vPos;
+      #include <fog_pars_fragment>
+      void main() {
+        vec2 p = vPos;
+        float swell = sin(p.x * 0.55 + sin(p.y * 0.31 + time * 0.4) * 2.0 + time * 0.7) * sin(p.y * 0.8 - time * 0.9);
+        float ripple = sin(p.x * 2.3 + p.y * 0.9 + time * 1.7) * sin(p.y * 2.9 - p.x * 0.7 - time * 1.2);
+        vec3 color = mix(vec3(0.025, 0.12, 0.19), vec3(0.07, 0.3, 0.37), swell * 0.5 + 0.5);
+        color += vec3(0.95, 0.52, 0.36) * smoothstep(0.55, 0.95, ripple) * 0.2;
+        color += vec3(0.35, 0.72, 0.75) * smoothstep(0.78, 0.99, swell + ripple * 0.35) * 0.25;
+        // foam along the quay
+        float edge = 1.0 - smoothstep(0.0, 0.7, vPos.y - ${WATER.z0.toFixed(1)} + sin(p.x * 3.0 + time * 1.6) * 0.18);
+        color = mix(color, vec3(0.55, 0.75, 0.76), edge * 0.45);
+        gl_FragColor = vec4(color, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+        #include <fog_fragment>
+      }`,
+  }));
+  return { mesh, update: (time) => { uniforms.time.value = time; } };
+}
+
+const RINGS = 3;
+const BUBBLES = 4;
+
+/** Rings and bubbles over every fishing spot, in two instanced meshes. */
+export function createFishingMarkers() {
+  const group = new THREE.Group();
+  const ringGeometry = new THREE.RingGeometry(0.82, 1, 20);
+  ringGeometry.rotateX(-HALF_PI);
+  const rings = new THREE.InstancedMesh(
+    ringGeometry,
+    new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }),
+    FISHING_SPOTS.length * RINGS,
+  );
+  const bubbles = new THREE.InstancedMesh(
+    new THREE.IcosahedronGeometry(0.07, 0),
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(0xd8fbff).multiplyScalar(1.3) }),
+    FISHING_SPOTS.length * BUBBLES,
+  );
+  group.add(rings, bubbles);
+
+  const dummy = new THREE.Object3D();
+  const tint = new THREE.Color();
+  const BASE = new THREE.Color(0x9ff4ee);
+
+  function update(time) {
+    if (!group.visible) return;
+    for (let s = 0; s < FISHING_SPOTS.length; s++) {
+      const { x, z } = FISHING_SPOTS[s];
+      for (let k = 0; k < RINGS; k++) {
+        const t = (time * 0.55 + k / RINGS + s * 0.17) % 1;
+        const n = s * RINGS + k;
+        dummy.position.set(x, WATER.y + 0.03 + k * 0.004, z);
+        dummy.scale.setScalar(0.12 + t * 0.62);
+        dummy.updateMatrix();
+        rings.setMatrixAt(n, dummy.matrix);
+        rings.setColorAt(n, tint.copy(BASE).multiplyScalar((1 - t) * 1.1));
+      }
+      for (let k = 0; k < BUBBLES; k++) {
+        const t = (time * 0.9 + k * 0.27 + s * 0.31) % 1;
+        const a = k * 2.4 + s;
+        dummy.position.set(x + Math.cos(a) * 0.22, WATER.y + Math.sin(t * Math.PI) * 0.34, z + Math.sin(a) * 0.22);
+        dummy.scale.setScalar(0.5 + Math.sin(t * Math.PI) * 0.7);
+        dummy.updateMatrix();
+        bubbles.setMatrixAt(s * BUBBLES + k, dummy.matrix);
+      }
+    }
+    rings.instanceMatrix.needsUpdate = bubbles.instanceMatrix.needsUpdate = true;
+    rings.instanceColor.needsUpdate = true;
+  }
+  update(0);
+  rings.computeBoundingSphere();
+  bubbles.computeBoundingSphere();
+
+  return { group, update };
+}

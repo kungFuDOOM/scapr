@@ -11,6 +11,12 @@ import { createInteractions } from './interactions.js';
 import { createSkills } from './skills.js';
 import { createInventory } from './inventory.js';
 import { createBank } from './bank.js';
+import { createBankPanel } from './bankPanel.js';
+import { createExchangePanel, EXCHANGE_NOTICE } from './exchangePanel.js';
+import { createNPCs } from './npc/system.js';
+import { createDialog } from './dialog/box.js';
+import { DIALOGS } from './dialog/trees.js';
+import { createQuests } from './quests/system.js';
 import { createGathering } from './gather/system.js';
 import { createLifecycle } from './gather/lifecycle.js';
 import { log } from './messages.js';
@@ -71,9 +77,14 @@ let postfx = null; // created by applyQuality
 let bloomTooSlow = false;
 const skills = createSkills();
 const inventory = createInventory();
-const bank = createBank();
-const ui = createUI(hud, { skills, inventory, onHome: () => screens.show('home') });
+const bank = createBank(inventory);
+const quests = createQuests({ inventory, skills });
+const ui = createUI(hud, { skills, inventory, quests, onHome: () => screens.show('home') });
 ui.setPlayerName(appearance.name);
+quests.onAnnounce((title, name, reward) => {
+  ui.showBanner(title, name);
+  if (reward) ui.toast(reward, 'good');
+});
 
 const projected = new THREE.Vector3();
 /** CSS-pixel position of a world point, as seen by the camera. */
@@ -118,8 +129,62 @@ function gather(node) {
 }
 
 const menu = createContextMenu(hud);
+
+// ---- townsfolk, conversations and the bigger windows
+
+const npcs = createNPCs({ world, player, marker });
+const dialog = createDialog(hud, {
+  player,
+  npcs,
+  context: {
+    quests,
+    inventory,
+    get player() { return appearance.name; },
+    openBank: () => openBank(),
+  },
+  onOpen: clearScreen,
+});
+const bankPanel = createBankPanel(hud, { bank, inventory, onOpen: clearScreen });
+const exchangePanel = createExchangePanel(hud, { market: ui.market, onOpen: clearScreen });
+
+/** Put away whatever would sit under, or fight with, a conversation or window. */
+function clearScreen() {
+  menu.close();
+  gathering.stop();
+  ui.closePanels();
+}
+
+function closeOverlays() {
+  dialog.close();
+  bankPanel.close();
+  exchangePanel.close();
+}
+
+function openBank() {
+  closeOverlays();
+  player.follow([]); // walking off is what shuts it again
+  bankPanel.open();
+}
+
+function openExchange() {
+  closeOverlays();
+  log(EXCHANGE_NOTICE);
+  exchangePanel.open();
+}
+
+/** Walk up to an NPC, who waits, then call `arrived`. */
+function visit(npc, arrived) {
+  closeOverlays();
+  gathering.stop();
+  return npcs.visit(npc, arrived);
+}
+
+const talk = (npc) => visit(npc, () => dialog.open(npc, DIALOGS[npc.id]));
+npcs.register({ talk, bank: (npc) => visit(npc, openBank) });
+
 const interactions = createInteractions({
   world, camera: view.camera, canvas: renderer.domElement, player, ui, menu, marker, walkTo, gather, gathering,
+  openBank, openExchange,
 });
 
 createInput(renderer.domElement, {
@@ -128,15 +193,24 @@ createInput(renderer.domElement, {
   onTwist: view.twist,
   onZoom: view.zoom,
   onPress: menu.close,
-  onTap: interactions.tap,
-  onContext: interactions.context,
+  // A tap outside a conversation only ends it; dragging the camera leaves it be.
+  onTap(x, y) {
+    if (!dialog.close()) interactions.tap(x, y);
+  },
+  onContext(x, y, touch) {
+    dialog.close();
+    interactions.context(x, y, touch);
+  },
 });
 
 const minimap = createMinimap(ui.corner, {
   world,
   player,
   view,
-  onPress: menu.close,
+  onPress() {
+    dialog.close();
+    return menu.close();
+  },
   onWalk: (x, z) => walkTo(world.grid.nearestWalkable(x, z)),
   onNorth: () => {
     menu.close();
@@ -146,6 +220,7 @@ const minimap = createMinimap(ui.corner, {
 
 function teleport(x, z) {
   menu.close();
+  closeOverlays();
   gathering.stop();
   const spot = world.grid.nearestWalkable(x, z);
   player.warp(spot.x, spot.z);
@@ -211,6 +286,7 @@ function onScreenChange(state, previous) {
   if (previous === 'game') {
     // Stop where we stand; skills, bag and position are all kept.
     menu.close();
+    closeOverlays();
     gathering.stop();
     player.follow([]);
     marker.hide();
@@ -243,6 +319,7 @@ const screens = createScreens({
 installTestHook({
   world, player, camera: view.camera, canvas: renderer.domElement, renderer, screens, ui, zones, teleport, walkTo,
   gather, gathering, lifecycle, skills, inventory, bank, menu, interactions, view, minimap,
+  npcs, dialog, talk, quests, bankPanel, openBank, exchangePanel, openExchange,
 });
 
 let last = performance.now();
@@ -257,7 +334,10 @@ renderer.setAnimationLoop((now) => {
   player.update(dt);
   world.update(dt, player.position, playing ? player.position : view.plaza);
   lifecycle.update(dt);
+  npcs.update(dt, playing ? player.position : view.plaza);
   if (playing) {
+    dialog.update();
+    if (player.moving) bankPanel.close(); // walked away from the counter
     gathering.update(dt);
     marker.update(dt);
     zones.update(player.position);

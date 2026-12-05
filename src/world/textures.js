@@ -264,6 +264,7 @@ const SIGNS = {
   tech: { text: 'TECH LAB', neon: '#4ff0e0', icon: 'chip' },
   bank: { text: 'BANK', neon: '#ffd071', icon: 'columns' },
   gym: { text: 'GYM', neon: '#ffab2e', icon: 'dumbbell' },
+  cashcorner: { text: 'CASH CORNER', neon: '#8ff0a8', icon: 'chart' },
   exchange: { text: 'THE EXCHANGE', neon: '#6fe0ff', icon: 'chart' },
   bait: { text: 'BAIT & LINE', neon: '#8ff0d8', icon: 'fish' },
   millpark: { text: 'MILL PARK', neon: '#c6f08c', icon: 'leaf' },

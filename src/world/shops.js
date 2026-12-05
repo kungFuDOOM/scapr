@@ -26,7 +26,7 @@ function storefront(b, spec, w, d, { bays = 4, frame = DARK, transom = true } = 
 
   const signW = Math.min(w - 0.4, 4.4);
   b.box(signW + 0.18, signW / 4 + 0.16, 0.16, 0, G + 0.42, f + 0.08, DARK);
-  b.panel(signW, signW / 4, 0, G + 0.42, f + 0.17, `sign:${spec.id}`);
+  b.panel(signW, signW / 4, 0, G + 0.42, f + 0.17, `sign:${spec.sign ?? spec.id}`);
 
   for (const side of [-1, 1]) {
     b.box(0.08, 1.5, d - 1.5, side * (w / 2 + 0.01), 1.25, -0.15, DARK);

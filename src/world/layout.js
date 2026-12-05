@@ -21,7 +21,8 @@ export const SPAWN = { x: 2.5, z: 4.5 };
 export const SHOPS = [
   { id: 'coffee', x0: -1, z0: -13, w: 5, d: 5, h: 5.8, upper: 'facade4', tint: 0xffe8da, trim: 0x8a4f45, awning: [0xe07a5f, 0xf3e5d3] },
   { id: 'tech', x0: 5, z0: -13, w: 6, d: 5, h: 7.2, upper: 'facade6', tint: 0xdfe8ff, trim: 0x2b3448, awning: [0x2f8f94, 0x246d75] },
-  { id: 'bank', x0: 12, z0: -13, w: 6, d: 5, h: 6.4, upper: 'facade3', tint: 0xf3e6d0, trim: 0xcdbfa8, awning: [0x2d3a5c, 0x3d5078] },
+  // `id` picks the design (a pale temple front); it trades as Cash Corner
+  { id: 'bank', sign: 'cashcorner', x0: 12, z0: -13, w: 6, d: 5, h: 6.4, upper: 'facade3', tint: 0xf3e6d0, trim: 0xcdbfa8, awning: [0x2d3a5c, 0x3d5078] },
   { id: 'gym', x0: -18, z0: -13, w: 7, d: 5, h: 6.2, upper: 'facade5', tint: 0xd8dde2, trim: 0x30333f, awning: [0xe9a23b, 0x30333f] },
 ];
 

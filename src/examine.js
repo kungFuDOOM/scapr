@@ -20,11 +20,12 @@ export const NODE_EXAMINE = {
 export const LANDMARK_EXAMINE = {
   bank: 'Columns, a dome and a queue rope. Your money would feel very important in here.',
   exchange: 'The Exchange. Numbers go up, numbers go down, someone shouts "fundamentals".',
-  'quote-board': 'A public price board. Every figure on it is play money, which is a relief.',
+  'quote-board': 'A public market board. Every figure on it is play money, which is a relief.',
+  'bank-door': 'Heavy brass doors, polished daily by someone who takes it very personally.',
   'clock-post': 'A square clock. Both faces agree, which is more than most committees manage.',
   'shop-coffee': 'A coffee house with a giant rooftop cup. Subtlety was not on the menu.',
   'shop-tech': 'Tech Lab. They will fix your screen and judge your cable drawer.',
-  'shop-bank': 'A pocket-sized bank branch. One teller window, permanently "back in five".',
+  'shop-bank': 'Cash Corner: money advice from one window, permanently "back in five".',
   'shop-gym': 'A gym with a climbing wall outside, for people who find stairs too easy.',
   fountain: 'The old fountain. It accepts coins and grants roughly nothing.',
   'food-cart': 'A food cart. The special is whatever did not sell yesterday, reimagined.',
@@ -55,7 +56,7 @@ export const GROUND = {
   city: { name: 'Ground', examine: 'Solid ground. An underrated feature.' },
 };
 
-/** Placeholder townsfolk ids, ready for the NPCs themselves. */
+/** Townsfolk, by NPC id (npc/data.js); the spare lines await more of them. */
 export const NPC_EXAMINE = {
   'npc:guide': 'A local guide with a lanyard and an alarming amount of enthusiasm.',
   'npc:teller': 'A bank teller who has heard every "can I have a free sample" joke twice.',
@@ -64,5 +65,7 @@ export const NPC_EXAMINE = {
   'npc:ranger': 'A park ranger on first-name terms with several squirrels.',
   'npc:foreman': 'A foreman whose hi-vis jacket can be seen from low orbit.',
   'npc:barista': 'A barista who will spell your name wrong with total confidence.',
+  'npc:dockhand': 'A dock worker in hi-vis who can tie nine knots and untie two.',
+  'npc:banker': 'A banker in a very pressed suit. Even the tie looks like it earns interest.',
   'npc:vendor': 'A stallholder. Everything is "last one", including the other nine.',
 };

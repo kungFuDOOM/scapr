@@ -8,7 +8,7 @@ import { BANK, EXCHANGE, PIERS } from './districts.js';
 const on = ({ x0, z0, w, d }, y1, y0 = 0) => [x0, y0, z0, x0 + w, y1, z0 + d];
 const deck = ({ x0, z0, x1, z1 }) => [x0, -0.2, z0, x1, 0.06, z1];
 
-const SHOP_NAMES = { coffee: 'Coffee house', tech: 'Tech Lab', bank: 'Pocket bank', gym: 'Gym' };
+const SHOP_NAMES = { coffee: 'Coffee house', tech: 'Tech Lab', bank: 'Cash Corner', gym: 'Gym' };
 
 const prop = (id, name, boxes, extra) => ({ id, name, kind: 'prop', boxes, ...extra });
 const place = (id, name, boxes, extra) => ({ id, name, kind: 'landmark', boxes, ...extra });
@@ -20,13 +20,17 @@ const place = (id, name, boxes, extra) => ({ id, name, kind: 'landmark', boxes, 
 export const LANDMARKS = [
   // ---- Market Square
   place('bank', 'Bank', [on(BANK, 7.4), [7, 7.4, -47, 12, 10.8, -42]], {
-    building: true, approach: BANK.entrance, actions: [{ id: 'visit-bank', verb: 'Visit' }],
+    building: true, approach: BANK.entrance, actions: [{ id: 'bank', verb: 'Bank' }],
+  }),
+  // the doors stand just proud of the building's volume, between the columns
+  prop('bank-door', 'Bank doors', [[8.35, 0, -40.1, 10.65, 3.1, -39.85]], {
+    building: true, approach: BANK.entrance, actions: [{ id: 'bank', verb: 'Bank' }],
   }),
   place('exchange', 'The Exchange', [on(EXCHANGE, 9.4), [-25, 9.4, -47, -16, 14, -41]], {
-    building: true, approach: EXCHANGE.entrance, actions: [{ id: 'read-quotes', verb: 'Check prices at' }],
+    building: true, approach: EXCHANGE.entrance, actions: [{ id: 'exchange', verb: 'Visit' }],
   }),
-  prop('quote-board', 'Exchange sign', [[-29.8, 0, -39, -26.2, 3.45, -38]], {
-    approach: { x: -28.5, z: -36.5 }, actions: [{ id: 'read-quotes', verb: 'Read' }],
+  prop('quote-board', 'Market board', [[-29.8, 0, -39, -26.2, 3.45, -38]], {
+    approach: { x: -28.5, z: -36.5 }, actions: [{ id: 'exchange', verb: 'Read' }],
   }),
   prop('clock-post', 'Square clock', [[17, 0, -39, 18, 4.8, -38]]),
 

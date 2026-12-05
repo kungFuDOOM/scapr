@@ -104,6 +104,7 @@ export const ICONS = {
   bag: line('<path d="M6 9.500A6 6 0 0 1 12 4a6 6 0 0 1 6 5.500V18a3 3 0 0 1-3 3H9a3 3 0 0 1-3-3Z"/><path d="M9 21v-6h6v6M9.500 9h5"/>'),
   market: line('<path d="m3.500 16.500 5.500-6 4 3.500 7-8"/><path d="M15 6h5v5M4 21h16"/>'),
   log: line('<path d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8l-5 4v-4H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z"/><path d="M8 10h8M8 13h5"/>'),
+  quests: line('<path d="M7 4h11v13a3 3 0 0 1-3 3H6"/><path d="M7 4a2 2 0 0 0-2 2v2h2M6 20a2 2 0 0 1-2-2v-1h8v1a2 2 0 0 0 3 2"/><path d="M10 9h5M10 12.500h5"/>'),
   close: line('<path d="m7 7 10 10M17 7 7 17"/>', 2.4),
   lock: line('<rect x="6" y="11" width="12" height="9" rx="2"/><path d="M9 11V8a3 3 0 0 1 6 0v3"/>'),
   // north is up: the minimap turns the whole mark with the camera

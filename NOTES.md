@@ -54,3 +54,14 @@ Replaces chunk 1's runtime-spot notes: `resources.js`, `gather.js`, `visit()`, `
 - **Input**: click or tap walks to `grid.nearestWalkable`. Compass calls `view.reset(0)` (north-up); the game still arrives facing north-west. `view.yaw` is new.
 - **Layout**: right-hand panels start below the map (landscape phones: left of it); portrait status chip sits left.
 - **QA**: `minimapPoint(x, z)`, `minimapWorld(px, py)`, `minimap` (state), `minimapImage()`, `cameraYaw`, `rotateCamera(rad)`, `faceNorth()`.
+
+## Chunk 5: NPCs, dialog, quest, bank, Exchange
+
+- **NPCs**: data in `npc/data.js` (`npc:barista|dockhand|ranger|banker`, home, radius, appearance, outfit); `npc/system.js` strolls, culls (static past 34 tiles, hidden past draw distance) and registers the entities (`talk`, banker also `bank`). `npc/outfits.js` fits accessories to the CC0 model's `Torso`/`Hips`/`Head` bones, sized from the skin. `visit(npc, fn)` walks over and holds them.
+- **Player**: `follow(path, arrived, cancelled)`.
+- **Dialog**: trees in `dialog/trees.js` (`{start, nodes:{text, next?, choices?:[{label, to?, run?, when?}]}}`, `'start'` returns to the opening); UI `dialog/box.js`. Ends on Escape, outside tap or walking away.
+- **Quests**: `quests/data.js` (`locked` = coming soon), `quests/system.js` (`new|active|done`, saved in `scaper.quests`; progress read from the bag), `quests/panel.js` fills the new Quests dock tab.
+- **Bank**: `bank.js` `deposit/withdraw/depositAll` (200 stacks, `scaper.bank`); `inventory.take(id, n, slot)`; `bankPanel.js`. Opened by `bank` actions (building, `bank-door`, banker).
+- **Exchange**: `exchangePanel.js`, notice plus faux ticker from the shared `ui.market`; `exchange` action on the building and `quote-board`. Windows come from `windows.js`; DOM helpers are in `dom.js`.
+- The Downtown shop (still id `shop-bank`) now trades as Cash Corner (`SHOPS[].sign`). `visit-bank` and `read-quotes` are gone.
+- **QA**: `npcs`, `freezeNPCs`, `talkTo(id, {instant})`, `dialog`, `dialogContinue`, `dialogChoose`, `closeDialog`, `quests`, `startQuest`, `completeQuest`, `resetQuests`, `showQuest(id)`, `openBank`, `closeBank`, `bankPanel`, `setBankQuantity`, `bankDeposit`, `bankWithdraw`, `bankDepositAll`, `clearBank`, `openExchange`, `closeExchange`, `exchangeOpen`.

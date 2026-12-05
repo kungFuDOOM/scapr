@@ -65,8 +65,29 @@ export function createInventory() {
     return entry;
   }
 
+  /**
+   * Take up to `n` of `id` out of the bag, from slot `first` if it holds that
+   * item and then in slot order; returns how many came out.
+   */
+  function take(id, n = 1, first = -1) {
+    n = Math.floor(n);
+    let taken = 0;
+    for (let k = -1; k < SLOTS && taken < n; k++) {
+      const index = k < 0 ? first : k;
+      const entry = slots[index];
+      if (!entry || entry.id !== id) continue;
+      const amount = Math.min(entry.qty, n - taken);
+      entry.qty -= amount;
+      taken += amount;
+      if (!entry.qty) slots[index] = null;
+    }
+    if (taken) changed();
+    return taken;
+  }
+
   return {
     slots,
+    take,
     count,
     isFull,
     canAdd,

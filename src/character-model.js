@@ -58,6 +58,29 @@ export function findNode(root, name) {
   return found;
 }
 
+/** World positions of `node` at even steps through `clip`. */
+export function trace(model, mixer, clip, node, steps = 48) {
+  const action = mixer.clipAction(clip).play();
+  const points = [];
+  for (let i = 0; i < steps; i++) {
+    action.time = (i / steps) * clip.duration;
+    mixer.update(0);
+    model.updateMatrixWorld(true);
+    points.push(node.getWorldPosition(new THREE.Vector3()));
+  }
+  action.stop();
+  return points;
+}
+
+/**
+ * Ground speed a gait clip was drawn for: the left foot's reach over the share of
+ * the cycle it is planted. Stop other clips first.
+ */
+export function gaitPace(model, mixer, gait, planted) {
+  const z = trace(model, mixer, gait, findNode(model, 'Foot.L')).map((p) => p.z);
+  return (Math.max(...z) - Math.min(...z)) / (gait.duration * planted);
+}
+
 /** Match clips by suffix, so "HumanArmature|Man_Walk" answers to "Walk". */
 function findClip(clips, name) {
   const clip = clips.find((c) => new RegExp(`(^|[|_])${name}$`, 'i').test(c.name));

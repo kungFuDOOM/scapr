@@ -1,7 +1,7 @@
 // The player: a rigged glTF character, path following and animation.
 import * as THREE from 'three';
 import { ConvexGeometry } from 'three/examples/jsm/geometries/ConvexGeometry.js';
-import { createCharacterModel, findNode, MODELS } from './character-model.js';
+import { createCharacterModel, findNode, gaitPace, trace, MODELS } from './character-model.js';
 import { DEFAULT_APPEARANCE } from './character.js';
 import { createBatch } from './world/batch.js';
 import { heightAt, SPAWN } from './world/layout.js';
@@ -90,25 +90,11 @@ function buildNet(materials) {
 const SWUNG = new Set(['axe', 'pickaxe']);
 
 /** Soft contact shadow, so the feet always read as grounded. */
-function buildBlobShadow(materials) {
+export function buildBlobShadow(materials) {
   const b = createBatch();
   b.decal(0.9, 0.9, 0, 0.012, 0, 0x090714, 'ao:round');
   b.decal(0.5, 0.5, 0, 0.0135, 0, 0x090714, 'ao:round');
   return b.build(materials.shared);
-}
-
-/** World positions of `node` at even steps through `clip`. */
-function trace(model, mixer, clip, node, steps = 48) {
-  const action = mixer.clipAction(clip).play();
-  const points = [];
-  for (let i = 0; i < steps; i++) {
-    action.time = (i / steps) * clip.duration;
-    mixer.update(0);
-    model.updateMatrixWorld(true);
-    points.push(node.getWorldPosition(new THREE.Vector3()));
-  }
-  action.stop();
-  return points;
 }
 
 /** Put a tool in the right fist: haft out past the thumb, blade past the knuckles. */
@@ -135,17 +121,11 @@ function grip(model, tool) {
 function createRig({ model, mixer, clip }, tools) {
   mixer.stopAllAction(); // measurements need one clip at a time
 
-  /** Ground speed a gait clip was drawn for: the foot's reach over its time planted. */
-  const foot = findNode(model, 'Foot.L');
-  const pace = (gait, planted) => {
-    const z = trace(model, mixer, gait, foot).map((p) => p.z);
-    return (Math.max(...z) - Math.min(...z)) / (gait.duration * planted);
-  };
   let gait = clip('Walk');
-  let rate = SPEED / pace(gait, 0.55);
+  let rate = SPEED / gaitPace(model, mixer, gait, 0.55);
   if (rate > MAX_WALK_RATE) {
     gait = clip('Run');
-    rate = SPEED / pace(gait, 0.4);
+    rate = SPEED / gaitPace(model, mixer, gait, 0.4);
   }
 
   /** Where in a swing clip the blow lands: just after the hand moves fastest. */
@@ -208,6 +188,7 @@ export function createPlayer(grid, materials, start = SPAWN, appearance = DEFAUL
   let latest = 0; // so that only the newest requested appearance is applied
   let path = [];
   let onArrive = null;
+  let onCancel = null; // told if the pending arrival is dropped for something else
   let action = null; // 'axe' | 'pickaxe' | 'rod' | 'net' while gathering
   let heading = Math.PI / 5;
   let clock = 0; // seconds since the current swing rhythm began
@@ -246,10 +227,17 @@ export function createPlayer(grid, materials, start = SPAWN, appearance = DEFAUL
     clock = 0;
   }
 
-  function follow(points, arrived = null) {
+  /**
+   * Walk the points, then call `arrived`. If another walk (or a warp) replaces
+   * this one first, `cancelled` is called instead.
+   */
+  function follow(points, arrived = null, cancelled = null) {
+    const dropped = onCancel;
     setAction(null);
     path = points.slice();
     onArrive = arrived;
+    onCancel = cancelled;
+    dropped?.();
   }
 
   const face = (x, z) => { heading = Math.atan2(x - root.position.x, z - root.position.z); };
@@ -282,7 +270,7 @@ export function createPlayer(grid, materials, start = SPAWN, appearance = DEFAUL
     }
     if (!path.length && onArrive) {
       const done = onArrive;
-      onArrive = null;
+      onArrive = onCancel = null;
       done();
     }
     // Step up and down the curbs.

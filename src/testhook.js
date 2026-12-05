@@ -8,11 +8,13 @@ import { SKILLS } from './skills.js';
 import { SLOTS } from './inventory.js';
 import { ITEMS } from './items.js';
 import { history, log } from './messages.js';
+import { DIALOGS } from './dialog/trees.js';
 import { getDrawDistance, setDrawDistance } from './settings.js';
 
 export function installTestHook({
   world, player, camera, canvas, renderer, screens, ui, zones, teleport, walkTo,
   gather, gathering, lifecycle, skills, inventory, bank, menu, interactions, view, minimap,
+  npcs, dialog, talk, quests, bankPanel, openBank, exchangePanel, openExchange,
 }) {
   const point = new THREE.Vector3();
   const distance = (n) => Math.hypot(n.x - player.position.x, n.z - player.position.z);
@@ -217,6 +219,78 @@ export function installTestHook({
     clearBag: inventory.clear,
     get bank() { return { ...bank.items }; },
     bankAdjust: bank.adjust,
+    /** Move items as the panel would; each returns how many moved. */
+    bankDeposit: (itemId, n = 1) => bank.deposit(itemId, n),
+    bankWithdraw: (itemId, n = 1) => bank.withdraw(itemId, n),
+    bankDepositAll: bank.depositAll,
+    clearBank() {
+      for (const id of Object.keys(bank.items)) bank.adjust(id, -bank.countOf(id));
+    },
+    /** Open the bank window at once, wherever the player is. */
+    openBank() {
+      openBank();
+      return bankPanel.state;
+    },
+    closeBank: bankPanel.close,
+    /** { open, quantity: 1 | 5 | 'all', items } */
+    get bankPanel() { return bankPanel.state; },
+    /** 1, 5 or 'all' */
+    setBankQuantity: bankPanel.setQuantity,
+    openExchange,
+    closeExchange: exchangePanel.close,
+    get exchangeOpen() { return exchangePanel.isOpen; },
+
+    // ---- townsfolk and conversations
+    get npcs() {
+      return npcs.list.map((n) => ({
+        id: n.id, name: n.name, district: n.def.district, x: n.position.x, z: n.position.z,
+        home: { ...n.home }, radius: n.def.radius, moving: n.moving, talking: n.talking, held: n.held,
+        loaded: Boolean(n.character), visible: n.root.visible,
+      }));
+    },
+    /** Hold everyone still (true) or let them potter again (false). */
+    freezeNPCs: npcs.freeze,
+    /**
+     * As if "Talk-to" was chosen ('npc:ranger' or 'ranger'): walk over, then the
+     * dialog opens. `instant: true` teleports beside them and opens it now.
+     */
+    talkTo(id, { instant = false } = {}) {
+      const npc = npcs.get(id);
+      if (!npc || screens.state !== 'game') return false;
+      if (!instant) return talk(npc);
+      const { x, z } = npc.position;
+      const beside = [[0, 1.3], [1.3, 0], [-1.3, 0], [1, 1], [-1, 1], [0, -1.3]]
+        .map(([dx, dz]) => ({ x: x + dx, z: z + dz }))
+        .find((p) => world.grid.walkableAt(p.x, p.z)) ?? { x, z };
+      teleport(beside.x, beside.z);
+      player.face(x, z);
+      dialog.open(npc, DIALOGS[npc.id]);
+      return true;
+    },
+    /** { open, npc, name, node, text, choices: [label], canContinue, rect } */
+    get dialog() { return dialog.state; },
+    dialogContinue: dialog.advance,
+    /** Pick a reply by index or exact label. */
+    dialogChoose(key) {
+      return dialog.choose(typeof key === 'number' ? key : dialog.state.choices.indexOf(key));
+    },
+    closeDialog: dialog.close,
+
+    // ---- quests
+    /** { id: { name, status: 'new'|'active'|'done', progress, need, ready } } */
+    get quests() {
+      return Object.fromEntries(quests.list.filter((q) => !q.locked).map((q) => [q.id, {
+        name: q.name, status: quests.status(q.id), progress: quests.progress(q.id), need: q.need.qty, ready: quests.ready(q.id),
+      }]));
+    },
+    startQuest: quests.start,
+    completeQuest: quests.complete,
+    resetQuests: quests.reset,
+    /** Open the Quests panel with one entry expanded. */
+    showQuest(id) {
+      ui.openPanel('quests');
+      ui.questList.expand(id);
+    },
     get skills() { return Object.fromEntries(SKILLS.map((s) => [s.id, skills.get(s.id)])); },
     setLevel: skills.setLevel,
     /** Message texts, oldest first. */

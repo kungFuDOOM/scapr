@@ -6,9 +6,9 @@ import { log } from './messages.js';
 import { districtAt, isWater } from './world/districts.js';
 import { onRoad } from './world/layout.js';
 
-const BANK_CLOSED = 'The counters are still being fitted. Banking opens soon.';
-
-export function createInteractions({ world, camera, canvas, player, ui, menu, marker, walkTo, gather, gathering }) {
+export function createInteractions({
+  world, camera, canvas, player, ui, menu, marker, walkTo, gather, gathering, openBank, openExchange,
+}) {
   const { entities, grid } = world;
   const ndc = new THREE.Vector2();
   const projected = new THREE.Vector3();
@@ -31,8 +31,8 @@ export function createInteractions({ world, camera, canvas, player, ui, menu, ma
   }
 
   entities.handle('gather', (entity) => gather(entity.node));
-  entities.handle('visit-bank', (entity) => approach(entity, () => log(BANK_CLOSED)));
-  entities.handle('read-quotes', (entity) => approach(entity, () => ui.openPanel('market')));
+  entities.handle('bank', (entity) => approach(entity, openBank));
+  entities.handle('exchange', (entity) => approach(entity, openExchange));
 
   function groundAt({ x, z }) {
     if (isWater(x, z)) return GROUND.water;

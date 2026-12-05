@@ -4,37 +4,17 @@ import { SLOTS } from './inventory.js';
 import { ITEMS } from './items.js';
 import { LOG_LIMIT, history, log, onMessage } from './messages.js';
 import { createMarket } from './market.js';
+import { createQuestList } from './quests/panel.js';
+import { button, el, icon } from './dom.js';
 import { ICONS } from './icons.js';
 
 const FEED_LINES = 4;
 const COMPACT = '(max-width: 860px), (max-height: 520px)'; // keep in step with style.css
 
-function el(tag, className, parent, text) {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined) node.textContent = text;
-  parent?.append(node);
-  return node;
-}
-
-/** `name` is a key of ICONS; the markup is static. */
-function icon(name, parent, className = 'icon') {
-  const node = el('span', className, parent);
-  node.innerHTML = ICONS[name];
-  return node;
-}
-
-function button(className, parent, text, onClick) {
-  const b = el('button', className, parent, text);
-  b.type = 'button';
-  b.addEventListener('click', onClick);
-  return b;
-}
-
 const number = new Intl.NumberFormat('en-US');
 const compact = new Intl.NumberFormat('en-US', { notation: 'compact' });
 
-export function createUI(root, { skills, inventory, onHome }) {
+export function createUI(root, { skills, inventory, quests, onHome }) {
   const query = window.matchMedia(COMPACT);
 
   // Follows the player's head. First in the HUD, so everything else covers it.
@@ -168,20 +148,26 @@ export function createUI(root, { skills, inventory, onHome }) {
         slot.dataset.item = key;
         slot.innerHTML = entry ? ICONS[entry.id] : ''; // static markup
         if (item?.stackable) el('b', 'qty', slot, compact.format(entry.qty));
-        slot.setAttribute('aria-label', item ? item.name : 'Empty slot');
-        slot.title = item ? item.name : '';
+        const label = item?.stackable ? `${item.name} x ${number.format(entry.qty)}` : item?.name;
+        slot.setAttribute('aria-label', label ?? 'Empty slot');
+        slot.title = label ?? '';
       }
       slot.classList.toggle('selected', index === selected);
     });
     const count = inventory.count();
     bag.extra.textContent = `${count}/${SLOTS}`;
     bag.extra.classList.toggle('full', count === SLOTS);
-    itemLabel.textContent = held() ? ITEMS[held().id].name : 'Select an item';
+    const chosen = held() && ITEMS[held().id];
+    if (!chosen) itemLabel.textContent = 'Select an item';
+    else itemLabel.textContent = chosen.stackable ? `${chosen.name} x ${number.format(held().qty)}` : chosen.name;
     examine.disabled = dropOne.disabled = !held();
     dropAll.disabled = count === 0;
   }
   renderBag();
   inventory.onChange(renderBag);
+
+  // ---- quests
+  const questList = createQuestList(panel('quests', 'Quests', sideSlot), quests);
 
   // ---- market (placeholder)
   const market = createMarket();
@@ -235,7 +221,7 @@ export function createUI(root, { skills, inventory, onHome }) {
   // ---- dock. Large screens keep the log beside one other panel; small screens
   // show a single panel at a time.
   const dock = el('nav', 'dock glass', root);
-  for (const key of ['skills', 'bag', 'market', 'log']) {
+  for (const key of ['skills', 'bag', 'quests', 'market', 'log']) {
     const p = panels[key];
     p.button = button('app', dock, '', () => setOpen(key, p.node.hidden));
     p.button.setAttribute('aria-controls', p.node.id);
@@ -351,5 +337,8 @@ export function createUI(root, { skills, inventory, onHome }) {
     return true;
   };
 
-  return { corner, toast: showToast, notice, setStatus, floatText, setPlayerName, placeNameplate, showBanner, hideBanner, openPanel, closePanels: closeAll };
+  return {
+    corner, market, questList, toast: showToast, notice, setStatus, floatText, setPlayerName, placeNameplate,
+    showBanner, hideBanner, openPanel, closePanels: closeAll,
+  };
 }

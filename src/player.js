@@ -1,4 +1,5 @@
-// The player: a rigged glTF character, path following and animation.
+// The player: a rigged glTF character, path following, animation, fitness sprint
+// scaling, vehicle visibility toggling, and 3D boutique head accessories.
 import * as THREE from 'three';
 import { ConvexGeometry } from 'three/examples/jsm/geometries/ConvexGeometry.js';
 import { createCharacterModel, findNode, gaitPace, trace, MODELS } from './character-model.js';
@@ -7,31 +8,22 @@ import { createBatch } from './world/batch.js';
 import { heightAt, SPAWN } from './world/layout.js';
 
 const SPEED = 4.2;
-const FADE = 0.2; // seconds to blend between animations
-const SWING = 0.8; // seconds per chop; gather/system.js counts strikes at the same pace
-const IMPACT = 0.75; // seconds into each swing at which the blow lands
-const MAX_WALK_RATE = 1.9; // any faster and the walk turns frantic, so run instead
-const TOOL_SCALE = 1.22; // makes the hatchet about 0.7 long
+const FADE = 0.2;
+const SWING = 0.8;
+const IMPACT = 0.75;
+const MAX_WALK_RATE = 1.9;
+const TOOL_SCALE = 1.22;
 
-/** The batcher merges these with built-in primitives, which all carry UVs. */
 function withUv(geometry) {
   const uv = new Float32Array(geometry.attributes.position.count * 2);
   geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   return geometry;
 }
 
-/** Angular solid spanning a handful of corner points. */
 const hull = (points) => withUv(new ConvexGeometry(points.map((p) => new THREE.Vector3(...p))));
-
-/** Mirror points with x > 0 to the other side, keeping those on the centre line. */
 const both = (points) => points.flatMap(([x, y, z]) => (x ? [[x, y, z], [-x, y, z]] : [[x, y, z]]));
-
 const IRON = { bucket: 'metal' };
 
-/**
- * A hand tool with its grip at the origin: the haft runs along +z and the
- * working end hangs toward -y. `head` adds the iron parts.
- */
 function buildTool(materials, head) {
   const WOOD = 0x8f6c48;
   const WRAP = 0x4f3d2e;
@@ -44,7 +36,6 @@ function buildTool(materials, head) {
   return b.build(materials.shared);
 }
 
-/** Short poll behind the eye, bearded blade, pale honed edge. */
 const buildHatchet = (materials) => buildTool(materials, (wedge) => {
   wedge(both([[0.024, 0.055, 0.352], [0.024, 0.055, 0.418], [0.028, -0.035, 0.346], [0.028, -0.035, 0.422]]), 0x575b63);
   wedge(both([[0.019, -0.025, 0.35], [0.019, -0.025, 0.418], [0.009, -0.15, 0.3], [0.008, -0.138, 0.452], [0.009, -0.162, 0.39]]), 0x7d828b);
@@ -60,10 +51,9 @@ const buildPickaxe = (materials) => buildTool(materials, (wedge) => {
   }
 });
 
-/** A long rod with its line hanging from the tip. */
 function buildRod(materials) {
   const b = createBatch({ graded: false });
-  const LIFT = 0.38; // radians above level
+  const LIFT = 0.38;
   const tipY = Math.sin(LIFT) * 1.3;
   const tipZ = Math.cos(LIFT) * 1.3;
   b.cyl(0.011, 0.024, 1.3, 6, 0, tipY / 2, tipZ / 2, 0xc58a4c, { rx: Math.PI / 2 - LIFT });
@@ -74,7 +64,6 @@ function buildRod(materials) {
   return b.build(materials.shared);
 }
 
-/** A hoop net on a short pole. */
 function buildNet(materials) {
   const b = createBatch({ graded: false });
   b.cyl(0.018, 0.022, 0.8, 6, 0, 0, 0.3, 0x8f6c48, { rx: Math.PI / 2 });
@@ -86,10 +75,8 @@ function buildNet(materials) {
   return b.build(materials.shared);
 }
 
-/** Tools worked with an overhead swing; the others are simply held out. */
 const SWUNG = new Set(['axe', 'pickaxe']);
 
-/** Soft contact shadow, so the feet always read as grounded. */
 export function buildBlobShadow(materials) {
   const b = createBatch({ graded: false });
   b.decal(0.9, 0.9, 0, 0.012, 0, 0x090714, 'ao:round');
@@ -97,7 +84,6 @@ export function buildBlobShadow(materials) {
   return b.build(materials.shared);
 }
 
-/** Put a tool in the right fist: haft out past the thumb, blade past the knuckles. */
 function grip(model, tool) {
   model.updateMatrixWorld(true);
   const hand = findNode(model, 'MiddleHand.R');
@@ -105,21 +91,17 @@ function grip(model, tool) {
   const knuckles = inHand('Fingers.R');
   const along = knuckles.clone().normalize();
   const thumb = inHand('Thumb1.R');
-  thumb.addScaledVector(along, -thumb.dot(along)).normalize(); // square to the fingers
-  const down = along.clone().negate(); // the tool's +y
+  thumb.addScaledVector(along, -thumb.dot(along)).normalize();
+  const down = along.clone().negate();
   tool.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(down.clone().cross(thumb), down, thumb));
   tool.position.copy(knuckles).multiplyScalar(0.5);
-  tool.scale.setScalar(TOOL_SCALE / hand.getWorldScale(new THREE.Vector3()).x); // bones carry the rig's scale
+  tool.scale.setScalar(TOOL_SCALE / hand.getWorldScale(new THREE.Vector3()).x);
   tool.visible = false;
-  hand.add(tool); // moves it out of any previous hand
+  hand.add(tool);
 }
 
-/**
- * Fit a freshly built character for play: measure its gait and swing, hand it
- * the tools. Returns `animate(dt, moving, tool, swingClock)`.
- */
 function createRig({ model, mixer, clip }, tools) {
-  mixer.stopAllAction(); // measurements need one clip at a time
+  mixer.stopAllAction();
 
   let gait = clip('Walk');
   let rate = SPEED / gaitPace(model, mixer, gait, 0.55);
@@ -128,16 +110,14 @@ function createRig({ model, mixer, clip }, tools) {
     rate = SPEED / gaitPace(model, mixer, gait, 0.4);
   }
 
-  /** Where in a swing clip the blow lands: just after the hand moves fastest. */
   const hand = findNode(model, 'MiddleHand.R');
   const strikeAt = (swing) => {
     const points = trace(model, mixer, swing, hand);
-    // No wrap-around step: a clip that ends away from its first pose would win.
     const speeds = points.slice(1).map((p, i) => p.distanceTo(points[i]));
     const fastest = speeds.indexOf(Math.max(...speeds));
     return ((fastest + 2) / points.length) * swing.duration;
   };
-  const swing = clip('SwordSlash'); // the overhand chop serves for mining too
+  const swing = clip('SwordSlash');
   const strike = strikeAt(swing);
 
   Object.values(tools).forEach((tool) => grip(model, tool));
@@ -150,14 +130,14 @@ function createRig({ model, mixer, clip }, tools) {
   for (const action of Object.values(actions)) action.play().setEffectiveWeight(0);
   actions.idle.setEffectiveWeight(1);
   actions.move.timeScale = rate;
-  actions.swing.timeScale = 0; // scrubbed by hand, to stay in step with gather/system.js
+  actions.swing.timeScale = 0;
   const weights = { idle: 1, move: 0, swing: 0 };
   mixer.update(0);
-  // Listed once: `animate` runs every frame and should not allocate.
   const states = Object.keys(weights);
   const held = Object.entries(tools);
 
-  return function animate(dt, moving, tool, swingClock) {
+  return function animate(dt, moving, tool, swingClock, speedScale = 1) {
+    actions.move.timeScale = rate * speedScale;
     const state = moving ? 'move' : SWUNG.has(tool) ? 'swing' : 'idle';
     if (state === 'move' && weights.move === 0) actions.move.time = 0;
     let total = 0;
@@ -166,7 +146,6 @@ function createRig({ model, mixer, clip }, tools) {
       weights[name] = THREE.MathUtils.clamp(weights[name] + (name === state ? dt : -dt) / FADE, 0, 1);
       total += weights[name];
     }
-    // Weights must sum to one, or the bind pose bleeds into the blend.
     for (let k = 0; k < states.length; k++) actions[states[k]].setEffectiveWeight(weights[states[k]] / total);
     if (tool) {
       const t = strike + ((swingClock - IMPACT) / SWING) * swing.duration;
@@ -177,29 +156,72 @@ function createRig({ model, mixer, clip }, tools) {
   };
 }
 
+function buildAccessoryMesh(hat, colorHex, materials) {
+  if (!hat || hat === 'none') return null;
+  const hex = typeof colorHex === 'string' ? parseInt(colorHex.replace('#', ''), 16) : (colorHex ?? 0x3ecfb6);
+  const b = createBatch({ graded: false });
+  if (hat === 'cap' || hat === 'crown_cap') {
+    b.cyl(0.145, 0.155, 0.09, 10, 0, 0.05, 0, hex);
+    b.box(0.22, 0.025, 0.16, 0, 0.015, 0.12, hex);
+    if (hat === 'crown_cap') b.box(0.16, 0.03, 0.03, 0, 0.095, 0.12, 0xffd27a, { bucket: 'metal' });
+  } else if (hat === 'beanie') {
+    b.cyl(0.135, 0.155, 0.13, 10, 0, 0.06, 0, hex);
+    b.ico(0.045, 0, 0, 0.14, 0, 0xf2ede4);
+  } else if (hat === 'shades' || hat === 'visor') {
+    b.box(0.27, 0.065, 0.07, 0, -0.04, 0.14, hex, { bucket: 'metal' });
+  } else if (hat === 'helmet') {
+    b.cyl(0.165, 0.175, 0.16, 12, 0, 0.04, 0, hex, { bucket: 'metal' });
+    b.box(0.24, 0.07, 0.05, 0, 0.01, 0.15, 0x1e293b, { bucket: 'metal' });
+  }
+  return b.build(materials.shared, { receive: false });
+}
+
 export function createPlayer(grid, materials, start = SPAWN, appearance = DEFAULT_APPEARANCE) {
-  // Usable at once: the character joins this group when it has loaded.
   const root = new THREE.Group();
   root.position.set(start.x, heightAt(start.x, start.z), start.z);
   root.add(buildBlobShadow(materials));
 
-  // One set of tools, passed from hand to hand when the character is swapped.
   const tools = {
     axe: buildHatchet(materials), pickaxe: buildPickaxe(materials), rod: buildRod(materials), net: buildNet(materials),
   };
   let character = null;
   let animate = null;
-  let latest = 0; // so that only the newest requested appearance is applied
+  let latest = 0;
   let path = [];
   let onArrive = null;
-  let onCancel = null; // told if the pending arrival is dropped for something else
-  let action = null; // 'axe' | 'pickaxe' | 'rod' | 'net' while gathering
+  let onCancel = null;
+  let action = null;
   let heading = Math.PI / 5;
-  let clock = 0; // seconds since the current swing rhythm began
-  let slip = 0; // leftover swing phase, eased out after the rhythm restarts
+  let clock = 0;
+  let slip = 0;
+  let speedScale = 1;
+  let walkListener = null;
+  let accessory = null;
+  let currentHat = { hat: null, color: null };
   root.rotation.y = heading;
 
-  /** Dress the player. Recolours in place, or swaps models once the new one has loaded. */
+  function attachAccessory() {
+    if (accessory) {
+      accessory.parent?.remove(accessory);
+      accessory = null;
+    }
+    if (!currentHat.hat || currentHat.hat === 'none') return;
+    accessory = buildAccessoryMesh(currentHat.hat, currentHat.color, materials);
+    if (!accessory) return;
+    if (character?.model) {
+      const head = findNode(character.model, 'Head');
+      if (head) {
+        const s = 1 / head.getWorldScale(new THREE.Vector3()).x;
+        accessory.scale.setScalar(s);
+        accessory.position.set(0, 0.18 * s, 0);
+        head.add(accessory);
+        return;
+      }
+    }
+    accessory.position.set(0, 1.65, 0);
+    root.add(accessory);
+  }
+
   async function setAppearance(next) {
     const wanted = { ...next };
     const ticket = ++latest;
@@ -213,28 +235,29 @@ export function createPlayer(grid, materials, start = SPAWN, appearance = DEFAUL
         fresh.dispose();
         return;
       }
-      const rig = createRig(fresh, tools); // takes the tools before the old model goes
+      const rig = createRig(fresh, tools);
       character?.dispose();
       character = fresh;
       animate = rig;
       root.add(fresh.object);
+      attachAccessory();
     } catch (error) {
       console.error('Could not set up the player model:', error);
     }
   }
   setAppearance(appearance);
 
+  function setAccessory(hat, color) {
+    currentHat = { hat, color };
+    attachAccessory();
+  }
+
   function setAction(tool) {
-    // Restarting the same swing shouldn't make the arm jump.
     slip = tool && tool === action ? THREE.MathUtils.euclideanModulo(clock + slip + SWING / 2, SWING) - SWING / 2 : 0;
     action = tool;
     clock = 0;
   }
 
-  /**
-   * Walk the points, then call `arrived`. If another walk (or a warp) replaces
-   * this one first, `cancelled` is called instead.
-   */
   function follow(points, arrived = null, cancelled = null) {
     const dropped = onCancel;
     setAction(null);
@@ -244,17 +267,37 @@ export function createPlayer(grid, materials, start = SPAWN, appearance = DEFAUL
     dropped?.();
   }
 
+  function stop() {
+    follow([]);
+  }
+
   const face = (x, z) => { heading = Math.atan2(x - root.position.x, z - root.position.z); };
 
-  /** Jump straight to (x, z), dropping any path or action. */
   function warp(x, z) {
     follow([]);
     root.position.set(x, heightAt(x, z), z);
   }
 
+  function snap(x, z) {
+    root.position.set(x, heightAt(x, z), z);
+  }
+
+  function setVisible(visible) {
+    root.visible = Boolean(visible);
+  }
+
+  function setSpeedScale(scale) {
+    speedScale = Math.max(0.7, Math.min(1.6, scale || 1));
+  }
+
+  function onWalkDistance(fn) {
+    walkListener = fn;
+  }
+
   function update(dt) {
-    let step = SPEED * dt;
+    let step = SPEED * speedScale * dt;
     const moving = path.length > 0;
+    let moved = 0;
     while (path.length && step > 0) {
       const next = path[0];
       const dx = next.x - root.position.x;
@@ -264,40 +307,48 @@ export function createPlayer(grid, materials, start = SPAWN, appearance = DEFAUL
       if (dist <= step) {
         root.position.x = next.x;
         root.position.z = next.z;
+        moved += dist;
         step -= dist;
         path.shift();
       } else {
         root.position.x += (dx / dist) * step;
         root.position.z += (dz / dist) * step;
+        moved += step;
         step = 0;
       }
     }
+    if (moved > 0) walkListener?.(moved);
     if (!path.length && onArrive) {
       const done = onArrive;
       onArrive = onCancel = null;
       done();
     }
-    // Step up and down the curbs.
     root.position.y += (heightAt(root.position.x, root.position.z) - root.position.y) * Math.min(1, dt * 16);
 
-    // Shortest-way turn toward the heading.
     const turn = Math.atan2(Math.sin(heading - root.rotation.y), Math.cos(heading - root.rotation.y));
     root.rotation.y += turn * Math.min(1, dt * 14);
 
     clock += dt;
     slip *= Math.exp(-dt * 10);
-    animate?.(dt, moving, action, clock + slip);
+    animate?.(dt, moving, action, clock + slip, speedScale);
   }
 
   return {
     object: root,
     position: root.position,
     follow,
+    stop,
     warp,
+    snap,
     face,
     setAction,
     setAppearance,
+    setAccessory,
+    setVisible,
+    setSpeedScale,
+    onWalkDistance,
     update,
+    get heading() { return heading; },
     get height() { return (character ?? MODELS[appearance.gender]).height; },
     get moving() { return path.length > 0; },
     get action() { return action; },

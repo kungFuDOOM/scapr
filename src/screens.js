@@ -1,5 +1,5 @@
-// Menus over the 3D scene: the home screen with its settings dialog, the
-// character creator, and the switch between them and the game.
+// Menus over the 3D scene: home screen, settings dialog, character creator,
+// and state transitions between them and active play.
 import { GENDERS, NAME_MAX, SWATCHES, loadCharacter, nameError, saveCharacter, saveSettings } from './character.js';
 import { createCreatorPreview } from './creator-preview.js';
 import { ICONS } from './icons.js';
@@ -29,14 +29,12 @@ function button(className, parent, text, onClick, testid) {
   return b;
 }
 
-/** `name` is a key of ICONS; the markup is static. */
 function icon(name, parent) {
   const node = el('span', 'icon', parent);
   node.innerHTML = ICONS[name];
   return node;
 }
 
-/** A row of mutually exclusive buttons. Returns a function that marks the chosen one. */
 function segmented(parent, label, options, onPick, testid) {
   const group = el('div', 'segmented', parent);
   group.setAttribute('role', 'group');
@@ -45,13 +43,8 @@ function segmented(parent, label, options, onPick, testid) {
   return (chosen) => buttons.forEach(([id, b]) => b.setAttribute('aria-pressed', String(id === chosen)));
 }
 
-/**
- * `settings` is edited in place. `getAppearance` gives the character as it
- * stands; `onSave` receives a newly saved one. `onChange(state, previous)`
- * follows every screen switch, including the first.
- */
 export function createScreens({ parent, hud, settings, getAppearance, onSave, onSettings, onChange }) {
-  let state = null; // 'home' | 'creator' | 'game'
+  let state = null;
   const root = el('div', 'screens', parent);
 
   // ---- home
@@ -61,10 +54,12 @@ export function createScreens({ parent, hud, settings, getAppearance, onSave, on
   const content = el('div', 'home-content', home);
   const brand = el('div', 'home-brand', content);
   brand.append(createLogo());
-  el('p', 'tagline', brand, 'City life. Level everything.');
+  el('p', 'tagline', brand, 'Open-world city. Level everything.');
 
   const menu = el('nav', 'home-menu', content);
-  const play = button('cta primary', menu, '', () => show(loadCharacter() ? 'game' : 'creator'), 'play');
+  const startGame = () => show(loadCharacter() ? 'game' : 'creator');
+  const play = button('cta primary', menu, '', startGame, 'play');
+  play.dataset.start = 'true';
   icon('play', play);
   el('span', '', play, 'Play');
   const customize = button('cta glass', menu, '', () => show('creator'), 'customize');
@@ -73,7 +68,7 @@ export function createScreens({ parent, hud, settings, getAppearance, onSave, on
   const openSettings = button('cta glass minor', menu, '', () => setModal(true), 'settings');
   icon('settings', openSettings);
   el('span', '', openSettings, 'Settings');
-  el('footer', 'credit', content, 'v0.1 · CC0 character art by Quaternius');
+  el('footer', 'credit', content, 'v0.2 · Open-World City Edition · CC0 character art by Quaternius');
 
   // ---- settings dialog
   const modal = el('div', 'modal', home);
@@ -85,10 +80,10 @@ export function createScreens({ parent, hud, settings, getAppearance, onSave, on
   el('h2', '', dialog, 'Settings').id = 'settings-title';
 
   const soundRow = el('div', 'setting', dialog);
-  el('span', '', soundRow, 'Sound (coming soon)');
+  el('span', '', soundRow, 'Sound');
   const sound = button('switch', soundRow, '', () => change({ sound: !settings.sound }), 'sound');
   sound.setAttribute('role', 'switch');
-  sound.setAttribute('aria-label', 'Sound (coming soon)');
+  sound.setAttribute('aria-label', 'Sound');
 
   const qualityRow = el('div', 'setting', dialog);
   el('span', '', qualityRow, 'Graphics quality');
@@ -130,7 +125,7 @@ export function createScreens({ parent, hud, settings, getAppearance, onSave, on
   el('h2', '', form, 'Your character');
   const body = el('div', 'creator-body', form);
 
-  let draft = null; // the appearance being edited
+  let draft = null;
   let preview = null;
 
   const markGender = segmented(body, 'Character', GENDERS.map((g) => [g.id, g.label]), (gender) => edit({ gender }), (id) => `gender-${id}`);
@@ -208,15 +203,15 @@ export function createScreens({ parent, hud, settings, getAppearance, onSave, on
     preview = null;
   }
 
-  // ---- switching
   function show(name) {
     if (!['home', 'creator', 'game'].includes(name)) throw new Error(`Unknown screen "${name}"`);
     if (name === state) return;
     const previous = state;
     if (previous === 'creator') closeCreator();
     if (previous === 'home') setModal(false);
-    document.activeElement?.blur(); // so Enter can't press a button that has gone
+    document.activeElement?.blur();
     state = name;
+    document.body.dataset.state = name === 'game' ? 'play' : name;
     home.hidden = name !== 'home';
     creator.hidden = name !== 'creator';
     hud.hidden = name !== 'game';
@@ -225,9 +220,13 @@ export function createScreens({ parent, hud, settings, getAppearance, onSave, on
   }
 
   window.addEventListener('keydown', (e) => {
-    if (e.key !== 'Escape') return;
-    if (state === 'creator') show('home');
-    else if (state === 'home') setModal(false);
+    if (e.key === 'Escape') {
+      if (state === 'creator') show('home');
+      else if (state === 'home') setModal(false);
+    } else if (state === 'home' && modal.hidden && (e.key === 'Enter' || e.key === ' ')) {
+      e.preventDefault();
+      startGame();
+    }
   });
 
   show('home');

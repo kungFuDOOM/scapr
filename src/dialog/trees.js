@@ -1,15 +1,8 @@
-// What the townsfolk say, as data. A tree is { start, nodes }. A node is
-// { text, next?, choices? }: without choices it waits for "Click to continue"
-// and goes to `next` (or closes); `next: 'start'` returns to the opening. A choice is { label, to?, run?, when? }:
-// `run(ctx)` happens first, and with no `to` the dialog closes before it runs.
-// `text`, `label` and `start` may be functions of ctx = { quests, inventory,
-// player: name, openBank() }.
-
+// What the townsfolk say, as data.
 const QUEST = 'timber';
 const NEED = 5;
 const bye = { label: 'See you around.' };
 
-/** Chain lines of small talk, ending back at `back` ('start' is the opening). */
 function chat(lines, back = 'start') {
   return Object.fromEntries(lines.map((text, k) => [
     `chat${k}`, { text, next: k + 1 < lines.length ? `chat${k + 1}` : back },
@@ -21,11 +14,16 @@ export const DIALOGS = {
     start: 'hello',
     nodes: {
       hello: {
-        text: (ctx) => `Morning, ${ctx.player}! Or evening. The sky here refuses to commit.`,
-        choices: [{ label: 'How is the coffee trade?', to: 'chat0' }, { label: 'What do you recommend?', to: 'order' }, bye],
+        text: (ctx) => `Morning, ${ctx.player}! Need beans, snacks, or a quick espresso boost?`,
+        choices: [
+          { label: 'Open Corner Mart', run: (ctx) => ctx.openCity?.('mart') },
+          { label: 'How is the coffee trade?', to: 'chat0' },
+          { label: 'What do you recommend?', to: 'order' },
+          bye,
+        ],
       },
       order: {
-        text: 'The house special: a flat white so flat that surveyors use it. I am out of cups, though.',
+        text: 'Grab fresh Coffee Beans at the Mart and brew a Street Espresso in Craft & Cook — gives your legs serious bounce!',
         next: 'hello',
       },
       ...chat([
@@ -39,11 +37,11 @@ export const DIALOGS = {
     start: 'hello',
     nodes: {
       hello: {
-        text: 'Careful on the quay. Wet planks, loose gulls.',
+        text: 'Careful on the quay. Wet planks, loose gulls, and fresh cargo arriving over on East Docks.',
         choices: [{ label: 'What are you working on?', to: 'chat0' }, { label: 'Any fishing tips?', to: 'tips' }, bye],
       },
       tips: {
-        text: 'Watch for ripples off the piers. Minnows first. The tuna will not take you seriously until much later.',
+        text: 'Watch for ripples off the piers. Grill your catch at the shack or food cart for Cooking XP and sprint boosts.',
         next: 'hello',
       },
       ...chat([
@@ -57,7 +55,7 @@ export const DIALOGS = {
     start: (ctx) => ({ new: 'hello', active: 'progress', done: 'thanks' })[ctx.quests.status(QUEST)],
     nodes: {
       hello: {
-        text: 'Welcome to Mill Park. Please keep off the squirrels.',
+        text: 'Welcome to Mill Park. Try the red fitness oval north of the bandstand if you want to train your legs!',
         choices: [{ label: 'You look like you need a hand.', to: 'offer' }, { label: 'How are things in the park?', to: 'chat0' }, bye],
       },
       offer: {
@@ -86,7 +84,6 @@ export const DIALOGS = {
         text: 'The noticeboard is upright! It currently says "Please keep off the noticeboard."',
         choices: [{ label: 'How are things in the park?', to: 'chat0' }, bye],
       },
-      // 'start' brings these back to whichever greeting the quest has reached
       ...chat([
         'A duck followed me home. We have agreed not to discuss it.',
         'I name every squirrel. Today they are all called Gerald, to save time.',
@@ -98,7 +95,7 @@ export const DIALOGS = {
     start: 'hello',
     nodes: {
       hello: {
-        text: (ctx) => `Good day, ${ctx.player}. Finch. I look after things so that you need not carry them.`,
+        text: (ctx) => `Good day, ${ctx.player}. Finch. Vaults are open and The Exchange across the road is trading live.`,
         choices: [
           { label: 'I\'d like to see my bank.', run: (ctx) => ctx.openBank() },
           { label: 'How is business?', to: 'chat0' },
@@ -110,6 +107,52 @@ export const DIALOGS = {
         'Interest rates? I am personally very interested. The account is not.',
         'It is all play money, naturally. I still iron it.',
       ]),
+    },
+  },
+  'npc:dealer': {
+    start: 'hello',
+    nodes: {
+      hello: {
+        text: (ctx) => `Welcome to Motorway Motors, ${ctx.player}! Own a ride so Metro Patrol never complains when you grab the keys.`,
+        choices: [
+          { label: 'Browse vehicles & paint', run: (ctx) => ctx.openCity?.('motors') },
+          { label: 'Any driving tips?', to: 'tips' },
+          bye,
+        ],
+      },
+      tips: {
+        text: 'Press E near any parked ride to hop in. Hold Space in a turn to drift — clean drifts and courier runs level your Driving skill fast.',
+        next: 'hello',
+      },
+    },
+  },
+  'npc:stylist': {
+    start: 'hello',
+    nodes: {
+      hello: {
+        text: 'Fresh fits straight off Westside Strip! Every set comes with signature streetwear colors and headwear.',
+        choices: [
+          { label: 'Browse Threads & Fits', run: (ctx) => ctx.openCity?.('threads') },
+          bye,
+        ],
+      },
+    },
+  },
+  'npc:fixer': {
+    start: 'hello',
+    nodes: {
+      hello: {
+        text: 'Looking for honest side hustles — or high-stakes city contracts? Keep your Hacking and Driving sharp.',
+        choices: [
+          { label: 'Open Hustles & Contracts', run: (ctx) => ctx.openCity?.('jobs') },
+          { label: 'How do I lose Wanted Heat?', to: 'heat' },
+          bye,
+        ],
+      },
+      heat: {
+        text: 'Outrun patrol cruisers until the cooldown bar empties, swing by Pay-N-Clear Auto in Ironworks, craft a Signal Scrambler, or spoof the Alley Terminal at Hacking Lv.2.',
+        next: 'hello',
+      },
     },
   },
 };

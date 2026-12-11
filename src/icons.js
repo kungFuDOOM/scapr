@@ -55,6 +55,24 @@ export const ICONS = {
     '<circle cx="16" cy="16" r="13" fill="#f3b04a"/><circle cx="16" cy="16" r="9.500" fill="#ffd27e"/>'
     + '<path d="M10 13.500h11l-3.500-3.500M22 18.500H11l3.500 3.500" fill="none" stroke="#7a4a1c" stroke-width="2.300" stroke-linecap="round" stroke-linejoin="round"/>',
   ),
+  hacking: svg(
+    '<rect x="3" y="5" width="26" height="22" rx="5" fill="#3a2f6b"/>'
+    + '<path d="m11 12-4 4 4 4m10-8 4 4-4 4m-3.5-10-3 12" fill="none" stroke="#7cf2dc" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>',
+  ),
+  fitness: svg(
+    '<rect x="5" y="13.5" width="22" height="5" rx="2.5" fill="#dfe6f2"/>'
+    + '<rect x="3" y="9" width="5" height="14" rx="2" fill="#ff7f9e"/><rect x="24" y="9" width="5" height="14" rx="2" fill="#ff7f9e"/>'
+    + '<rect x="8.5" y="10.5" width="3" height="11" rx="1.2" fill="#ffb86b"/><rect x="20.5" y="10.5" width="3" height="11" rx="1.2" fill="#ffb86b"/>',
+  ),
+  driving: svg(
+    '<circle cx="16" cy="16" r="12" fill="none" stroke="#5fe0d0" stroke-width="3.2"/>'
+    + '<circle cx="16" cy="16" r="3.2" fill="#ffd27e"/>'
+    + '<path d="M6.5 14.5h19M16 19v8" stroke="#5fe0d0" stroke-width="2.6" stroke-linecap="round"/>',
+  ),
+  crafting: svg(
+    '<path d="m8 25 13-13 3.5 3.5L11.5 28.5a2.4 2.4 0 0 1-3.5-3.5Z" fill="#e8b56b"/>'
+    + '<path d="M18 6a6 6 0 0 1 8 8l-3-1-2 2-3-3 2-2-2-4Z" fill="#dbe2ec"/>',
+  ),
   // items
   logs: logs('#b4764f', '#9a6044', '#f0cc9b'),
   oak_logs: logs('#6f5240', '#5a4132', '#d6ac72',
@@ -99,6 +117,57 @@ export const ICONS = {
     + '<ellipse cx="12" cy="17" rx="8" ry="4" fill="#ffd27e"/><circle cx="21" cy="12" r="8" fill="#f3b04a"/><circle cx="21" cy="12" r="5" fill="#ffd98c"/></g>'
     + '<path d="M21 9v6m-2-4.500h4" stroke="#8a5a1c" stroke-width="1.500" stroke-linecap="round"/>',
   ),
+  coffee_beans: svg(
+    '<ellipse cx="12" cy="17" rx="6" ry="8.5" transform="rotate(-20 12 17)" fill="#6f422b"/>'
+    + '<ellipse cx="21" cy="15" rx="5.8" ry="8.2" transform="rotate(18 21 15)" fill="#8a5436"/>'
+    + '<path d="M10 10c2 4 2 10 4 14M22 8c-2 4-2 9-3 14" stroke="#3b2014" stroke-width="1.6" fill="none" stroke-linecap="round"/>',
+  ),
+  spices: svg(
+    '<rect x="8" y="9" width="16" height="18" rx="4" fill="#e86a4c"/><rect x="10" y="5" width="12" height="5" rx="2" fill="#d9dee8"/>'
+    + '<circle cx="16" cy="18" r="4" fill="#ffd26b"/>',
+  ),
+  circuit_kit: svg(
+    '<rect x="4" y="6" width="24" height="20" rx="3.5" fill="#2c7a64"/>'
+    + '<rect x="11" y="11" width="10" height="10" rx="1.5" fill="#22273a"/>'
+    + '<path d="M7 10h4M7 16h4M7 22h4M21 10h4M21 16h4M21 22h4" stroke="#ffd27e" stroke-width="1.8" stroke-linecap="round"/>',
+  ),
+  energy_drink: svg(
+    '<rect x="9" y="5" width="14" height="22" rx="3.5" fill="#2ec4b6"/><rect x="9" y="9" width="14" height="14" fill="#1d2547"/>'
+    + '<path d="M17.5 10 12 17h4.5L14.5 23l5.5-7h-4.5Z" fill="#ffd25a"/>',
+  ),
+  grilled_fish: svg(
+    fish(2, 16, 1.15, '#e89854', '#b85c32')
+    + '<path d="M10 11l2 9M14 10l2 10M18 11l1.5 9" stroke="#5a2818" stroke-width="1.7" stroke-linecap="round"/>',
+  ),
+  street_taco: svg(
+    '<path d="M4 22a12 11 0 0 1 24 0Z" fill="#f3c160"/>'
+    + '<path d="M6 21c3-4 6-3 9-4s6-2 11 4Z" fill="#63b96e"/>'
+    + '<circle cx="12" cy="18" r="2" fill="#ef6258"/><circle cx="20" cy="18" r="2" fill="#ef6258"/>',
+  ),
+  tuna_bowl: svg(
+    '<path d="M4 16h24a12 11 0 0 1-24 0Z" fill="#46528a"/>'
+    + '<ellipse cx="16" cy="15" rx="11" ry="4" fill="#fff4e0"/>'
+    + '<circle cx="12" cy="14" r="3" fill="#e66b6b"/><circle cx="19" cy="14" r="3" fill="#6ec47e"/>',
+  ),
+  espresso_cup: svg(
+    '<path d="M8 10h16l-2 17H10Z" fill="#f4e6d2"/><rect x="6.5" y="7" width="19" height="3.5" rx="1.5" fill="#d96b52"/>'
+    + '<rect x="9.2" y="15" width="13.6" height="6" fill="#6f422b"/>',
+  ),
+  lockpick_set: svg(
+    '<path d="M7 25 22 10l3 3-3 1-1 3-11 11Z" fill="#cfd8e8"/><path d="M6 12h10l3-4 2 2-3 4H6Z" fill="#a78bfa"/>',
+  ),
+  signal_jammer: svg(
+    '<rect x="9" y="11" width="14" height="16" rx="3" fill="#3a2f6b"/><path d="M13 11V6M19 11V5" stroke="#5fe0d0" stroke-width="2.2" stroke-linecap="round"/>'
+    + '<circle cx="16" cy="19" r="3.2" fill="#ff7f9e"/>',
+  ),
+  skate_deck: svg(
+    '<rect x="4" y="11" width="24" height="10" rx="5" transform="rotate(-18 16 16)" fill="#ff8f73"/>'
+    + '<circle cx="10" cy="21" r="2.6" fill="#5fe0d0"/><circle cx="22" cy="17" r="2.6" fill="#5fe0d0"/>',
+  ),
+  copper_gadget: svg(
+    '<rect x="5" y="8" width="22" height="16" rx="3.5" fill="#d9844c"/><rect x="8" y="11" width="9" height="6" rx="1" fill="#1d2547"/>'
+    + '<circle cx="22" cy="14" r="2.4" fill="#ffd27e"/><circle cx="22" cy="20" r="1.8" fill="#5fe0d0"/>',
+  ),
   // interface
   skills: line('<path d="M5 20v-7M12 20V4M19 20v-11"/>', 2.6),
   bag: line('<path d="M6 9.500A6 6 0 0 1 12 4a6 6 0 0 1 6 5.500V18a3 3 0 0 1-3 3H9a3 3 0 0 1-3-3Z"/><path d="M9 21v-6h6v6M9.500 9h5"/>'),
@@ -112,6 +181,9 @@ export const ICONS = {
     '<path d="M13 10V2.500l6 7.500V2.500" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"/>'
     + '<path d="m16 12.500 4.500 8h-9Z" fill="#ff8a6b"/><path d="m16 30-4.500-9.500h9Z" fill="currentColor" fill-opacity=".6"/>',
   ),
+  jobs: line('<rect x="4" y="7" width="16" height="12" rx="2"/><path d="M9 7V5a1.5 1.5 0 0 1 1.5-1.5h3A1.5 1.5 0 0 1 15 5v2M4 12h16"/>'),
+  car: line('<path d="M5 14l2-5h10l2 5v4H5Z"/><circle cx="8" cy="18" r="1.5"/><circle cx="16" cy="18" r="1.5"/>'),
+  star: svg('<path d="m16 4 3.6 7.4 8.2 1.2-5.9 5.8 1.4 8.2L16 22.8 8.7 26.6l1.4-8.2-5.9-5.8 8.2-1.2Z" fill="currentColor"/>'),
   brand: svg(
     '<rect width="32" height="32" rx="9" fill="#1d2547"/><circle cx="16" cy="21" r="8" fill="#ff9a78"/>'
     + '<path d="M5 27V15h6v12Zm8 0V8h6v19Zm8 0V13h6v14Z" fill="#5fd9cc"/><path d="M15 11h2m-2 4h2m-2 4h2M7 18h2m14-2h2" stroke="#1d2547" stroke-width="1.600"/>',

@@ -2,35 +2,38 @@
 // from the district and layout data, with everything else that blocks a tile
 // read off the walk grid.
 import { SIZE_X, SIZE_Z, HALF_X, HALF_Z } from './grid.js';
-import { EW_ROAD, NS_ROAD, PLAZA, PARK, ROCK_GARDEN, FOUNTAIN, SHOPS, TOWERS } from './layout.js';
 import {
-  APRON, BANDSTAND, BANK, CONTAINER_STACKS, DISTRICT_BY_ID, EXCHANGE, MARKET_ROUNDELS, OUTSKIRTS,
+  EW_ROAD, NS_ROAD, WEST_ROAD, EAST_ROAD, SUBURB_LANE, WESTSIDE_LANE, EAST_DOCK_ROAD,
+  PLAZA, PARK, ROCK_GARDEN, FOUNTAIN, SHOPS, TOWERS,
+} from './layout.js';
+import {
+  APRON, BANDSTAND, BANK, CONTAINER_STACKS, DISTRICT_BY_ID, EXCHANGE, FITNESS_TRACK, MARKET_ROUNDELS,
   PIERS, POND, QUARRY_BEDS, QUAY_DECKING, ROCK_SPOTS, STALLS, STRUCTURES, TRAILS, TREE_SPOTS, WATER,
   WORLD, districtAt, isWater,
 } from './districts.js';
 import { SKYLINE_LATTICE, skylinePlot } from './skyline.js';
+import { SUBURB_HOUSES } from './suburbs.js';
+import { EXTRA_STRUCTURES } from './industrial.js';
 
-const MARGIN = 60; // tiles painted past the world, so the edge of the map is never in view
-const SCALE = 4; // pixels per tile
+const MARGIN = 60;
+const SCALE = 4;
 
-/** What lies past the painted area, too. */
 export const MAP_VOID = '#4b4942';
 
-const GROUND = { downtown: '#7c7970', harbor: '#73736b', park: '#535e38', quarry: '#877059', market: '#79736a' };
-/** How a blocked tile that nothing else draws shows up, per district. */
+const GROUND = {
+  downtown: '#7c7970', harbor: '#73736b', park: '#535e38', suburbs: '#5e7648',
+  quarry: '#877059', market: '#79736a', westside: '#757179', industrial: '#6b6761',
+};
 const OBSTACLE = {
   downtown: 'rgba(42,38,30,0.55)', harbor: 'rgba(38,42,38,0.55)', park: '#333f27',
-  quarry: 'rgba(62,48,36,0.72)', market: 'rgba(46,40,32,0.55)', city: '#57544b',
+  suburbs: '#415534', quarry: 'rgba(62,48,36,0.72)', market: 'rgba(46,40,32,0.55)',
+  westside: 'rgba(44,40,52,0.58)', industrial: 'rgba(52,46,42,0.68)', city: '#57544b',
 };
 const ASPHALT = '#41403a';
 const SEA = '#35504b';
 const TIMBER = '#7c6951';
 const EDGE = '#24231e';
 
-/**
- * Returns { canvas, scale, x0, z0 }: canvas pixel (0, 0) is world (x0, z0), and
- * one tile is `scale` pixels.
- */
 export function createMapImage(grid) {
   const x0 = WORLD.x0 - MARGIN;
   const z0 = WORLD.z0 - MARGIN;
@@ -41,7 +44,7 @@ export function createMapImage(grid) {
   canvas.height = (z1 - z0) * SCALE;
   const g = canvas.getContext('2d');
   g.scale(SCALE, SCALE);
-  g.translate(-x0, -z0); // draw in world units from here on
+  g.translate(-x0, -z0);
 
   const rect = (ax, az, bx, bz, fill) => {
     g.fillStyle = fill;
@@ -71,16 +74,15 @@ export function createMapImage(grid) {
   // ---- ground
   rect(x0, z0, x1, z1, MAP_VOID);
   for (const [id, fill] of Object.entries(GROUND)) area(DISTRICT_BY_ID[id].bounds, fill);
-  area(OUTSKIRTS, MAP_VOID);
 
   rect(PLAZA.x0, PLAZA.z0, PLAZA.x1, PLAZA.z1, '#7e6252');
   const { bounds: hub } = DISTRICT_BY_ID.downtown;
   rect(PARK.x0, PARK.z0, hub.x1, hub.z1, GROUND.park);
   rect(hub.x0, ROCK_GARDEN.z0, ROCK_GARDEN.x1, hub.z1, GROUND.park);
   rect(-19.3, 10.4, -11.3, 19.6, '#7b7468');
-  const BEDS = ['#807b71', '#8b654a', '#675951', '#727075']; // as groundPaint.js
+  const BEDS = ['#807b71', '#8b654a', '#675951', '#727075'];
   QUARRY_BEDS.forEach(([x, z, r], k) => disc(x, z, r, BEDS[k]));
-  rect(-55, -21, -37, -8.5, '#8b8980'); // concrete pad of the building site
+  rect(-55, -21, -37, -8.5, '#8b8980');
   for (const [x, z] of MARKET_ROUNDELS) {
     disc(x, z, 5.4, '#8d8879');
     disc(x, z, 5, '#785f50');
@@ -91,28 +93,42 @@ export function createMapImage(grid) {
   for (const f of [BANK, EXCHANGE]) rect(f.x0 - 1, f.z0 + f.d, f.x0 + f.w + 1, f.z0 + f.d + 3, f === BANK ? '#8b8576' : '#66696a');
   for (const deck of QUAY_DECKING) area(deck, '#6f5d49');
 
-  // ---- paths
+  // ---- paths + fitness track
   for (const t of TRAILS.downtown) path(t.points, t.width, '#8e7c61');
   for (const t of TRAILS.park) path(t.points, t.width, t.wild ? '#756247' : '#8e7a60');
   for (const t of TRAILS.quarry) path(t.points, t.width, '#a08b72');
+  g.save();
+  g.strokeStyle = '#9c4c3a';
+  g.lineWidth = 1.6;
+  g.beginPath();
+  g.ellipse(FITNESS_TRACK.cx, FITNESS_TRACK.cz, FITNESS_TRACK.rx, FITNESS_TRACK.rz, 0, 0, Math.PI * 2);
+  g.stroke();
+  g.restore();
   disc(FOUNTAIN.x, FOUNTAIN.z, FOUNTAIN.r + 1, '#8a857a');
 
-  // ---- water, then the piers over it
+  // ---- water & piers
   rect(WATER.x0, WATER.z0, x1, z1, SEA);
-  rect(WATER.x0, WATER.z0 - 0.5, x1, WATER.z0, '#96928a'); // quay lip
+  rect(WATER.x0, WATER.z0 - 0.5, x1, WATER.z0, '#96928a');
   for (const p of PIERS) rect(p.x0 - 0.3, p.z0, p.x1 + 0.3, p.z1 + 0.3, '#2e241a');
   for (const p of PIERS) area(p, TIMBER);
 
-  // ---- roads: east-west right across, north-south down to the apron
+  // ---- roads
   rect(x0, EW_ROAD.z0, x1, EW_ROAD.z1, ASPHALT);
   rect(NS_ROAD.x0, z0, NS_ROAD.x1, NS_ROAD.end, ASPHALT);
+  rect(WEST_ROAD.x0, WEST_ROAD.start, WEST_ROAD.x1, WEST_ROAD.end, ASPHALT);
+  rect(EAST_ROAD.x0, EAST_ROAD.start, EAST_ROAD.x1, EAST_ROAD.end, ASPHALT);
+  rect(SUBURB_LANE.x0, SUBURB_LANE.z0, SUBURB_LANE.x1, SUBURB_LANE.z1, ASPHALT);
+  rect(WESTSIDE_LANE.x0, WESTSIDE_LANE.z0, WESTSIDE_LANE.x1, WESTSIDE_LANE.z1, ASPHALT);
+  rect(EAST_DOCK_ROAD.x0, EAST_DOCK_ROAD.z0, EAST_DOCK_ROAD.x1, EAST_DOCK_ROAD.z1, ASPHALT);
   disc(APRON.x, APRON.z, APRON.r, '#8d8b81');
   disc(APRON.x, APRON.z, APRON.r - 0.4, ASPHALT);
   g.fillStyle = '#a58b45';
   for (let v = x0; v < x1; v += 3) g.fillRect(v, (EW_ROAD.z0 + EW_ROAD.z1) / 2 - 0.2, 1.5, 0.4);
   for (let v = z0; v < NS_ROAD.end - 5; v += 3) g.fillRect((NS_ROAD.x0 + NS_ROAD.x1) / 2 - 0.2, v, 0.4, 1.5);
+  for (let v = WEST_ROAD.start; v < WEST_ROAD.end; v += 3) g.fillRect((WEST_ROAD.x0 + WEST_ROAD.x1) / 2 - 0.2, v, 0.4, 1.5);
+  for (let v = EAST_ROAD.start; v < EAST_ROAD.end; v += 3) g.fillRect((EAST_ROAD.x0 + EAST_ROAD.x1) / 2 - 0.2, v, 0.4, 1.5);
 
-  // ---- whatever else blocks a tile: props, pit walls, boulders, the thick wood
+  // ---- blocked tiles
   const nodes = new Set([...TREE_SPOTS, ...ROCK_SPOTS].map((s) => `${s.x},${s.z}`));
   for (let j = 0; j < SIZE_Z; j++) {
     for (let i = 0; i < SIZE_X; i++) {
@@ -125,7 +141,6 @@ export function createMapImage(grid) {
     }
   }
 
-  // the pond's tiles are blocked too, so it goes over them
   disc(POND.x, POND.z, POND.r + 0.8, '#675c46');
   disc(POND.x, POND.z, POND.r, '#34514a');
 
@@ -137,7 +152,7 @@ export function createMapImage(grid) {
       const plot = skylinePlot(gx, gz);
       if (!plot) continue;
       const { x, z, w, d } = plot;
-      if (x > WORLD.x1) disc(x, z, 3, '#37462b'); // the groves east of the park
+      if (x > WORLD.x1) disc(x, z, 3, '#37462b');
       else roof(x - w / 2, z - d / 2, w, d, BLOCKS[Math.abs(gx * 3 + gz) % BLOCKS.length]);
     }
   }
@@ -147,12 +162,14 @@ export function createMapImage(grid) {
   }
   for (const t of TOWERS) roof(t.x0, t.z0, t.w, t.d, '#777a74');
   roof(BANK.x0, BANK.z0, BANK.w, BANK.d, '#a39a85');
-  roof(BANK.x0 + BANK.w / 2 - 2, BANK.z0 + BANK.d / 2 - 2.4, 4, 3.5, '#566a60'); // its clock tower
+  roof(BANK.x0 + BANK.w / 2 - 2, BANK.z0 + BANK.d / 2 - 2.4, 4, 3.5, '#566a60');
   roof(EXCHANGE.x0, EXCHANGE.z0, EXCHANGE.w, EXCHANGE.d, '#8197a0');
   for (const s of Object.values(STRUCTURES)) roof(s.x0, s.z0, s.x1 - s.x0, s.z1 - s.z0, s.roof);
+  for (const s of Object.values(EXTRA_STRUCTURES)) roof(s.x0, s.z0, s.x1 - s.x0, s.z1 - s.z0, s.roof);
+  for (const h of SUBURB_HOUSES) roof(h.x0, h.z0, h.w, h.d, `#${h.roof.toString(16).padStart(6, '0')}`);
   const CRATES = ['#8a4a38', '#3d5e5c', '#96763a', '#45546a'];
   CONTAINER_STACKS.forEach(([x, z], k) => roof(x - 2.5, z - 1, 5, 2, CRATES[k % CRATES.length]));
-  const CLOTH = ['#7e5240', '#50665e', '#8e7a42', '#6c675c', '#99896a']; // as marketSquare.js
+  const CLOTH = ['#7e5240', '#50665e', '#8e7a42', '#6c675c', '#99896a'];
   STALLS.forEach(([x, z], k) => roof(x - 1.5, z - 0.75, 3, 1.5, CLOTH[k % CLOTH.length]));
   disc(BANDSTAND.x, BANDSTAND.z, 2.4, EDGE);
   disc(BANDSTAND.x, BANDSTAND.z, 1.9, '#7c5038');

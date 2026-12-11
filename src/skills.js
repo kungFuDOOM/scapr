@@ -8,10 +8,14 @@ export const SKILLS = [
   { id: 'woodcutting', name: 'Woodcutting', active: true },
   { id: 'mining', name: 'Mining', active: true },
   { id: 'fishing', name: 'Fishing', active: true },
-  { id: 'cooking', name: 'Cooking', active: false },
-  { id: 'coding', name: 'Coding', active: false },
-  { id: 'trading', name: 'Trading', active: false },
+  { id: 'cooking', name: 'Cooking', active: true },
+  { id: 'fitness', name: 'Fitness', active: true },
+  { id: 'driving', name: 'Driving', active: true },
+  { id: 'crafting', name: 'Crafting', active: true },
+  { id: 'trading', name: 'Trading', active: true },
+  { id: 'hacking', name: 'Hacking', active: true },
 ];
+export const SKILL_BY_ID = Object.fromEntries(SKILLS.map((s) => [s.id, s]));
 
 // XP_TABLE[L] is the total XP needed for level L. Each step costs about
 // 9.5% more than the last, plus a small linear term to pace early levels.
@@ -30,7 +34,10 @@ export function levelForXp(xp) {
 
 export function createSkills() {
   const saved = read(KEY);
-  const xp = Object.fromEntries(SKILLS.map((s) => [s.id, Number.isFinite(saved?.[s.id]) ? Math.max(0, saved[s.id]) : 0]));
+  const xp = Object.fromEntries(SKILLS.map((s) => {
+    const raw = s.id === 'hacking' && !Number.isFinite(saved?.hacking) ? saved?.coding : saved?.[s.id];
+    return [s.id, Number.isFinite(raw) ? Math.max(0, raw) : 0];
+  }));
   const listeners = [];
 
   function changed(id) {
@@ -69,6 +76,7 @@ export function createSkills() {
 
   return {
     get,
+    level: (id) => levelForXp(xp[id] ?? 0),
     addXp,
     setLevel,
     total: () => SKILLS.reduce((sum, s) => sum + levelForXp(xp[s.id]), 0),

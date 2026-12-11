@@ -32,7 +32,7 @@ export function read(key) {
 }
 
 /** Everything that counts as progress. Display settings are not on the list. */
-export const SAVE_KEYS = ['scaper.character.v1', 'scaper.skills', 'scaper.bag', 'scaper.bank', 'scaper.quests'];
+export const SAVE_KEYS = ['scaper.character.v1', 'scaper.skills', 'scaper.bag', 'scaper.bank', 'scaper.quests', 'scaper.economy'];
 
 const erased = new Set();
 

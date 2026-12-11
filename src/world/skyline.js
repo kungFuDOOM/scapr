@@ -4,14 +4,12 @@
 import * as THREE from 'three';
 import { rngFor } from './batch.js';
 import { createChunks } from './chunks.js';
-import { OUTSKIRTS, WATER, WORLD } from './districts.js';
+import { WATER, WORLD } from './districts.js';
 import { DECOR_KINDS, decorTree } from './flora.js';
 import { house } from './houses.js';
 import { METAL, DARK, CONCRETE, RUST, antenna, waterTank, parapet, acUnit, vent, stairHead, chimney } from './rooftops.js';
 
 const HALF_PI = Math.PI / 2;
-
-// Forms and materials step with the block index so neighbours contrast.
 const cycle = (list, n) => list[((n % list.length) + list.length) % list.length];
 
 function district(x, z) {
@@ -26,7 +24,6 @@ function beacon(b, x, y, z, h) {
   b.ico(0.15, 0, x, y + h + 0.1, z, 0xe0463c, { bucket: 'blink', boost: 3 });
 }
 
-/** Plant boxes on a roof centred at (x, y, z). */
 function plant(b, x, y, z, w, d) {
   b.box(w * 0.32, 0.8, d * 0.3, x - w * 0.18, y + 0.4, z - d * 0.1, 0x77776e, { tex: 'corrugated' });
   acUnit(b, x + w * 0.22, y, z + d * 0.18);
@@ -34,7 +31,6 @@ function plant(b, x, y, z, w, d) {
 }
 
 const OFFICES = [
-  // [facade, tint, trim]
   ['facade0', 0xe8e8de, 0x8a877b], ['facade6', 0xd8d0c0, 0x6e6a5e], ['facade1', 0xe6e0d2, 0x77746a],
   ['facade3', 0xd8d2c4, 0x5e5c54], ['facade0', 0xc2cac2, 0x8f8878], ['facade1', 0xcfc0b0, 0x6d5c50],
   ['facade5', 0xd6d4ca, 0x77776e],
@@ -81,7 +77,6 @@ function downtown(b, x, z, w, d, h, rng, gx, gz) {
 }
 
 const MASONRY = [
-  // [facade, tint, trim]
   ['facade4', 0xffffff, 0x8f8674], ['facade3', 0xdcd2bc, 0x6e4a3c], ['facade7', 0xc8cabc, 0x8a8576],
   ['facade2', 0xc2b4a8, 0x77706a], ['facade7', 0xe6d0ac, 0x5e463a], ['facade4', 0xc8b0a4, 0x66625a],
   ['facade7', 0xffffff, 0x96907e],
@@ -96,7 +91,6 @@ function oldtown(b, x, z, w, d, h, rng, gx, gz) {
   const roofType = cycle(['tank', 'pitch', 'tier', 'flat', 'chimneys'], gx + gz * 2);
   const y = h + 0.14;
   if (roofType === 'tank') {
-    // parapet() draws around the origin, so move it onto the block
     b.at(x, 0, z, 0, () => parapet(b, w, d, y, brick, 0.34));
     waterTank(b, x + w * 0.18, y, z - d * 0.1, rng.range(1.2, 1.7), rng.pick([0x75604a, 0x665446, 0x6e7270]));
     acUnit(b, x - w * 0.24, y, z + d * 0.2);
@@ -141,7 +135,6 @@ function works(b, x, z, w, d, h, rng, gx, gz) {
       b.at(x, low + 0.1, z, HALF_PI, () => b.prism([[x0, 0], [x0 + tooth, 0], [x0 + 0.1, 1]], d - 0.4, 0, 0, 0, 0x6c706c, { tex: 'corrugated' }));
     }
   } else if (form === 'barrel') {
-    // half-round warehouse vault
     const vault = new THREE.CylinderGeometry(0.5, 0.5, d, 8, 1, false, HALF_PI, Math.PI);
     vault.rotateX(HALF_PI);
     b.add(vault, x, low + 0.1, z, cycle([0x865846, 0x586c68, 0x8c8c84], gx + gz), { scale: [w + 0.8, Math.min(2.8, w * 0.55), 1], tex: 'corrugated' });
@@ -156,12 +149,8 @@ function works(b, x, z, w, d, h, rng, gx, gz) {
   }
 }
 
-export const SKYLINE_LATTICE = { gx0: -13, gx1: 12, gz0: -13, gz1: 11 };
+export const SKYLINE_LATTICE = { gx0: -17, gx1: 16, gz0: -13, gz1: 11 };
 
-/**
- * Where the filler block at lattice position (gx, gz) stands, or null if there
- * is none. `rng` carries on into the block's design. The minimap draws these too.
- */
 export function skylinePlot(gx, gz) {
   const rng = rngFor('block', gx, gz);
   const x = gx * 8 + 3 + (rng() - 0.5) * 1.6;
@@ -169,14 +158,12 @@ export function skylinePlot(gx, gz) {
   const w = rng.range(3.8, 6);
   const d = rng.range(3.8, 6);
   const [x0, x1, z0, z1] = [x - w / 2, x + w / 2, z - d / 2, z + d / 2];
-  // The solid north-west blocks sit inside the walk grid; nothing else does.
-  const corner = x1 < OUTSKIRTS.x1 - 0.5 && z1 < OUTSKIRTS.z1 - 0.5;
-  if (!corner && x1 > WORLD.x0 - 1 && x0 < WORLD.x1 + 1 && z1 > WORLD.z0 - 1 && z0 < WORLD.z1 + 1) return null;
-  if (z1 > WATER.z0 - 1 && x1 > WATER.x0 - 2) return null; // the sea
-  if (Math.hypot(x / 1.2, z) > 94) return null;
-  // keep the roads open all the way to the horizon
+  // Never overlap playable world bounds
+  if (x1 > WORLD.x0 - 1 && x0 < WORLD.x1 + 1 && z1 > WORLD.z0 - 1 && z0 < WORLD.z1 + 1) return null;
+  if (z1 > WATER.z0 - 1 && x1 > WATER.x0 - 2) return null;
+  if (Math.hypot(x / 1.55, z) > 102) return null;
   if ((z1 > -8 && z0 < 2) || (z < 0 && x1 > -11 && x0 < -1)) return null;
-  return { rng, x, z, w, d, corner };
+  return { rng, x, z, w, d, corner: false };
 }
 
 export function createSkyline(materials, culler) {
@@ -186,10 +173,10 @@ export function createSkyline(materials, culler) {
     for (let gz = gz0; gz <= gz1; gz++) {
       const plot = skylinePlot(gx, gz);
       if (!plot) continue;
-      const { rng, x, z, w, d, corner } = plot;
+      const { rng, x, z, w, d } = plot;
       const b = chunks.at(x, z);
       if (x > WORLD.x1 && rng() < 0.65) {
-        const main = rng.pick(DECOR_KINDS); // each grove favours one species
+        const main = rng.pick(DECOR_KINDS);
         for (let t = 0; t < 5; t++) {
           const tx = x + (rng() - 0.5) * 6.4;
           const tz = z + (rng() - 0.5) * 6.4;
@@ -198,11 +185,10 @@ export function createSkyline(materials, culler) {
         }
         continue;
       }
-      const back = corner || z < WORLD.z0 || x < WORLD.x0;
+      const back = z < WORLD.z0 || x < WORLD.x0;
       const beyond = Math.max(WORLD.z0 - z, WORLD.x0 - x);
       let h;
       if (!back) h = rng.range(2.2, 4.4);
-      else if (corner) h = rng.range(4.5, 10);
       else if (beyond < 14) h = rng.range(4, 8);
       else h = 8 + rng() * rng() * 22;
 
@@ -214,6 +200,5 @@ export function createSkyline(materials, culler) {
       if (h > 17 && area !== 'works') antenna(b, x + w * 0.1, h + 0.2, z, 2.4);
     }
   }
-  // The backdrop stays visible further out than street-level detail.
   return chunks.build(materials.shared, culler, { scale: 1.45, cast: false, receive: false });
 }

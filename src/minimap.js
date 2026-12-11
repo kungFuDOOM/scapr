@@ -1,13 +1,14 @@
-// The minimap and compass in the top-right corner of the HUD. The city is a
-// picture painted once (world/mapImage.js); each redraw lays it under the player,
-// turned so that up is the way the camera looks, and dots the live things on top.
+// The minimap and compass in the top-right corner of the HUD. Draws the city
+// map, gathering nodes, NPCs, shop badges, drivable cars, police cruisers, and
+// a clamped golden job objective marker.
 import { createMapImage, MAP_VOID } from './world/mapImage.js';
 import { BANK, EXCHANGE, WORLD } from './world/districts.js';
+import { EXTRA_STRUCTURES } from './world/industrial.js';
 import { ICONS } from './icons.js';
 
-export const VIEW_RADIUS = 40; // tiles from the player to the edge of the map
-const INTERVAL = 0.1; // seconds between redraws, at most
-const SLOP = 12; // px a press may wander and still count as a click
+export const VIEW_RADIUS = 44;
+const INTERVAL = 0.1;
+const SLOP = 12;
 const TAU = Math.PI * 2;
 
 const NODE_COLORS = {
@@ -16,10 +17,9 @@ const NODE_COLORS = {
 };
 const colorOf = (node) => NODE_COLORS[node.type] ?? `#${node.def.tint.toString(16).padStart(6, '0')}`;
 
-/** Places marked with a badge that stays upright however the map is turned. */
 const BADGES = [
   {
-    id: 'bank', spec: BANK, fill: '#ffcb5c',
+    id: 'bank', x: BANK.x0 + BANK.w / 2, z: BANK.z0 + BANK.d / 2, fill: '#ffcb5c',
     glyph(g) {
       g.moveTo(2.4, -2.4);
       g.bezierCurveTo(-4, -5.2, -4, 0.2, 0, 0);
@@ -29,7 +29,7 @@ const BADGES = [
     },
   },
   {
-    id: 'exchange', spec: EXCHANGE, fill: '#6fe3ee',
+    id: 'exchange', x: EXCHANGE.x0 + EXCHANGE.w / 2, z: EXCHANGE.z0 + EXCHANGE.d / 2, fill: '#6fe3ee',
     glyph(g) {
       g.moveTo(-4, 3);
       g.lineTo(-1, -0.5);
@@ -40,14 +40,37 @@ const BADGES = [
       g.lineTo(4.2, 0);
     },
   },
-].map((b) => ({ ...b, x: b.spec.x0 + b.spec.w / 2, z: b.spec.z0 + b.spec.d / 2 }));
+  {
+    id: 'motors',
+    x: (EXTRA_STRUCTURES.motors.x0 + EXTRA_STRUCTURES.motors.x1) / 2,
+    z: (EXTRA_STRUCTURES.motors.z0 + EXTRA_STRUCTURES.motors.z1) / 2,
+    fill: '#5fe0d0',
+    glyph(g) {
+      g.rect(-4, -1.5, 8, 3.5);
+      g.moveTo(-2.5, -1.5);
+      g.lineTo(-1.2, -3.8);
+      g.lineTo(1.2, -3.8);
+      g.lineTo(2.5, -1.5);
+    },
+  },
+  {
+    id: 'threads',
+    x: (EXTRA_STRUCTURES.threads.x0 + EXTRA_STRUCTURES.threads.x1) / 2,
+    z: (EXTRA_STRUCTURES.threads.z0 + EXTRA_STRUCTURES.threads.z1) / 2,
+    fill: '#ff96b0',
+    glyph(g) {
+      g.moveTo(-3.6, -2.2);
+      g.lineTo(-1.4, -3.6);
+      g.lineTo(1.4, -3.6);
+      g.lineTo(3.6, -2.2);
+      g.lineTo(2.2, 3.8);
+      g.lineTo(-2.2, 3.8);
+      g.closePath();
+    },
+  },
+];
 
-/**
- * `root` is the HUD's corner element. `onPress()` runs on every press and returns
- * true if the press was spent dismissing something; `onWalk(x, z)` takes the
- * world point clicked; `onNorth()` is the compass.
- */
-export function createMinimap(root, { world, player, view, onPress, onWalk, onNorth }) {
+export function createMinimap(root, { world, player, view, getMarkers, onPress, onWalk, onNorth }) {
   const map = createMapImage(world.grid);
   const mapWidth = map.canvas.width / map.scale;
   const mapHeight = map.canvas.height / map.scale;
@@ -62,21 +85,20 @@ export function createMinimap(root, { world, player, view, onPress, onWalk, onNo
   compass.title = 'Face north';
   compass.setAttribute('aria-label', 'Face north');
   compass.dataset.testid = 'compass';
-  compass.innerHTML = ICONS.compass; // static markup
+  compass.innerHTML = ICONS.compass;
   const needle = compass.firstElementChild;
   compass.addEventListener('click', onNorth);
   root.append(canvas, compass);
 
   const g = canvas.getContext('2d');
-  let size = 0; // CSS px across
+  let size = 0;
   let ratio = 1;
   let round = false;
   let dirty = true;
   let wait = 0;
-  const drawn = { x: 0, z: 0, yaw: 0, state: 0 }; // what is on the canvas now
+  const drawn = { x: 0, z: 0, yaw: 0, state: 0 };
   const shown = { nodes: 0, npcs: 0, badges: [] };
 
-  /** Match the backing store to the size on screen. */
   function measure() {
     size = canvas.clientWidth;
     ratio = Math.min(window.devicePixelRatio || 1, 2);
@@ -91,7 +113,6 @@ export function createMinimap(root, { world, player, view, onPress, onWalk, onNo
     refresh();
   }
 
-  // Nodes grouped by colour, so each colour is one path.
   const groups = new Map();
   for (const node of world.spots.list) {
     const color = colorOf(node);
@@ -100,7 +121,6 @@ export function createMinimap(root, { world, player, view, onPress, onWalk, onNo
   }
   const layers = [...groups].map(([color, nodes]) => ({ color, nodes }));
 
-  /** A number that changes when any dot appears, vanishes or moves. */
   function dotState() {
     let sum = 0;
     const nodes = world.spots.list;
@@ -111,6 +131,16 @@ export function createMinimap(root, { world, player, view, onPress, onWalk, onNo
     const { list } = world.entities;
     for (let k = 0; k < list.length; k++) {
       if (list[k].kind === 'npc') sum += 1000 + list[k].position.x * 11.7 + list[k].position.z * 13.9;
+    }
+    const m = getMarkers?.();
+    if (m) {
+      if (m.objective) sum += 5000 + m.objective.x * 17 + m.objective.z * 19;
+      if (m.cruisers?.length) {
+        for (const c of m.cruisers) sum += 9000 + Math.round(c.x * 2) * 3 + Math.round(c.z * 2) * 5;
+      }
+      if (m.cars?.length) {
+        for (const c of m.cars) sum += Math.round(c.x) * 2 + Math.round(c.z) * 3;
+      }
     }
     return sum;
   }
@@ -143,13 +173,12 @@ export function createMinimap(root, { world, player, view, onPress, onWalk, onNo
     needle.style.transform = `rotate(${yaw.toFixed(3)}rad)`;
 
     const half = size / 2;
-    const k = half / VIEW_RADIUS; // px per tile
+    const k = half / VIEW_RADIUS;
     const reach = VIEW_RADIUS * (round ? 1 : Math.SQRT2) + 1;
     g.setTransform(ratio, 0, 0, ratio, 0, 0);
     g.fillStyle = MAP_VOID;
     g.fillRect(0, 0, size, size);
 
-    // ---- everything below is drawn in world units
     g.translate(half, half);
     g.rotate(yaw);
     g.scale(k, k);
@@ -183,7 +212,27 @@ export function createMinimap(root, { world, player, view, onPress, onWalk, onNo
     }
     paintDots('#ffee3d', outline);
 
-    // ---- badges and the player, in screen pixels
+    // Live markers: drivable cars & active Metro Patrol cruisers
+    const markers = getMarkers?.();
+    if (markers?.cars?.length) {
+      g.beginPath();
+      for (const c of markers.cars) {
+        if (Math.abs(c.x - x) > reach || Math.abs(c.z - z) > reach) continue;
+        addDot(c.x, c.z, dot * 1.15);
+      }
+      paintDots('#5fe0d0', outline);
+    }
+    if (markers?.cruisers?.length) {
+      const flash = Math.floor(performance.now() / 220) % 2 === 0;
+      g.beginPath();
+      for (const c of markers.cruisers) {
+        if (Math.abs(c.x - x) > reach || Math.abs(c.z - z) > reach) continue;
+        addDot(c.x, c.z, dot * 1.65);
+      }
+      paintDots(flash ? '#ff4057' : '#3ca8ff', outline * 1.2);
+    }
+
+    // Screen-space badges, clamped objective beacon, and player dot
     const cos = Math.cos(yaw);
     const sin = Math.sin(yaw);
     const badge = Math.max(0.8, Math.min(1.1, size / 140));
@@ -206,15 +255,32 @@ export function createMinimap(root, { world, player, view, onPress, onWalk, onNo
       g.stroke();
     }
 
+    if (markers?.objective) {
+      let sx = ((markers.objective.x - x) * cos - (markers.objective.z - z) * sin) * k;
+      let sy = ((markers.objective.x - x) * sin + (markers.objective.z - z) * cos) * k;
+      const limit = half - 8;
+      const len = Math.hypot(sx, sy);
+      if (len > limit) {
+        sx = (sx / len) * limit;
+        sy = (sy / len) * limit;
+      }
+      g.setTransform(ratio, 0, 0, ratio, ratio * (half + sx), ratio * (half + sy));
+      g.beginPath();
+      g.moveTo(0, -6.5);
+      g.lineTo(5.5, 0);
+      g.lineTo(0, 6.5);
+      g.lineTo(-5.5, 0);
+      g.closePath();
+      paintDots('#ffd147', 2.4);
+    }
+
     g.setTransform(ratio, 0, 0, ratio, 0, 0);
     g.beginPath();
     g.arc(half, half, Math.max(3, size / 38), 0, TAU);
     paintDots('#ffffff', 3);
   }
 
-  /** Redraw now if anything has changed. */
   function refresh() {
-    // The HUD may have only just appeared, ahead of the resize observer.
     if (!size) measure();
     if (!size) return;
     const state = dotState();
@@ -223,7 +289,6 @@ export function createMinimap(root, { world, player, view, onPress, onWalk, onNo
     draw();
   }
 
-  /** Call every frame; redraws at most ten times a second. */
   function update(dt) {
     wait -= dt;
     if (wait > 0) return;
@@ -231,7 +296,6 @@ export function createMinimap(root, { world, player, view, onPress, onWalk, onNo
     refresh();
   }
 
-  /** The world point under client pixel (px, py), as the map is drawn now. */
   function worldAt(px, py) {
     const rect = canvas.getBoundingClientRect();
     if (!rect.width) return null;
@@ -243,7 +307,6 @@ export function createMinimap(root, { world, player, view, onPress, onWalk, onNo
     return { x: drawn.x + sx * cos + sy * sin, z: drawn.z - sx * sin + sy * cos };
   }
 
-  /** Client pixel where world point (x, z) is drawn, or null if it can't be clicked. */
   function pointOf(x, z) {
     refresh();
     const rect = canvas.getBoundingClientRect();
@@ -256,7 +319,7 @@ export function createMinimap(root, { world, player, view, onPress, onWalk, onNo
     return document.elementFromPoint(px, py) === canvas ? { x: px, y: py } : null;
   }
 
-  let press = null; // { id, x, y }
+  let press = null;
   canvas.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     e.stopPropagation();
@@ -287,7 +350,6 @@ export function createMinimap(root, { world, player, view, onPress, onWalk, onNo
     refresh,
     pointOf,
     worldAt,
-    /** A snapshot for tests. */
     get state() {
       refresh();
       const { left, top, width, height } = canvas.getBoundingClientRect();
@@ -297,7 +359,6 @@ export function createMinimap(root, { world, player, view, onPress, onWalk, onNo
         nodes: shown.nodes, npcs: shown.npcs, badges: [...shown.badges],
       };
     },
-    /** The whole-city picture, as a data URL. */
     mapImage: () => map.canvas.toDataURL(),
   };
 }

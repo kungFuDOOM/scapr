@@ -1,0 +1,171 @@
+// Metro Patrol police response and lighthearted Wanted/Heat system.
+// Cruisers spawn on nearby avenues when Heat >= 1★, pursue smoothly, and clear
+// out if you break line-of-sight or pay a Pay-N-Clear fine.
+import * as THREE from 'three';
+import { createHeatState, addHeat as mutateAddHeat, clearHeat as mutateClearHeat, stepHeat, fineForStars } from './heat.js';
+import { buildCarMesh } from '../world/cars.js';
+import { WORLD, isWater } from '../world/districts.js';
+import { heightAt, SPAWN } from '../world/layout.js';
+
+const SPAWN_POINTS = [
+  { x: -6, z: -20 },
+  { x: 28, z: -3 },
+  { x: -34, z: -3 },
+  { x: 64, z: -10 },
+  { x: -64, z: 6 },
+];
+
+export function createPolice({ world, economy, player, vehicles, onChange, onEvaded, onBusted }) {
+  const { grid, materials } = world;
+  const group = new THREE.Group();
+  const state = createHeatState();
+
+  const cruisers = [0, 1, 2].map((idx) => {
+    const mesh = buildCarMesh(materials, 'police', 0x1d2942);
+    mesh.visible = false;
+    group.add(mesh);
+    return {
+      idx,
+      mesh,
+      active: false,
+      x: SPAWN_POINTS[idx].x,
+      z: SPAWN_POINTS[idx].z,
+      heading: 0,
+      speed: 0,
+    };
+  });
+
+  function spawnCruiserNear(cruiser, target) {
+    // Choose a spawn point 22..44 tiles away from the player
+    let best = SPAWN_POINTS[cruiser.idx % SPAWN_POINTS.length];
+    let bestScore = Infinity;
+    for (const sp of SPAWN_POINTS) {
+      const d = Math.hypot(sp.x - target.x, sp.z - target.z);
+      const score = Math.abs(d - 30);
+      if (score < bestScore) {
+        bestScore = score;
+        best = sp;
+      }
+    }
+    cruiser.x = best.x + (cruiser.idx - 1) * 2.4;
+    cruiser.z = best.z;
+    cruiser.heading = Math.atan2(target.x - cruiser.x, target.z - cruiser.z);
+    cruiser.speed = 4.5;
+    cruiser.active = true;
+    cruiser.mesh.visible = true;
+    cruiser.mesh.position.set(cruiser.x, heightAt(cruiser.x, cruiser.z), cruiser.z);
+    cruiser.mesh.rotation.y = cruiser.heading;
+  }
+
+  function hideCruisers() {
+    for (const c of cruisers) {
+      c.active = false;
+      c.mesh.visible = false;
+    }
+  }
+
+  function addHeat(delta, reason = '') {
+    mutateAddHeat(state, delta, reason);
+    onChange?.(state, reason);
+  }
+
+  function clearHeat(reason = '') {
+    mutateClearHeat(state);
+    hideCruisers();
+    onChange?.(state, reason);
+  }
+
+  function payFine() {
+    if (state.stars <= 0) return { ok: false, reason: 'No heat to clear.' };
+    const cost = fineForStars(state.stars);
+    if (!economy.spendCash(cost)) {
+      return { ok: false, reason: `Need $${cost} to settle Metro Patrol citation.` };
+    }
+    clearHeat('paid');
+    return { ok: true, cost };
+  }
+
+  function update(dt, playerPos, isDriving, carSpeed = 0) {
+    if (state.stars <= 0) {
+      hideCruisers();
+      return;
+    }
+
+    const desiredCount = Math.min(3, state.stars);
+    let policeSeeing = false;
+    let cornered = false;
+
+    for (let i = 0; i < cruisers.length; i++) {
+      const c = cruisers[i];
+      if (i >= desiredCount) {
+        c.active = false;
+        c.mesh.visible = false;
+        continue;
+      }
+      if (!c.active) spawnCruiserNear(c, playerPos);
+
+      const dx = playerPos.x - c.x;
+      const dz = playerPos.z - c.z;
+      const dist = Math.hypot(dx, dz);
+
+      // Respawn cruiser closer if player sped way across the map while seen
+      if (dist > 62) {
+        spawnCruiserNear(c, playerPos);
+        continue;
+      }
+
+      if (dist < 22) policeSeeing = true;
+      if (dist < 4.2 && (!isDriving || Math.abs(carSpeed) < 2.2)) cornered = true;
+
+      // Steer cruiser toward player while staying on walkable dry ground
+      const targetAngle = Math.atan2(dx, dz);
+      const diff = Math.atan2(Math.sin(targetAngle - c.heading), Math.cos(targetAngle - c.heading));
+      c.heading += diff * Math.min(1, dt * 3.4);
+
+      const maxSpeed = 5.4 + state.stars * 1.15;
+      const desiredSpeed = dist > 3.6 ? maxSpeed : 0.4;
+      c.speed += (desiredSpeed - c.speed) * Math.min(1, dt * 3.5);
+
+      const nx = c.x + Math.sin(c.heading) * c.speed * dt;
+      const nz = c.z + Math.cos(c.heading) * c.speed * dt;
+      const inBounds = nx > WORLD.x0 + 2 && nx < WORLD.x1 - 2 && nz > WORLD.z0 + 2 && nz < WORLD.z1 - 2;
+      if (inBounds && !isWater(nx, nz) && grid.walkableAt(nx, nz)) {
+        c.x = nx;
+        c.z = nz;
+      } else {
+        // Slide gently around buildings/curbs
+        c.heading += (i % 2 ? 1 : -1) * 1.6 * dt;
+        c.speed *= 0.65;
+      }
+
+      c.mesh.position.set(c.x, heightAt(c.x, c.z), c.z);
+      c.mesh.rotation.y = c.heading;
+    }
+
+    const prevStars = state.stars;
+    const outcome = stepHeat(state, dt, { policeSeeing, cornered });
+    onChange?.(state);
+
+    if (outcome === 'evaded') {
+      hideCruisers();
+      onEvaded?.(prevStars);
+    } else if (outcome === 'busted') {
+      const fine = economy.payFine(fineForStars(prevStars));
+      if (vehicles.isDriving()) vehicles.exit();
+      player.warp(SPAWN.x, SPAWN.z);
+      hideCruisers();
+      onBusted?.(fine, prevStars);
+    }
+  }
+
+  return {
+    group,
+    state,
+    addHeat,
+    clearHeat,
+    payFine,
+    fineForStars: () => fineForStars(state.stars),
+    update,
+    getCruisers: () => cruisers.filter((c) => c.active),
+  };
+}

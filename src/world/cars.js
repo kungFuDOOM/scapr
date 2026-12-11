@@ -1,8 +1,8 @@
-// Parked cars (merged into the scenery) and a few that cruise the two roads.
-// Cars are purely visual: they never block walking.
+// Parked cars (merged into scenery), drivable/police car mesh builder, and
+// ambient city traffic across Downtown, West Ave and East Pkwy.
 import * as THREE from 'three';
 import { createBatch, rngFor } from './batch.js';
-import { EW_ROAD, NS_ROAD, ROAD_Y } from './layout.js';
+import { EW_ROAD, NS_ROAD, WEST_ROAD, EAST_ROAD, ROAD_Y } from './layout.js';
 import { drawDistance } from '../settings.js';
 
 const TEAL = 0x3f8488;
@@ -21,10 +21,10 @@ const TYRE = 0x1d1b26;
 const METAL = 0x8d94a3;
 const HALF_PI = Math.PI / 2;
 
-/** Overall length and width of each body style. */
 const SIZES = {
   hatch: [2.1, 1.12], sedan: [2.6, 1.14], taxi: [2.6, 1.14], suv: [2.55, 1.24],
   pickup: [2.9, 1.2], van: [2.65, 1.22], truck: [3.7, 1.3], bus: [4.7, 1.32],
+  coupe: [2.65, 1.18], roadster: [2.55, 1.2], police: [2.65, 1.16],
 };
 
 function wheels(b, w, axles, r = 0.27) {
@@ -48,14 +48,12 @@ function lamps(b, w, length, y = 0.6) {
 
 const paint = { bucket: 'metal', ao: 0.8 };
 
-/** Lower body from a side profile, plus the dark skirt under it. */
 function hull(b, color, w, points) {
   b.prism(points, w, 0, 0, 0, color, paint);
   const length = Math.max(...points.map((p) => p[0])) - Math.min(...points.map((p) => p[0]));
   b.box(w - 0.06, 0.14, length - 0.1, 0, 0.3, 0, TYRE);
 }
 
-/** Glasshouse trapezoid with a painted roof skin and centre pillar. */
 function cabin(b, color, w, [rear, front, topFront, topRear], y0, y1) {
   b.prism([[rear, y0], [front, y0], [topFront, y1], [topRear, y1]], w - 0.12, 0, 0, 0, GLASS, { bucket: 'metal' });
   b.prism([[topRear - 0.04, y1 - 0.02], [topFront + 0.04, y1 - 0.02], [topFront, y1 + 0.07], [topRear, y1 + 0.07]], w - 0.15, 0, 0, 0, color, paint);
@@ -75,6 +73,30 @@ const MODELS = {
     hull(b, color, w, [[-1.3, 0.34], [1.3, 0.34], [1.3, 0.62], [1.18, 0.72], [0.55, 0.79], [-0.88, 0.82], [-1.3, 0.76]]);
     cabin(b, color, w, [-0.84, 0.6, 0.16, -0.5], 0.79, 1.18);
     wheels(b, w, [-0.82, 0.82]);
+  },
+  coupe(b, color, w) {
+    hull(b, color, w, [[-1.32, 0.3], [1.32, 0.3], [1.32, 0.54], [1.12, 0.68], [0.46, 0.74], [-0.95, 0.77], [-1.32, 0.7]]);
+    cabin(b, color, w, [-0.88, 0.5, 0.06, -0.52], 0.73, 1.08);
+    b.box(w - 0.1, 0.06, 0.18, 0, 0.84, -1.2, TYRE);
+    wheels(b, w + 0.03, [-0.85, 0.86], 0.26);
+  },
+  roadster(b, color, w) {
+    hull(b, color, w, [[-1.27, 0.28], [1.27, 0.28], [1.27, 0.52], [1.05, 0.64], [0.42, 0.7], [-0.95, 0.72], [-1.27, 0.66]]);
+    b.prism([[0.45, 0.69], [0.54, 0.69], [0.22, 1.02], [0.16, 1.02]], w - 0.14, 0, 0, 0, GLASS, { bucket: 'metal' });
+    b.box(w - 0.22, 0.18, 0.9, 0, 0.62, -0.24, 0x26242d);
+    b.box(w - 0.08, 0.05, 0.16, 0, 0.78, -1.16, TYRE);
+    wheels(b, w + 0.04, [-0.84, 0.84], 0.25);
+  },
+  police(b, _color, w) {
+    hull(b, 0x1d2942, w, [[-1.32, 0.34], [1.32, 0.34], [1.32, 0.62], [1.18, 0.72], [0.55, 0.79], [-0.88, 0.82], [-1.32, 0.76]]);
+    cabin(b, 0xf2f4f8, w, [-0.84, 0.6, 0.16, -0.5], 0.79, 1.2);
+    for (const x of [-w / 2 - 0.008, w / 2 + 0.008]) {
+      b.box(0.02, 0.34, 1.08, x, 0.58, -0.05, 0xf2f4f8);
+    }
+    b.box(0.74, 0.07, 0.18, 0, 1.28, -0.15, TYRE);
+    b.box(0.32, 0.13, 0.16, -0.2, 1.35, -0.15, 0xff3048, { bucket: 'glow', boost: 2.8 });
+    b.box(0.32, 0.13, 0.16, 0.2, 1.35, -0.15, 0x2ca8ff, { bucket: 'glow', boost: 2.8 });
+    wheels(b, w, [-0.84, 0.84]);
   },
   taxi(b, color, w) {
     MODELS.sedan(b, color, w);
@@ -116,9 +138,8 @@ const MODELS = {
       b.box(0.02, 0.9, 0.03, x * 1.002, 1.1, -0.08, TYRE);
     }
     b.box(w - 0.25, 0.4, 0.02, 0, 1.33, -1.33, GLASS, { bucket: 'metal' });
-    if (vent) {
-      b.round(w - 0.3, 0.22, 1.35, 0.06, 0, 1.77, -0.5, stripe);
-    } else {
+    if (vent) b.round(w - 0.3, 0.22, 1.35, 0.06, 0, 1.77, -0.5, stripe);
+    else {
       for (const x of [-0.35, 0.35]) b.box(0.05, 0.05, 1.5, x, 1.75, -0.4, METAL);
       b.box(0.22, 0.05, 1.7, 0.1, 1.82, -0.35, rack);
     }
@@ -129,7 +150,6 @@ const MODELS = {
     b.prism([[0.82, 0.48], [1.85, 0.48], [1.85, 1.08], [1.68, 1.68], [0.82, 1.68]], w - 0.06, 0, 0, 0, color, paint);
     b.prism([[1.81, 1.14], [1.86, 1.16], [1.72, 1.64], [1.67, 1.62]], w - 0.2, 0, 0, 0, GLASS, { bucket: 'metal' });
     for (const x of [-w / 2 + 0.025, w / 2 - 0.025]) b.box(0.02, 0.42, 0.48, x, 1.35, 1.3, GLASS, { bucket: 'metal' });
-    // cargo box, always flush with the tail
     const rear = -1.85;
     const mid = rear + length / 2;
     const floor = 0.635;
@@ -165,7 +185,6 @@ const MODELS = {
   },
 };
 
-// Paint jobs, so no two delivery vehicles read as clones.
 const LIVERY = {
   produce: { box: 0xe9b04a, stripe: 0x2f6f73, roof: 0xf3e3bc },
   chilled: { box: 0x5f93a6, stripe: 0xf3ead9, roof: 0xd8e4e8, h: 1.38, length: 2.35, slashed: true, chiller: true },
@@ -173,16 +192,26 @@ const LIVERY = {
   trade: { stripe: AMBER, rack: BONE },
 };
 
-/** A vehicle facing +z, built at the batch's current origin. */
 function carModel(b, color, kind, rng, livery) {
-  const [length, w] = SIZES[kind];
-  MODELS[kind](b, color, w, rng, LIVERY[livery]);
-  lamps(b, w, kind === 'truck' ? length : length + 0.005, kind === 'bus' || kind === 'truck' ? 0.62 : 0.6);
+  const safeKind = MODELS[kind] ? kind : 'sedan';
+  const [length, w] = SIZES[safeKind];
+  MODELS[safeKind](b, color, w, rng, LIVERY[livery]);
+  lamps(b, w, safeKind === 'truck' ? length : length + 0.005, safeKind === 'bus' || safeKind === 'truck' ? 0.62 : 0.6);
+}
+
+/** Build a standalone drivable or police car mesh facing +z. */
+export function buildCarMesh(materials, kind = 'hatch', color = CORAL, livery) {
+  const safeKind = MODELS[kind] ? kind : 'sedan';
+  const [length, width] = SIZES[safeKind];
+  const hex = typeof color === 'string' ? parseInt(color.replace('#', ''), 16) : color;
+  const b = createBatch();
+  carModel(b, hex, safeKind, rngFor('drive', safeKind, hex), livery);
+  b.decal(width + 0.7, length + 0.65, 0, 0.012, 0, 0x0d0a18, 'ao');
+  return b.build(materials.shared);
 }
 
 const PARKED = [
-  // [x, z, heading, colour, kind, livery]
-  [2, -5.3, -HALF_PI, CORAL, 'hatch'], [8.7, -5.3, -HALF_PI, NAVY, 'suv'], [15.2, -5.3, -HALF_PI, TEAL, 'truck', 'produce'],
+  [8.7, -5.3, -HALF_PI, NAVY, 'suv'], [15.2, -5.3, -HALF_PI, TEAL, 'truck', 'produce'],
   [-14.5, -5.3, -HALF_PI, BRICK, 'pickup'], [11, -0.7, HALF_PI, SAGE, 'sedan'], [16.6, -0.7, HALF_PI, TAXI, 'taxi'],
   [-16.5, -0.7, HALF_PI, SKY, 'van', 'parcel'], [-8.3, -12, Math.PI, BONE, 'sedan'], [-8.3, 8, Math.PI, TEAL, 'hatch'],
   [-8.3, 14, Math.PI, AMBER, 'pickup'], [-3.7, -17, 0, PLUM, 'van', 'trade'], [-3.7, 11, 0, SLATE, 'suv'],
@@ -196,31 +225,35 @@ export function addParkedCars(b, grid) {
     const w = along ? length : width;
     const d = along ? width : length;
     b.decal(w + 0.7, d + 0.7, x, ROAD_Y + 0.012, z, 0x0d0a18, 'ao');
-    // Walkable, but paths prefer to go around.
     grid.penalizeWhere((px, pz) => Math.abs(px - x) < w / 2 && Math.abs(pz - z) < d / 2);
   }
 }
 
-const RANGE = 76; // cars wrap here, well outside the districts
-const U_TURN = NS_ROAD.end - 0.8; // north-south cars turn round on the quay apron
+const RANGE = 88;
+const U_TURN = NS_ROAD.end - 0.8;
 
 export function createTraffic(materials) {
   const group = new THREE.Group();
   const mz = (EW_ROAD.z0 + EW_ROAD.z1) / 2;
   const mx = (NS_ROAD.x0 + NS_ROAD.x1) / 2;
+  const wmx = (WEST_ROAD.x0 + WEST_ROAD.x1) / 2;
+  const emx = (EAST_ROAD.x0 + EAST_ROAD.x1) / 2;
   const cars = [
-    { axis: 'x', dir: 1, lane: mz + 0.78, pos: -24, cruise: 4.2, color: TAXI, kind: 'taxi' },
-    { axis: 'x', dir: -1, lane: mz - 0.78, pos: 9, cruise: 3.3, color: TEAL, kind: 'bus' },
-    { axis: 'z', dir: 1, lane: mx - 0.78, pos: -30, cruise: 3.9, color: CORAL, kind: 'hatch' },
-    { axis: 'z', dir: -1, lane: mx + 0.78, pos: 17, cruise: 3.2, color: PLUM, kind: 'truck', livery: 'chilled' },
+    { axis: 'x', dir: 1, lane: mz + 0.85, pos: -26, cruise: 4.3, color: TAXI, kind: 'taxi', min: -RANGE, max: RANGE },
+    { axis: 'x', dir: -1, lane: mz - 0.85, pos: 14, cruise: 3.4, color: TEAL, kind: 'bus', min: -RANGE, max: RANGE },
+    { axis: 'x', dir: 1, lane: mz + 0.85, pos: 48, cruise: 4.6, color: SKY, kind: 'coupe', min: -RANGE, max: RANGE },
+    { axis: 'z', dir: 1, lane: mx - 0.85, pos: -30, cruise: 3.9, color: CORAL, kind: 'hatch', min: -RANGE, max: U_TURN, uturn: true },
+    { axis: 'z', dir: -1, lane: mx + 0.85, pos: 17, cruise: 3.2, color: PLUM, kind: 'truck', livery: 'chilled', min: -RANGE, max: U_TURN, uturn: true },
+    { axis: 'z', dir: 1, lane: wmx - 0.85, pos: -32, cruise: 3.8, color: AMBER, kind: 'pickup', min: -46, max: 46 },
+    { axis: 'z', dir: -1, lane: emx + 0.85, pos: 18, cruise: 4.0, color: SAGE, kind: 'sedan', min: -46, max: 28 },
   ];
   const b = createBatch();
   for (const car of cars) {
     const [length, width] = SIZES[car.kind];
     car.half = length / 2;
-    carModel(b, car.color, car.kind, rngFor('traffic', car.kind), car.livery);
+    carModel(b, car.color, car.kind, rngFor('traffic', car.kind, car.pos), car.livery);
     b.decal(width + 0.75, length + 0.7, 0, 0.012, 0, 0x0d0a18, 'ao');
-    b.decal(2.4, 3.6, 0, 0.03, car.half + 1.7, 0x6b4c2c, 'pool'); // headlight throw
+    b.decal(2.4, 3.6, 0, 0.03, car.half + 1.7, 0x6b4c2c, 'pool');
     b.decal(1.6, 1.2, 0, 0.03, -car.half - 0.4, 0x5a1020, 'pool');
     car.model = b.build(materials.shared);
     car.model.rotation.y = car.axis === 'x' ? car.dir * HALF_PI : car.dir > 0 ? 0 : Math.PI;
@@ -229,8 +262,7 @@ export function createTraffic(materials) {
     group.add(car.model);
   }
 
-  const crossing = new Set(); // cars currently granted the intersection
-  /** May `car` enter, given who already has? (No allocation: it runs every frame.) */
+  const crossing = new Set();
   function junctionFree(car) {
     for (let k = 0; k < cars.length; k++) {
       if (cars[k].axis !== car.axis && crossing.has(cars[k])) return false;
@@ -238,16 +270,15 @@ export function createTraffic(materials) {
     return true;
   }
 
-  /** Half circle from the southbound lane round to the northbound one. */
   function turnRound(car, dt) {
     car.turn += (2.4 * dt) / 1.5;
     const t = Math.min(Math.PI, car.turn);
-    car.model.position.set(mx - Math.cos(t) * 0.78, ROAD_Y, U_TURN + Math.sin(t) * 2);
-    car.model.rotation.y = Math.atan2(Math.sin(t) * 0.78, Math.cos(t) * 2);
+    car.model.position.set(mx - Math.cos(t) * 0.85, ROAD_Y, U_TURN + Math.sin(t) * 2);
+    car.model.rotation.y = Math.atan2(Math.sin(t) * 0.85, Math.cos(t) * 2);
     if (car.turn < Math.PI) return;
     car.turn = null;
     car.dir = -1;
-    car.lane = mx + 0.78;
+    car.lane = mx + 0.85;
     car.pos = U_TURN;
     car.speed = 2.4;
   }
@@ -263,34 +294,38 @@ export function createTraffic(materials) {
         continue;
       }
       const along = car.axis === 'x';
-      const lo = along ? NS_ROAD.x0 : EW_ROAD.z0;
-      const hi = along ? NS_ROAD.x1 : EW_ROAD.z1;
-      const front = car.pos + car.dir * car.half;
-      const gap = car.dir > 0 ? lo - front : front - hi; // distance to the junction
-      const past = car.dir > 0 ? car.pos - car.half > hi : car.pos + car.half < lo;
       let desired = car.cruise;
-      if (past || gap > 4) crossing.delete(car);
-      else if (!crossing.has(car)) {
-        if (junctionFree(car)) crossing.add(car);
-        else desired *= THREE.MathUtils.clamp((gap - 1.9) / 2, 0, 1);
+      if (along || car.uturn) {
+        const lo = along ? NS_ROAD.x0 : EW_ROAD.z0;
+        const hi = along ? NS_ROAD.x1 : EW_ROAD.z1;
+        const front = car.pos + car.dir * car.half;
+        const gap = car.dir > 0 ? lo - front : front - hi;
+        const past = car.dir > 0 ? car.pos - car.half > hi : car.pos + car.half < lo;
+        if (past || gap > 4) crossing.delete(car);
+        else if (!crossing.has(car)) {
+          if (junctionFree(car)) crossing.add(car);
+          else desired *= THREE.MathUtils.clamp((gap - 1.9) / 2, 0, 1);
+        }
       }
-      // Stop politely for the player, measured from the front bumper.
+      const front = car.pos + car.dir * car.half;
       const ahead = ((along ? player.x : player.z) - front) * car.dir;
       const off = Math.abs((along ? player.z : player.x) - car.lane);
-      if (off < 1 && ahead > -1.3 && ahead < 2.9) desired *= THREE.MathUtils.clamp((ahead - 0.7) / 2, 0, 1);
+      if (off < 1.1 && ahead > -1.3 && ahead < 3.1) desired *= THREE.MathUtils.clamp((ahead - 0.7) / 2, 0, 1);
 
       car.speed += (desired - car.speed) * Math.min(1, dt * 5);
       car.pos += car.dir * car.speed * dt;
-      if (!along && car.dir > 0 && car.pos >= U_TURN) {
+      if (car.uturn && car.dir > 0 && car.pos >= U_TURN) {
         car.turn = 0;
         crossing.delete(car);
         continue;
       }
-      if (!along && car.pos < -RANGE) {
-        // Far past the northern edge, out of sight: start south again.
+      if (!along && car.uturn && car.pos < -RANGE) {
         car.dir = 1;
-        car.lane = mx - 0.78;
+        car.lane = mx - 0.85;
         car.pos = -RANGE;
+      } else if (!along && !car.uturn) {
+        if (car.pos > car.max) { car.pos = car.max; car.dir = -1; car.lane += 1.7; }
+        else if (car.pos < car.min) { car.pos = car.min; car.dir = 1; car.lane -= 1.7; }
       } else if (along && car.pos * car.dir > RANGE) car.pos = -car.dir * RANGE;
       if (!along) car.model.rotation.y = car.dir > 0 ? 0 : Math.PI;
       if (along) position.set(car.pos, ROAD_Y, car.lane);

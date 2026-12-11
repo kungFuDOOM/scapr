@@ -22,4 +22,19 @@ export const NPCS = [
     outfit: 'banker', badge: '#7d6ab0', bank: true,
     appearance: { gender: 'guy', skin: '#f3cfb3', hair: '#8b8f9c', shirt: '#2b2f4a', pants: '#262a42' },
   },
+  {
+    id: 'npc:dealer', name: 'Vinnie (Motorway Motors)', district: 'westside', home: { x: -49.5, z: -38.5 }, radius: 2,
+    outfit: 'banker', badge: '#3ecfb6',
+    appearance: { gender: 'guy', skin: '#d49a74', hair: '#23202a', shirt: '#23475c', pants: '#2b2f3c' },
+  },
+  {
+    id: 'npc:stylist', name: 'Tessa (Threads & Fits)', district: 'westside', home: { x: -36.5, z: -38.5 }, radius: 2,
+    outfit: 'barista', badge: '#f27d9b',
+    appearance: { gender: 'woman', skin: '#e8bc9c', hair: '#8f355c', shirt: '#d96c87', pants: '#342b3c' },
+  },
+  {
+    id: 'npc:fixer', name: 'Kira the Fixer', district: 'westside', home: { x: -52.5, z: -27.5 }, radius: 1.8,
+    outfit: 'ranger', badge: '#f2b84b',
+    appearance: { gender: 'woman', skin: '#a36846', hair: '#1d1c24', shirt: '#2c3c48', pants: '#242730' },
+  },
 ];

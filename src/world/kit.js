@@ -33,7 +33,7 @@ export function createKit(grid, chunks) {
     shadow(x, z, size, size);
   }
 
-  function lamp(x, z, ry, style = 'heritage') {
+  function lamp(x, z, ry = 0, style = 'heritage') {
     let reach = 0;
     solid(x, z, ry, (b) => { reach = LIGHTS[style](b); });
     pool(x + Math.sin(ry) * reach, z + Math.cos(ry) * reach, 5.2, style === 'curve' ? 0x4f5f74 : 0x7d4a26);

@@ -1,14 +1,25 @@
 // City plan. One world unit is one walk-grid tile; edges sit on whole numbers.
 // +x is east, +z is south. The default camera looks north-west.
 
-// Both roads run out of Downtown into the other districts. The north-south one
-// ends in a turning apron on the Harbor Row quay.
+// Main arteries run across the expanded 8-district city.
 export const EW_ROAD = { z0: -6, z1: 0 };
 export const NS_ROAD = { x0: -9, x1: -3, end: 30 };
+export const WEST_ROAD = { x0: -67, x1: -61, start: -48, end: 48 };
+export const EAST_ROAD = { x0: 61, x1: 67, start: -48, end: 30 };
+export const SUBURB_LANE = { x0: 67, x1: 88, z0: -26, z1: -21 };
+export const WESTSIDE_LANE = { x0: -61, x1: -28, z0: -38, z1: -33 };
+export const EAST_DOCK_ROAD = { x0: 61, x1: 88, z0: 24, z1: 29 };
 export const ROAD_Y = -0.1;
 
 export const onRoad = (x, z) =>
-  (z > EW_ROAD.z0 && z < EW_ROAD.z1) || (x > NS_ROAD.x0 && x < NS_ROAD.x1 && z < NS_ROAD.end);
+  (z > EW_ROAD.z0 && z < EW_ROAD.z1)
+  || (x > NS_ROAD.x0 && x < NS_ROAD.x1 && z < NS_ROAD.end)
+  || (x > WEST_ROAD.x0 && x < WEST_ROAD.x1 && z > WEST_ROAD.start && z < WEST_ROAD.end)
+  || (x > EAST_ROAD.x0 && x < EAST_ROAD.x1 && z > EAST_ROAD.start && z < EAST_ROAD.end)
+  || (x > SUBURB_LANE.x0 && x < SUBURB_LANE.x1 && z > SUBURB_LANE.z0 && z < SUBURB_LANE.z1)
+  || (x > WESTSIDE_LANE.x0 && x < WESTSIDE_LANE.x1 && z > WESTSIDE_LANE.z0 && z < WESTSIDE_LANE.z1)
+  || (x > EAST_DOCK_ROAD.x0 && x < EAST_DOCK_ROAD.x1 && z > EAST_DOCK_ROAD.z0 && z < EAST_DOCK_ROAD.z1);
+
 export const heightAt = (x, z) => (onRoad(x, z) ? ROAD_Y : 0);
 
 export const PLAZA = { x0: -1, z0: 2, x1: 10, z1: 10, cx: 3.5, cz: 5.5 };

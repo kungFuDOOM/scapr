@@ -4,10 +4,12 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { createBatch } from './batch.js';
 import { groundTexture, GROUND_EXTENT as E } from './textures.js';
 import { districtTexture } from './groundPaint.js';
-import { EW_ROAD, NS_ROAD, ROAD_Y, onRoad } from './layout.js';
+import {
+  EW_ROAD, NS_ROAD, WEST_ROAD, EAST_ROAD, SUBURB_LANE, WESTSIDE_LANE, EAST_DOCK_ROAD, ROAD_Y, onRoad,
+} from './layout.js';
 import { DISTRICTS, WATER, WORLD } from './districts.js';
 
-const FAR = 130; // how far the streets and floor run past the world
+const FAR = 165; // how far the streets and floor run past the world
 
 const cuts = (a, b, inner) => [a, ...inner.filter((v) => v > a && v < b), b];
 
@@ -16,8 +18,14 @@ const cuts = (a, b, inner) => [a, ...inner.filter((v) => v > a && v < b), b];
  * sea. `uvRect` is the area the texture maps onto.
  */
 function surface(rect, uvRect) {
-  const xs = cuts(rect.x0, rect.x1, [WATER.x0, NS_ROAD.x0, NS_ROAD.x1]);
-  const zs = cuts(rect.z0, rect.z1, [EW_ROAD.z0, EW_ROAD.z1, NS_ROAD.end, WATER.z0]);
+  const xs = cuts(rect.x0, rect.x1, [
+    WEST_ROAD.x0, WEST_ROAD.x1, WESTSIDE_LANE.x1, WATER.x0, NS_ROAD.x0, NS_ROAD.x1,
+    EAST_ROAD.x0, EAST_ROAD.x1, SUBURB_LANE.x1,
+  ]);
+  const zs = cuts(rect.z0, rect.z1, [
+    WEST_ROAD.start, WESTSIDE_LANE.z0, WESTSIDE_LANE.z1, SUBURB_LANE.z0, SUBURB_LANE.z1,
+    EW_ROAD.z0, EW_ROAD.z1, EAST_DOCK_ROAD.z0, EAST_DOCK_ROAD.z1, NS_ROAD.end, WATER.z0, WEST_ROAD.end,
+  ]);
   const parts = [];
   for (let i = 0; i < xs.length - 1; i++) {
     for (let j = 0; j < zs.length - 1; j++) {
@@ -64,17 +72,16 @@ export function createGround(materials, { textureSize, anisotropy }) {
   const { x0, x1, end } = NS_ROAD;
   const curbX = (a, c, z) => b.box(c - a, 0.13, 0.18, (a + c) / 2, -0.05, z, CURB, { jitter: 0.12, tex: 'concrete' });
   const curbZ = (a, c, x) => b.box(0.18, 0.13, c - a, x, -0.05, (a + c) / 2, CURB, { jitter: 0.12, tex: 'concrete' });
-  for (const [a, c] of [[-70, x0], [x1, 70]]) {
+  for (const [a, c] of [[-92, WEST_ROAD.x0], [WEST_ROAD.x1, x0], [x1, EAST_ROAD.x0], [EAST_ROAD.x1, 92]]) {
     curbX(a, c, z0 - 0.08);
     curbX(a, c, z1 + 0.08);
   }
-  for (const [a, c] of [[-60, z0 - 0.17], [z1 + 0.17, end - 3.6]]) { // stop short of the apron
+  for (const [a, c] of [[-60, z0 - 0.17], [z1 + 0.17, end - 3.6]]) {
     curbZ(a, c, x0 - 0.08);
     curbZ(a, c, x1 + 0.08);
   }
 
-  // Beyond the districts: dim city floor, with the roads running on. It stops
-  // at the sea.
+  // Beyond the districts: dim city floor, with the roads running on. Stops at sea.
   const floor = (a, c, d, e) => {
     const g = new THREE.PlaneGeometry(d - a, e - c);
     g.rotateX(-Math.PI / 2);
@@ -82,8 +89,6 @@ export function createGround(materials, { textureSize, anisotropy }) {
   };
   floor(-FAR, -FAR, FAR, WATER.z0);
   floor(-FAR, WATER.z0, WATER.x0, FAR);
-  // north-west city blocks, between Market Square and Quarry Yard
-  b.decal(30, 30, -45, -0.004, -37, 0x6b675f, 'solid', { tex: 'paving' });
   const mz = (z0 + z1) / 2;
   const mx = (x0 + x1) / 2;
   const run = (from, to, alongX) => {
@@ -96,9 +101,9 @@ export function createGround(materials, { textureSize, anisotropy }) {
       else b.decal(0.14, 1.05, mx, ROAD_Y + 0.004, v, 0xab8e44, 'solid');
     }
   };
-  run(-90, WORLD.x0, true);
-  run(WORLD.x1, 90, true);
-  run(-90, WORLD.z0, false);
+  run(-130, WORLD.x0, true);
+  run(WORLD.x1, 130, true);
+  run(-110, WORLD.z0, false);
   group.add(b.build(materials.shared, { cast: false }));
   return group;
 }

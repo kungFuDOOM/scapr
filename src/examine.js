@@ -42,6 +42,12 @@ export const LANDMARK_EXAMINE = {
   'site-frame': 'A half-built tower. "Luxury flats coming soon", for generous values of soon.',
   'site-office': 'The site office: three hard hats, one kettle, zero working biros.',
   excavator: 'An excavator. Yes, you want a go. No, they will not let you.',
+  'motorway-motors': 'Motorway Motors: gleaming show cars, custom paint jobs, and instant valet delivery.',
+  'threads-fits': 'Threads & Fits: streetwear, suits, helmets, and caps fresh off the Westside runway.',
+  'alley-terminal': 'An unguarded city network box. Great for Hacking practice—or wiping Patrol records.',
+  'pay-n-clear': 'Municipal Pay-N-Clear kiosk. Settle your Metro Patrol citations with zero paperwork.',
+  'foundry-workbench': 'Ironworks Foundry workbench. Craft gadgets, skate decks, bypass kits, and scramblers.',
+  'fitness-track': 'Mill Park Outdoor Gym. Pump reps to level Fitness and sprint faster across the city.',
 };
 
 /** Ground, by what is underfoot: road, water, a district id or `city`. */
@@ -53,6 +59,9 @@ export const GROUND = {
   park: { name: 'Turf', examine: 'City grass. The bare patches have been here longer than the council.' },
   quarry: { name: 'Gravel', examine: 'Gravel. Some of it is already in your shoe.' },
   market: { name: 'Square paving', examine: 'Market cobbles, worn smooth by bargain hunters.' },
+  suburbs: { name: 'Maplecrest lawn', examine: 'Freshly mowed suburban grass with zero tolerance for rogue dandelions.' },
+  industrial: { name: 'Foundry concrete', examine: 'Oil-speckled industrial slab. Smells faintly of hot steel and overtime.' },
+  westside: { name: 'Westside boulevard', examine: 'Sun-warmed strip concrete beside the showrooms and alley terminals.' },
   city: { name: 'Ground', examine: 'Solid ground. An underrated feature.' },
 };
 
@@ -68,4 +77,7 @@ export const NPC_EXAMINE = {
   'npc:dockhand': 'A dock worker in hi-vis who can tie nine knots and untie two.',
   'npc:banker': 'A banker in a very pressed suit. Even the tie looks like it earns interest.',
   'npc:vendor': 'A stallholder. Everything is "last one", including the other nine.',
+  'npc:dealer': 'Vinnie, owner of Motorway Motors. Calls every hatchback "a future classic".',
+  'npc:stylist': 'Tessa from Threads & Fits. Can spot mismatched sneakers from two blocks away.',
+  'npc:fixer': 'Kira, a sharp-eyed city fixer who routes side hustles and quiet caper contracts.',
 };

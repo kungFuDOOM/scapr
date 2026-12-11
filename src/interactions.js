@@ -1,5 +1,5 @@
 // What pointing at the world does: the default action on a tap, the context menu
-// on a right-click or long press, examining, and the actions of landmarks.
+// on a right-click or long press, examining, and all landmark/vehicle actions.
 import * as THREE from 'three';
 import { GROUND } from './examine.js';
 import { log } from './messages.js';
@@ -7,14 +7,15 @@ import { districtAt, isWater } from './world/districts.js';
 import { onRoad } from './world/layout.js';
 
 export function createInteractions({
-  world, camera, canvas, player, ui, menu, marker, walkTo, gather, gathering, openBank, openExchange,
+  world, camera, canvas, player, ui, menu, marker, walkTo, gather, gathering,
+  openBank, openExchange, openCity, vehicles, jobs, police, isDriving,
 }) {
   const { entities, grid } = world;
   const ndc = new THREE.Vector2();
   const projected = new THREE.Vector3();
 
-  /** Walk to an entity's `approach` tile, then call `arrived`. */
   function approach(entity, arrived) {
+    if (isDriving?.()) vehicles?.exit();
     gathering.stop();
     const target = entity.approach ?? entity.position;
     const { path, reached } = grid.findPath(player.position, target);
@@ -33,6 +34,26 @@ export function createInteractions({
   entities.handle('gather', (entity) => gather(entity.node));
   entities.handle('bank', (entity) => approach(entity, openBank));
   entities.handle('exchange', (entity) => approach(entity, openExchange));
+  entities.handle('motors', (entity) => approach(entity, () => openCity?.('motors')));
+  entities.handle('threads', (entity) => approach(entity, () => openCity?.('threads')));
+  entities.handle('mart', (entity) => approach(entity, () => openCity?.('mart')));
+  entities.handle('cook', (entity) => approach(entity, () => openCity?.('craft')));
+  entities.handle('craft', (entity) => approach(entity, () => openCity?.('craft')));
+  entities.handle('train', (entity) => approach(entity, () => jobs?.trainFitness()));
+  entities.handle('hack', (entity) => approach(entity, () => jobs?.practiceHack()));
+  entities.handle('clear-heat', (entity) => approach(entity, () => {
+    const res = police?.payFine();
+    if (res?.ok) log(`Pay-N-Clear respray complete (-$${res.cost}). Heat cleared!`, 'good');
+    else log(res?.reason ?? 'All clear — no Wanted Heat right now.', 'info');
+  }));
+  entities.handle('drive', (entity) => {
+    if (!entity.car) return;
+    if (Math.hypot(entity.car.x - player.position.x, entity.car.z - player.position.z) < 4.5) {
+      vehicles?.enter(entity.car);
+      return;
+    }
+    approach(entity, () => vehicles?.enter(entity.car));
+  });
 
   function groundAt({ x, z }) {
     if (isWater(x, z)) return GROUND.water;
@@ -48,15 +69,13 @@ export function createInteractions({
     return ndc.set(((x - rect.left) / rect.width) * 2 - 1, -((y - rect.top) / rect.height) * 2 + 1);
   }
 
-  /** A tap or left click at CSS pixel (x, y). */
   function tap(x, y) {
     const hit = world.pick(toNdc(x, y), camera);
     if (!hit) return;
     if (hit.primary) entities.perform(hit.primary, hit.primary.defaultAction);
-    else if (hit.point) walkTo(hit.point);
+    else if (hit.point && !isDriving?.()) walkTo(hit.point);
   }
 
-  /** Menu options: actions (default first), Walk here, Examine, Cancel. */
   function optionsFor({ entities: stack, point }) {
     const named = (entity) => ({ target: entity.name, tone: entity.kind, entityId: entity.id });
     const actions = stack.flatMap((entity) => [...entity.actions]
@@ -64,7 +83,7 @@ export function createInteractions({
       .map((action) => ({
         ...named(entity), verb: action.verb, action: action.id, run: () => entities.perform(entity, action.id),
       })));
-    const walk = point ? [{ verb: 'Walk here', action: 'walk', run: () => walkTo(point) }] : [];
+    const walk = point && !isDriving?.() ? [{ verb: 'Walk here', action: 'walk', run: () => walkTo(point) }] : [];
     const looks = stack.map((entity) => ({ ...named(entity), verb: 'Examine', action: 'examine', run: () => examine(entity) }));
     if (!stack.length && point) {
       const ground = groundAt(point);
@@ -77,14 +96,12 @@ export function createInteractions({
     menu.open(optionsFor(hit), x, y, { touch, entities: hit.entities.map((e) => e.id), point: hit.point });
   }
 
-  /** Open the menu for whatever is at CSS pixel (x, y). */
   function context(x, y, touch = false) {
     const hit = world.pick(toNdc(x, y), camera);
     if (hit) show(hit, x, y, touch);
     return Boolean(hit);
   }
 
-  /** CSS-pixel position of a world point, or null if it is out of view. */
   function locate({ x, y, z }) {
     const rect = canvas.getBoundingClientRect();
     camera.updateMatrixWorld();
@@ -93,10 +110,6 @@ export function createInteractions({
     return { x: rect.left + ((projected.x + 1) / 2) * rect.width, y: rect.top + ((1 - projected.y) / 2) * rect.height };
   }
 
-  /**
-   * Open the menu on an entity by id, wherever it is: at its place on screen if
-   * it can be pointed at there, otherwise mid-screen listing just that entity.
-   */
   function contextFor(id, touch = false) {
     const entity = entities.get(id);
     if (!entity) return false;

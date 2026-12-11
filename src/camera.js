@@ -1,15 +1,14 @@
-// Isometric-style orbit camera that follows a target, plus the slow fly-round
-// of the plaza behind the home screen.
+// Isometric-style orbit camera that follows a target, with driving pull-back
+// mode plus the slow fly-round of the plaza behind the home screen.
 import * as THREE from 'three';
 import { PLAZA } from './world/layout.js';
 
 const clamp = THREE.MathUtils.clamp;
-// `lift` is how far above the focus point the camera aims.
 const DEFAULTS = { yaw: Math.PI / 4, pitch: 0.7, distance: 31, lift: 1.4, fov: 36 };
 const MIN_DIST = 11;
-const MAX_DIST = 46;
-const ORBIT_SPEED = 0.055; // radians per second: a lap takes about two minutes
-const ARRIVAL = 1.8; // seconds of gentler easing when leaving the orbit
+const MAX_DIST = 48;
+const ORBIT_SPEED = 0.055;
+const ARRIVAL = 1.8;
 
 export function createFollowCamera(target) {
   const camera = new THREE.PerspectiveCamera(DEFAULTS.fov, 1, 0.5, 340);
@@ -20,26 +19,32 @@ export function createFollowCamera(target) {
   let portraitScale = 1;
   let orbitTime = 0;
   let arriving = 0;
+  let drivingMode = false;
 
   function resize(width, height) {
     camera.aspect = width / height;
-    // Pull back on tall screens so the street isn't cropped too tightly.
     portraitScale = clamp(1 / Math.sqrt(camera.aspect), 1, 1.35);
     camera.updateProjectionMatrix();
   }
 
   const rotate = (dx, dy) => {
     goal.yaw -= dx * 0.0075;
-    // Low angles bring the skyline and sunset into view.
     goal.pitch = clamp(goal.pitch + dy * 0.004, 0.24, 1.2);
   };
   const twist = (radians) => { goal.yaw += radians; };
   const zoom = (factor) => { goal.distance = clamp(goal.distance * factor, MIN_DIST, MAX_DIST); };
-  /** Default pitch and zoom, facing `yaw` (0 looks north; the default, north-west). */
   const reset = (yaw = DEFAULTS.yaw) => Object.assign(goal, DEFAULTS, {
-    // Return the short way round.
     yaw: yaw + Math.round((now.yaw - yaw) / (Math.PI * 2)) * Math.PI * 2,
+    distance: drivingMode ? 35 : DEFAULTS.distance,
+    pitch: drivingMode ? 0.58 : DEFAULTS.pitch,
   });
+
+  function setDriveMode(active) {
+    if (drivingMode === Boolean(active)) return;
+    drivingMode = Boolean(active);
+    goal.distance = drivingMode ? Math.max(goal.distance, 35) : Math.min(goal.distance, DEFAULTS.distance);
+    goal.pitch = drivingMode ? 0.58 : DEFAULTS.pitch;
+  }
 
   function place(distance) {
     const flatDist = Math.cos(now.pitch) * distance;
@@ -55,35 +60,30 @@ export function createFollowCamera(target) {
     }
   }
 
-  /** Follow the target. */
   function update(dt) {
     arriving = Math.max(0, arriving - dt);
     const k = 1 - Math.exp(-dt * (arriving ? 3.2 : 12));
     for (const key in DEFAULTS) now[key] += (goal[key] - now[key]) * k;
-    focus.lerp(target, 1 - Math.exp(-dt * (arriving ? 3.2 : 8)));
+    focus.lerp(target, 1 - Math.exp(-dt * (arriving ? 3.2 : drivingMode ? 12 : 8)));
     place(now.distance * portraitScale);
   }
 
-  /** Circle the plaza at dusk, breathing slowly in and out. */
   function orbit(dt) {
     orbitTime += dt;
     focus.copy(plaza);
     now.yaw = DEFAULTS.yaw + orbitTime * ORBIT_SPEED;
     now.pitch = 0.39 + Math.sin(orbitTime * 0.13) * 0.02;
     now.distance = 36.5 + Math.sin(orbitTime * 0.21) * 2;
-    now.lift = 6.5; // aim high, to keep the skyline and sunset in frame
+    now.lift = 6.5;
     now.fov = camera.aspect < 1 ? 48 : 36;
-    // No portrait pull-back here: it would carry the camera into the skyline.
     place(now.distance);
   }
 
-  /** Swoop from wherever the orbit is back to the default view of the target. */
   function arrive() {
     reset();
     arriving = ARRIVAL;
   }
 
-  /** Cut to the target with no easing, for teleports. */
   function snap() {
     arriving = 0;
     Object.assign(now, goal);
@@ -93,8 +93,7 @@ export function createFollowCamera(target) {
   }
 
   return {
-    camera, plaza, resize, rotate, twist, zoom, reset, snap, update, orbit, arrive,
-    /** Radians; the camera looks toward (-sin yaw, -cos yaw) on the ground. */
+    camera, plaza, resize, rotate, twist, zoom, reset, setDriveMode, snap, update, orbit, arrive,
     get yaw() { return now.yaw; },
   };
 }

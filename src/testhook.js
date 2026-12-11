@@ -1,5 +1,5 @@
 // QA hooks: lets automated tests move around, find tappable things on screen,
-// read game state and set it up.
+// read game state and exercise all open-world city systems.
 import * as THREE from 'three';
 import { DISTRICTS, FISHING_LOCATIONS, BANK, EXCHANGE } from './world/districts.js';
 import { GROUND, LANDMARK_EXAMINE, NODE_EXAMINE, NPC_EXAMINE } from './examine.js';
@@ -11,16 +11,16 @@ import { history, log } from './messages.js';
 import { DIALOGS } from './dialog/trees.js';
 import { defaultDrawDistance, getDrawDistance, setDrawDistance } from './settings.js';
 
-/** Where `perfReport` measures: [name, x, z], at least two to a district. */
 const PERF_SPOTS = [
   ['plaza', 4, 5], ['junction', -6, -3], ['harbor', 12, 31], ['pier', 8, 46], ['park', 36, 6],
-  ['wood', 40, -30], ['quarry', -40, 15], ['quarryNorth', -40, -5], ['market', -6, -33], ['marketEast', 8, -36],
+  ['suburbs', 74, -22], ['westside', -46, -36], ['industrial', -68, 8], ['quarry', -40, 15], ['market', -6, -33],
 ];
 
 export function installTestHook({
   world, player, camera, canvas, renderer, screens, ui, zones, teleport, walkTo,
   gather, gathering, lifecycle, skills, inventory, bank, menu, interactions, view, minimap,
   npcs, dialog, talk, quests, bankPanel, openBank, exchangePanel, openExchange,
+  economy, vehicles, police, jobs, pedestrians, cityPanel, openCity,
   fps, setShowFps, settings, resetSave, hasBloom,
 }) {
   const point = new THREE.Vector3();
@@ -31,7 +31,6 @@ export function installTestHook({
   const distance = (n) => Math.hypot(n.x - player.position.x, n.z - player.position.z);
   const byId = (id) => world.spots.list.find((s) => s.id === id);
 
-  /** CSS-pixel position of a world point if it is on screen and not under the HUD. */
   function project(x, y, z) {
     const rect = canvas.getBoundingClientRect();
     camera.updateMatrixWorld();
@@ -49,15 +48,12 @@ export function installTestHook({
       const { x, y, z } = entity.position;
       const at = project(x, y, z);
       const hit = at && world.pick(at.ndc, camera);
-      // Skip anything covered by something else. A used-up node is never the tap
-      // target, but must still be the nearest thing there.
       const front = node.depleted ? hit?.entities[0] : hit?.primary;
       if (front === entity) return { x: at.x, y: at.y, id: node.id };
     }
     return null;
   }
 
-  /** A point on screen where this landmark or other entity can be pointed at. */
   function screenOfEntity(entity) {
     const samples = [entity.position];
     const steps = [0.5, 0.2, 0.8, 0.05, 0.95];
@@ -81,7 +77,6 @@ export function installTestHook({
     position: { ...e.position }, approach: e.approach && { ...e.approach },
   };
 
-  /** What a tap at a client pixel would find: entity ids, the target, the ground. */
   function pickAt(x, y) {
     const rect = canvas.getBoundingClientRect();
     camera.updateMatrixWorld();
@@ -90,12 +85,6 @@ export function installTestHook({
     return hit && { entities: hit.entities.map((e) => e.id), primary: hit.primary?.id ?? null, point: hit.point };
   }
 
-  /**
-   * CSS-pixel position of the nearest tappable node, or null. Accepts a node id
-   * (depleted or not), a node type ('tree', 'oak', 'pine', 'golden', 'stone',
-   * 'copper', 'iron', 'silver', 'minnows', 'mackerel', 'tuna'), a group ('rock',
-   * 'fishing') or 'spot:<type>' for one outside Downtown. 'tree' is a basic tree.
-   */
   function screenOf(kind) {
     const exact = byId(kind);
     if (exact) return firstOnScreen([exact]);
@@ -115,24 +104,34 @@ export function installTestHook({
 
   window.__scapr = {
     screenOf,
-    screens, // show('home' | 'creator' | 'game') and `state`
-    /** CSS-pixel position of a ground point, or null if off screen. */
+    screens,
     screenAt(x, z, y = 0) {
       const at = project(x, y, z);
       return at && { x: at.x, y: at.y };
     },
     teleport,
 
+    // ---- city open-world systems
+    economy,
+    vehicles,
+    police,
+    jobs,
+    pedestrians,
+    openCity,
+    closeCity: cityPanel.close,
+    get cityOpen() { return cityPanel.isOpen; },
+    get cash() { return economy.cash; },
+    get heat() { return { ...police.state }; },
+    get driving() { return vehicles.isDriving(); },
+    enterNearestCar: () => vehicles.enterNearest(),
+    exitCar: () => vehicles.exit(),
+
     // ---- minimap and compass
-    /** CSS-pixel position of a world point on the minimap, or null if it is not on it. */
     minimapPoint: (x, z) => minimap.pointOf(x, z),
-    /** The world point under a client pixel of the minimap. */
     minimapWorld: (x, y) => minimap.worldAt(x, y),
-    /** { rect, round, radius, center, yaw, nodes, npcs, badges } as last drawn. */
     get minimap() { return minimap.state; },
     minimapImage: minimap.mapImage,
     get cameraYaw() { return view.yaw; },
-    /** Turn the camera by `radians`; `snap` skips the easing. */
     rotateCamera(radians, { snap = true } = {}) {
       view.twist(radians);
       if (snap) view.snap();
@@ -146,34 +145,25 @@ export function installTestHook({
 
     walkTo: (x, z) => walkTo({ x, z }),
     walkable: (x, z) => world.grid.walkableAt(x, z),
-    /** Can the player's tile reach (x, z) on foot? */
     reachable: (x, z) => world.grid.findPath(player.position, { x, z }).reached,
     get player() {
       const { x, y, z } = player.position;
       return { x, y, z, moving: player.moving, action: player.action };
     },
-    /** Id of the district the player was last announced in. */
     get district() { return zones.current?.id ?? null; },
     districts: DISTRICTS,
     landmarks: { bank: BANK, exchange: EXCHANGE },
 
-    // ---- entities and the context menu
     get entities() { return world.entities.list.map(describe); },
     entity: (id) => describe(world.entities.get(id)),
     pickAt,
-    /**
-     * Open the menu on an entity id, or at a client pixel {x, y}. `touch: true`
-     * gives the long-press layout. Returns the menu state, or null.
-     */
     openContextMenuAt(target, { touch = false } = {}) {
       const opened = typeof target === 'string'
         ? interactions.contextFor(target, touch)
         : interactions.context(target.x, target.y, target.touch ?? touch);
       return opened ? menu.state : null;
     },
-    /** { open, x, y, rect, touch, entities, point, options: [{ index, label, verb, target, tone, entityId, action, default }] } */
     get contextMenu() { return menu.state; },
-    /** Pick a menu option by index or exact label. */
     chooseOption(key) {
       return menu.choose(typeof key === 'number' ? key : menu.state.options.findIndex((o) => o.label === key));
     },
@@ -185,20 +175,17 @@ export function installTestHook({
     },
     examineText: { nodes: NODE_EXAMINE, landmarks: LANDMARK_EXAMINE, ground: GROUND, npcs: NPC_EXAMINE },
 
-    // ---- gathering nodes
     get nodes() { return world.spots.list.map(plain); },
     get spots() { return world.spots.list.map(plain); },
     get fishingSpots() { return world.spots.fishing.map(plain); },
     fishingLocations: FISHING_LOCATIONS,
     nodeTypes: NODE_TYPES,
     successChance: (type, level) => successChance(NODE_TYPES[type], level),
-    /** As if the node had been tapped: walk there and gather. */
     interact(id) {
       const node = byId(id);
       if (node) gather(node);
       return Boolean(node);
     },
-    /** Id of the node being worked, or null. */
     get gathering() { return gathering.active?.id ?? null; },
     stopGathering: gathering.stop,
     depleteNode(id) {
@@ -216,42 +203,34 @@ export function installTestHook({
       else lifecycle.respawn(node);
       return true;
     },
-    /** Set true to make everything respawn within a couple of seconds. */
     get fastRespawn() { return lifecycle.fast; },
     set fastRespawn(value) { lifecycle.fast = value; },
 
-    // ---- bag, bank, skills, messages
     items: ITEMS,
     get bag() {
       return { size: SLOTS, count: inventory.count(), slots: inventory.slots.map((s) => s && { ...s }) };
     },
-    /** Returns how many fitted. */
     give: (itemId, n = 1) => inventory.add(itemId, n),
     clearBag: inventory.clear,
     get bank() { return { ...bank.items }; },
     bankAdjust: bank.adjust,
-    /** Move items as the panel would; each returns how many moved. */
     bankDeposit: (itemId, n = 1) => bank.deposit(itemId, n),
     bankWithdraw: (itemId, n = 1) => bank.withdraw(itemId, n),
     bankDepositAll: bank.depositAll,
     clearBank() {
       for (const id of Object.keys(bank.items)) bank.adjust(id, -bank.countOf(id));
     },
-    /** Open the bank window at once, wherever the player is. */
     openBank() {
       openBank();
       return bankPanel.state;
     },
     closeBank: bankPanel.close,
-    /** { open, quantity: 1 | 5 | 'all', items } */
     get bankPanel() { return bankPanel.state; },
-    /** 1, 5 or 'all' */
     setBankQuantity: bankPanel.setQuantity,
     openExchange,
     closeExchange: exchangePanel.close,
     get exchangeOpen() { return exchangePanel.isOpen; },
 
-    // ---- townsfolk and conversations
     get npcs() {
       return npcs.list.map((n) => ({
         id: n.id, name: n.name, district: n.def.district, x: n.position.x, z: n.position.z,
@@ -259,12 +238,7 @@ export function installTestHook({
         loaded: Boolean(n.character), visible: n.root.visible, inView: n.inView,
       }));
     },
-    /** Hold everyone still (true) or let them potter again (false). */
     freezeNPCs: npcs.freeze,
-    /**
-     * As if "Talk to" was chosen ('npc:ranger' or 'ranger'): walk over, then the
-     * dialog opens. `instant: true` teleports beside them and opens it now.
-     */
     talkTo(id, { instant = false } = {}) {
       const npc = npcs.get(id);
       if (!npc || screens.state !== 'game') return false;
@@ -278,17 +252,13 @@ export function installTestHook({
       dialog.open(npc, DIALOGS[npc.id]);
       return true;
     },
-    /** { open, npc, name, node, text, choices: [label], canContinue, rect } */
     get dialog() { return dialog.state; },
     dialogContinue: dialog.advance,
-    /** Pick a reply by index or exact label. */
     dialogChoose(key) {
       return dialog.choose(typeof key === 'number' ? key : dialog.state.choices.indexOf(key));
     },
     closeDialog: dialog.close,
 
-    // ---- quests
-    /** { id: { name, status: 'new'|'active'|'done', progress, need, ready } } */
     get quests() {
       return Object.fromEntries(quests.list.filter((q) => !q.locked).map((q) => [q.id, {
         name: q.name, status: quests.status(q.id), progress: quests.progress(q.id), need: q.need.qty, ready: quests.ready(q.id),
@@ -297,19 +267,16 @@ export function installTestHook({
     startQuest: quests.start,
     completeQuest: quests.complete,
     resetQuests: quests.reset,
-    /** Open the Quests panel with one entry expanded. */
     showQuest(id) {
       ui.openPanel('quests');
       ui.questList.expand(id);
     },
     get skills() { return Object.fromEntries(SKILLS.map((s) => [s.id, skills.get(s.id)])); },
     setLevel: skills.setLevel,
-    /** Message texts, oldest first. */
     get log() { return history.map((m) => m.text); },
     get messages() { return history.map((m) => ({ ...m })); },
     addMessage: log,
 
-    // ---- interface and rendering
     get drawDistance() { return getDrawDistance(); },
     setDrawDistance,
     openPanel: ui.openPanel,
@@ -323,7 +290,6 @@ export function installTestHook({
         chunks: world.culler.total,
       };
     },
-    /** { calls, triangles } for one frame, shadow pass included (`stats` leaves it out). */
     frameCost() {
       const { info } = renderer;
       info.autoReset = false;
@@ -333,11 +299,6 @@ export function installTestHook({
       info.autoReset = true;
       return cost;
     },
-    /**
-     * Tour the city, looking four ways from each spot, and return the worst
-     * `stats` and `frameCost` seen at each and overall. Puts the player back.
-     * Call it in the game, on the viewport and draw distance of interest.
-     */
     async perfReport() {
       if (screens.state !== 'game') return null;
       const home = { x: player.position.x, z: player.position.z };
@@ -364,7 +325,6 @@ export function installTestHook({
       return { drawDistance: getDrawDistance(), worst, spots };
     },
 
-    // ---- settings
     openSettings: () => ui.openPanel('settings'),
     defaultDrawDistance,
     get fps() { return fps.value; },
@@ -377,7 +337,6 @@ export function installTestHook({
         shadowCenter: world.shadowCenter, fountainActive: world.fountainActive,
       };
     },
-    /** Erase progress and reload, as the Settings button does once confirmed. */
     resetSave,
   };
 }

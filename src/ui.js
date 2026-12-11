@@ -1,4 +1,5 @@
-// HUD: dock, panels, message feed, status chip, toasts and floating text.
+// HUD: dock, panels, cash, wanted heat, active job card, driving controls,
+// message feed, status chip, toasts and floating XP text.
 import { SKILLS, MAX_LEVEL } from './skills.js';
 import { SLOTS } from './inventory.js';
 import { ITEMS } from './items.js';
@@ -9,15 +10,18 @@ import { button, el, icon } from './dom.js';
 import { ICONS } from './icons.js';
 
 const FEED_LINES = 4;
-const COMPACT = '(max-width: 860px), (max-height: 520px)'; // keep in step with style.css
+const COMPACT = '(max-width: 860px), (max-height: 520px)';
 
 const number = new Intl.NumberFormat('en-US');
 const compact = new Intl.NumberFormat('en-US', { notation: 'compact' });
 
-export function createUI(root, { skills, inventory, quests, onHome }) {
+export function createUI(root, {
+  skills, inventory, quests, economy,
+  onHome, onOpenCity, onOpenExchange, onUseItem, onCancelJob,
+  onDriveToggle, onDriveControl, onHorn,
+}) {
   const query = window.matchMedia(COMPACT);
 
-  // Follows the player's head. First in the HUD, so everything else covers it.
   const nameplate = el('div', 'nameplate', root);
   nameplate.hidden = true;
 
@@ -30,7 +34,67 @@ export function createUI(root, { skills, inventory, quests, onHome }) {
   const who = el('em', '', subtitle);
   const total = el('span', '', subtitle);
 
-  // Top right: filled by minimap.js. Early in the HUD, so panels draw over it.
+  // Cash balance pill (always visible, never truncates)
+  const cashBtn = button('glass cash', top, '', () => onOpenCity?.('mart'));
+  cashBtn.dataset.testid = 'cash-pill';
+  cashBtn.title = 'Open City Mart & Economy';
+  const cashText = el('strong', '', cashBtn, `$${number.format(economy?.cash ?? 0)}`);
+
+  function renderCash() {
+    if (economy) cashText.textContent = `$${number.format(economy.cash)}`;
+  }
+  economy?.onChange(renderCash);
+
+  // Wanted / Heat stars + evasion bar
+  const heatBox = el('div', 'glass heat', top);
+  heatBox.dataset.testid = 'heat-hud';
+  heatBox.hidden = true;
+  const heatStars = el('div', 'heat-stars', heatBox);
+  const starNodes = [0, 1, 2].map(() => {
+    const s = el('span', 'h-star', heatStars);
+    s.innerHTML = ICONS.star;
+    return s;
+  });
+  const heatBar = el('div', 'bar heat-bar', heatBox);
+  const heatFill = el('i', '', heatBar);
+
+  function setHeat(state) {
+    const stars = state?.stars ?? 0;
+    heatBox.hidden = stars <= 0;
+    if (stars <= 0) return;
+    starNodes.forEach((n, i) => n.classList.toggle('lit', i < stars));
+    const evading = !state.seen && state.evadeDuration > 0;
+    heatBox.classList.toggle('evading', evading);
+    const pct = evading ? Math.max(0, Math.min(1, 1 - state.evadeTimer / state.evadeDuration)) : 0;
+    heatFill.style.width = `${Math.round(pct * 100)}%`;
+  }
+
+  // Active job objective card below topbar
+  const jobCard = el('div', 'glass job-card', root);
+  jobCard.dataset.testid = 'job-card';
+  jobCard.hidden = true;
+  const jobInfo = el('div', 'job-info', jobCard);
+  const jobTitle = el('strong', '', jobInfo);
+  const jobHint = el('small', '', jobInfo);
+  const jobTimer = el('span', 'job-timer', jobCard);
+  const jobCancel = button('close', jobCard, '', () => onCancelJob?.());
+  jobCancel.setAttribute('aria-label', 'Cancel active job');
+  icon('close', jobCancel);
+
+  function setJob(job) {
+    jobCard.hidden = !job;
+    if (!job) return;
+    jobTitle.textContent = job.title;
+    jobHint.textContent = job.hint ?? '';
+    if (job.timer > 0) {
+      jobTimer.hidden = false;
+      jobTimer.textContent = `${Math.ceil(job.timer)}s`;
+    } else {
+      jobTimer.hidden = true;
+    }
+  }
+
+  // Top right: minimap corner
   const corner = el('div', 'minimap', root);
 
   const status = el('div', 'status glass', root);
@@ -40,7 +104,54 @@ export function createUI(root, { skills, inventory, quests, onHome }) {
   const statusFill = el('i', '', el('div', 'bar', statusBody));
   status.hidden = true;
 
-  // ---- district banner (before the panels, so an open panel draws over it)
+  // Driving HUD (enter/exit pill, speedometer, horn, touch controls)
+  const driveHud = el('div', 'drive-hud', root);
+  driveHud.hidden = true;
+  const driveRow = el('div', 'drive-row', driveHud);
+  const driveBtn = button('glass drive-pill', driveRow, 'Enter Car (E)', () => onDriveToggle?.());
+  driveBtn.dataset.testid = 'drive-toggle';
+  const speedChip = el('div', 'glass speed-chip', driveRow);
+  speedChip.hidden = true;
+  const speedVal = el('strong', '', speedChip, '0');
+  el('small', '', speedChip, 'km/h');
+  const hornBtn = button('glass horn-btn', driveRow, 'Horn', () => onHorn?.());
+  hornBtn.hidden = true;
+
+  const drivePad = el('div', 'drive-pad', driveHud);
+  drivePad.hidden = true;
+  const bindHold = (btn, key) => {
+    const start = (e) => { e.preventDefault(); onDriveControl?.(key, true); btn.classList.add('held'); };
+    const end = (e) => { e.preventDefault(); onDriveControl?.(key, false); btn.classList.remove('held'); };
+    btn.addEventListener('pointerdown', start);
+    btn.addEventListener('pointerup', end);
+    btn.addEventListener('pointercancel', end);
+    btn.addEventListener('pointerleave', end);
+  };
+  const steerGroup = el('div', 'pad-group', drivePad);
+  bindHold(button('glass pad-btn', steerGroup, '◀'), 'left');
+  bindHold(button('glass pad-btn', steerGroup, '▶'), 'right');
+  const pedalGroup = el('div', 'pad-group', drivePad);
+  bindHold(button('glass pad-btn', pedalGroup, 'Drift'), 'handbrake');
+  bindHold(button('glass pad-btn', pedalGroup, 'Rev'), 'down');
+  bindHold(button('glass pad-btn gas', pedalGroup, 'Gas'), 'up');
+
+  let lastDriveState = '';
+  function setDriveState({ driving, nearCar, speedKmh = 0 }) {
+    const showHud = Boolean(driving || nearCar);
+    const key = `${driving ? 1 : 0}:${nearCar ? 1 : 0}:${driving ? speedKmh : 0}`;
+    if (key === lastDriveState) return;
+    lastDriveState = key;
+    root.classList.toggle('driving', Boolean(driving));
+    driveHud.hidden = !showHud;
+    if (!showHud) return;
+    driveBtn.textContent = driving ? 'Exit Car (E)' : 'Enter Car (E)';
+    speedChip.hidden = !driving;
+    hornBtn.hidden = !driving;
+    drivePad.hidden = !driving;
+    if (driving) speedVal.textContent = String(speedKmh);
+  }
+
+  // ---- district banner
   const banner = el('div', 'banner', root);
   banner.setAttribute('role', 'status');
   const bannerCard = el('div', 'banner-card glass', banner);
@@ -51,15 +162,13 @@ export function createUI(root, { skills, inventory, quests, onHome }) {
     if (e.target === banner) banner.classList.remove('show');
   });
 
-  function showBanner(name, subtitle) {
+  function showBanner(name, sub) {
     bannerName.textContent = name;
-    bannerSub.textContent = subtitle;
+    bannerSub.textContent = sub;
     banner.classList.remove('show');
-    void banner.offsetWidth; // restart the animation
+    void banner.offsetWidth;
     banner.classList.add('show');
   }
-
-  /** Drop a banner part way through, so it does not replay when the HUD returns. */
   const hideBanner = () => banner.classList.remove('show');
 
   const floats = el('div', 'floats', root);
@@ -82,7 +191,7 @@ export function createUI(root, { skills, inventory, quests, onHome }) {
     return { node, extra, body: el('div', 'panel-body', node) };
   }
 
-  // ---- skills
+  // ---- skills (all 9 active!)
   const skillsPanel = panel('skills', 'Skills', sideSlot);
   const skillRows = new Map(SKILLS.map((skill) => {
     const row = el('div', `skill ${skill.id}${skill.active ? '' : ' locked'}`, skillsPanel.body);
@@ -97,7 +206,9 @@ export function createUI(root, { skills, inventory, quests, onHome }) {
   }));
 
   function renderSkill(id) {
-    const { skill, row, level, fill, detail } = skillRows.get(id);
+    const entry = skillRows.get(id);
+    if (!entry) return;
+    const { skill, row, level, fill, detail } = entry;
     const s = skills.get(id);
     level.textContent = skill.active ? `Lv ${s.level}` : '';
     if (!skill.active && !level.firstChild) icon('lock', level, 'lock');
@@ -111,14 +222,18 @@ export function createUI(root, { skills, inventory, quests, onHome }) {
   SKILLS.forEach((s) => renderSkill(s.id));
   skills.onChange(renderSkill);
 
-  // ---- bag
+  // ---- bag (with Use button for cooked food & Signal Scrambler)
   const bag = panel('bag', 'Bag', sideSlot);
   const slotGrid = el('div', 'slots', bag.body);
   const actions = el('div', 'actions', bag.node);
   const itemLabel = el('span', '', actions);
   let selected = -1;
   const held = () => inventory.slots[selected];
-  const examine = button('action', actions, 'Examine', () => {
+  const useBtn = button('action primary', actions, 'Use', () => {
+    if (!held()) return;
+    onUseItem?.(held().id);
+  });
+  const examine = button('action', actions, 'Info', () => {
     if (held()) notice(ITEMS[held().id].examine);
   });
   const dropOne = button('action', actions, 'Drop', () => {
@@ -127,7 +242,7 @@ export function createUI(root, { skills, inventory, quests, onHome }) {
     selected = -1;
     log(`You drop the ${ITEMS[inventory.remove(index).id].name.toLowerCase()}.`);
   });
-  const dropAll = button('action danger', actions, 'Drop all', () => {
+  const dropAll = button('action danger', actions, 'Clear', () => {
     selected = -1;
     inventory.clear();
     log('You empty your bag.');
@@ -146,7 +261,7 @@ export function createUI(root, { skills, inventory, quests, onHome }) {
       if (slot.dataset.item !== key) {
         const item = entry && ITEMS[entry.id];
         slot.dataset.item = key;
-        slot.innerHTML = entry ? ICONS[entry.id] : ''; // static markup
+        slot.innerHTML = entry ? (ICONS[entry.id] ?? '') : '';
         if (item?.stackable) el('b', 'qty', slot, compact.format(entry.qty));
         const label = item?.stackable ? `${item.name} x ${number.format(entry.qty)}` : item?.name;
         slot.setAttribute('aria-label', label ?? 'Empty slot');
@@ -160,6 +275,8 @@ export function createUI(root, { skills, inventory, quests, onHome }) {
     const chosen = held() && ITEMS[held().id];
     if (!chosen) itemLabel.textContent = 'Select an item';
     else itemLabel.textContent = chosen.stackable ? `${chosen.name} x ${number.format(held().qty)}` : chosen.name;
+    const usable = Boolean(chosen && (chosen.edible || held().id === 'signal_jammer'));
+    useBtn.disabled = !usable;
     examine.disabled = dropOne.disabled = !held();
     dropAll.disabled = count === 0;
   }
@@ -169,10 +286,10 @@ export function createUI(root, { skills, inventory, quests, onHome }) {
   // ---- quests
   const questList = createQuestList(panel('quests', 'Quests', sideSlot), quests);
 
-  // ---- market (placeholder)
+  // ---- market (live ticker preview + button to open Live Exchange)
   const market = createMarket();
   const marketPanel = panel('market', 'Market', sideSlot);
-  el('span', 'badge', marketPanel.extra, 'Play money');
+  el('span', 'badge', marketPanel.extra, 'Live');
   const rows = market.tickers.map((t) => {
     const row = el('div', 'ticker', marketPanel.body);
     const id = el('div', 'id', row);
@@ -183,7 +300,8 @@ export function createUI(root, { skills, inventory, quests, onHome }) {
     const quote = el('div', 'quote', row);
     return { row, line: spark.querySelector('polyline'), price: el('b', '', quote), change: el('small', '', quote) };
   });
-  el('p', 'note', marketPanel.body, 'Simulated prices. No real value. Trading is coming soon.');
+  const openExBtn = button('cta primary market-cta', marketPanel.body, 'Open Live Exchange', () => onOpenExchange?.());
+  openExBtn.dataset.testid = 'open-exchange-btn';
 
   function renderMarket() {
     if (marketPanel.node.hidden) return;
@@ -202,7 +320,7 @@ export function createUI(root, { skills, inventory, quests, onHome }) {
   }
   market.onTick(renderMarket);
 
-  // ---- message log, and the short-lived feed of its newest lines
+  // ---- message log & feed
   const logPanel = panel('log', 'Log', logSlot);
   const lines = el('ol', '', logPanel.body);
   lines.setAttribute('aria-live', 'polite');
@@ -218,12 +336,15 @@ export function createUI(root, { skills, inventory, quests, onHome }) {
     while (feed.children.length > FEED_LINES) feed.firstChild.remove();
   }
 
-  // ---- settings: filled by settingsPanel.js
   const settings = panel('settings', 'Settings', sideSlot);
 
-  // ---- dock. Large screens keep the log beside one other panel; small screens
-  // show a single panel at a time.
+  // ---- 8-button dock (City Hub + Skills, Bag, Quests, Market, Log, Settings, Home)
   const dock = el('nav', 'dock glass', root);
+  const cityBtn = button('app', dock, '', () => onOpenCity?.('jobs'));
+  cityBtn.dataset.testid = 'city-button';
+  icon('jobs', cityBtn, 'glyph city');
+  el('span', 'label', cityBtn, 'City');
+
   for (const key of ['skills', 'bag', 'quests', 'market', 'log', 'settings']) {
     const p = panels[key];
     p.button = button('app', dock, '', () => setOpen(key, p.node.hidden));
@@ -240,12 +361,11 @@ export function createUI(root, { skills, inventory, quests, onHome }) {
     const p = panels[key];
     p.node.hidden = !open;
     p.button.setAttribute('aria-pressed', String(open));
-    // The feed gets out of the way of the log, and of sheets on small screens.
     root.classList.toggle('log-open', !panels.log.node.hidden);
     root.classList.toggle('panel-open', Object.values(panels).some((other) => !other.node.hidden));
     if (!open) closers.get(key)?.();
   }
-  const closers = new Map(); // panel key -> told when that panel is put away
+  const closers = new Map();
   function setOpen(key, open) {
     if (open) {
       for (const other of Object.keys(panels)) {
@@ -262,7 +382,6 @@ export function createUI(root, { skills, inventory, quests, onHome }) {
   toast.setAttribute('aria-hidden', 'true');
   let toastTimer = 0;
 
-  /** Scroll to the newest line, trimming the view so the top line is whole. */
   function followLog() {
     if (logPanel.node.hidden) return;
     const { body } = logPanel;
@@ -275,7 +394,6 @@ export function createUI(root, { skills, inventory, quests, onHome }) {
   }
   window.addEventListener('resize', followLog);
 
-  // Every panel starts closed; messages show in the feed.
   const closeAll = () => Object.keys(panels).forEach((key) => show(key, false));
   closeAll();
   query.addEventListener('change', closeAll);
@@ -286,7 +404,6 @@ export function createUI(root, { skills, inventory, quests, onHome }) {
   history.forEach(addLine);
   onMessage(addLine);
 
-  /** A brief notice for things that must not be missed. tone: '' | 'good' | 'warn' */
   function showToast(message, tone = '') {
     toast.textContent = message;
     toast.className = `toast glass show ${tone}`;
@@ -294,7 +411,6 @@ export function createUI(root, { skills, inventory, quests, onHome }) {
     toastTimer = setTimeout(() => toast.classList.remove('show'), 2600);
   }
 
-  /** A message the player asked for: logged, and toasted if the feed is covered. */
   function notice(message) {
     log(message);
     if (getComputedStyle(feed).visibility === 'hidden' && panels.log.node.hidden) showToast(message);
@@ -310,19 +426,16 @@ export function createUI(root, { skills, inventory, quests, onHome }) {
       statusSkill = skill;
       statusIcon.innerHTML = ICONS[skill] ?? '';
     }
-    // Called every frame while gathering: touch the DOM only on a visible change.
     const percent = Math.round(progress * 100);
     if (percent === statusPercent) return;
     statusPercent = percent;
     statusFill.style.width = `${percent}%`;
   }
 
-  /** Rising pill at a screen position. */
   function floatText(text, x, y, kind = '', skill = '') {
     const node = el('div', `float ${kind}`, floats);
     if (skill) icon(skill, node);
     el('span', '', node, text);
-    // Keep the pill on screen even when its source is near an edge.
     const margin = Math.min(110, root.clientWidth / 2);
     node.style.left = `${Math.min(root.clientWidth - margin, Math.max(margin, x))}px`;
     node.style.top = `${Math.min(root.clientHeight - 90, Math.max(110, y))}px`;
@@ -336,7 +449,6 @@ export function createUI(root, { skills, inventory, quests, onHome }) {
 
   let nameX = NaN;
   let nameY = NaN;
-  /** Centre the name above a screen position, or hide it when `spot` is null. */
   function placeNameplate(spot) {
     if (nameplate.hidden === Boolean(spot)) nameplate.hidden = !spot;
     if (!spot || (Math.abs(spot.x - nameX) < 0.1 && Math.abs(spot.y - nameY) < 0.1)) return;
@@ -345,7 +457,6 @@ export function createUI(root, { skills, inventory, quests, onHome }) {
     nameplate.style.transform = `translate(${nameX.toFixed(1)}px, ${nameY.toFixed(1)}px) translate(-50%, -100%)`;
   }
 
-  /** For tests and later features: open or close a dock panel by key. */
   const openPanel = (key, open = true) => {
     if (!panels[key]) return false;
     setOpen(key, open);
@@ -354,9 +465,9 @@ export function createUI(root, { skills, inventory, quests, onHome }) {
 
   return {
     topbar: top, corner, market, questList, settingsPanel: settings,
-    /** `fn()` whenever the panel `key` is put away (or found already closed). */
     onPanelClose: (key, fn) => closers.set(key, fn),
     toast: showToast, notice, setStatus, floatText, setPlayerName, placeNameplate,
+    setHeat, setJob, setDriveState,
     showBanner, hideBanner, openPanel, closePanels: closeAll,
   };
 }

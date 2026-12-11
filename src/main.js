@@ -8,11 +8,18 @@ import { createFollowCamera } from './camera.js';
 import { createInput } from './input.js';
 import { createContextMenu } from './contextMenu.js';
 import { createInteractions } from './interactions.js';
-import { createSkills } from './skills.js';
+import { createSkills, SKILL_BY_ID } from './skills.js';
 import { createInventory } from './inventory.js';
 import { createBank } from './bank.js';
 import { createBankPanel } from './bankPanel.js';
 import { createExchangePanel, EXCHANGE_NOTICE } from './exchangePanel.js';
+import { createCityPanel } from './cityPanel.js';
+import { createEconomy } from './economy.js';
+import { createAudio } from './audio.js';
+import { createVehicles } from './vehicles/system.js';
+import { createPedestrians } from './world/pedestrians.js';
+import { createPolice } from './police/system.js';
+import { createJobs } from './jobs/system.js';
 import { createNPCs } from './npc/system.js';
 import { createDialog } from './dialog/box.js';
 import { DIALOGS } from './dialog/trees.js';
@@ -24,7 +31,7 @@ import { createMarker } from './marker.js';
 import { createUI } from './ui.js';
 import { createMinimap } from './minimap.js';
 import { createScreens } from './screens.js';
-import { DEFAULT_APPEARANCE, loadCharacter, loadSettings, saveSettings } from './character.js';
+import { DEFAULT_APPEARANCE, loadCharacter, saveCharacter, loadSettings, saveSettings } from './character.js';
 import { SAVE_KEYS, erase } from './storage.js';
 import { createSettingsPanel } from './settingsPanel.js';
 import { createFpsCounter } from './fps.js';
@@ -35,9 +42,27 @@ import { installTestHook } from './testhook.js';
 const container = document.getElementById('game');
 const hud = document.getElementById('hud');
 
+// Probe software WebGL (e.g. SwiftShader/headless) BEFORE creating the main context
+// so we disable MSAA & heavy shadows and keep frame budgets smooth everywhere.
+function detectSoftwareGl() {
+  if (navigator.webdriver) return true;
+  try {
+    const probe = document.createElement('canvas');
+    const gl = probe.getContext('webgl2') || probe.getContext('webgl');
+    if (!gl) return false;
+    const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+    const name = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) : String(gl.getParameter(gl.RENDERER));
+    return /SwiftShader|llvmpipe|Software|Basic Render|Warp|Mesa/i.test(name);
+  } catch {
+    return false;
+  }
+}
+
+const isSoftwareGl = detectSoftwareGl();
+
 function createRenderer() {
   try {
-    return new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    return new THREE.WebGLRenderer({ antialias: !isSoftwareGl, powerPreference: 'high-performance' });
   } catch (error) {
     const message = document.createElement('p');
     message.className = 'fatal';
@@ -51,61 +76,118 @@ const renderer = createRenderer();
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = EXPOSURE;
-renderer.shadowMap.enabled = true;
+renderer.shadowMap.enabled = !isSoftwareGl;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 container.append(renderer.domElement);
 
+const params = new URLSearchParams(location.search);
 const touchDevice = window.matchMedia('(pointer: coarse)').matches;
-const bloomParam = new URLSearchParams(location.search).get('bloom'); // ?bloom=1 turns it on
-const wantBloom = bloomParam === '1';
-const maxPixelRatio = touchDevice ? 1.75 : 2;
-const shadowSize = touchDevice ? 1024 : 2048;
+const bloomParam = params.get('bloom');
+const wantBloom = bloomParam === '1' && !isSoftwareGl;
+const maxPixelRatio = isSoftwareGl ? 0.65 : touchDevice ? 1.75 : 2;
+const shadowSize = isSoftwareGl ? 512 : touchDevice ? 1024 : 2048;
 
 const settings = loadSettings();
 let appearance = loadCharacter() ?? { ...DEFAULT_APPEARANCE };
+const audio = createAudio({ enabled: settings.sound });
+const economy = createEconomy();
 
 const world = createWorld({
   renderer,
   shadowSize,
-  textureSize: touchDevice ? 1536 : 2048,
+  textureSize: isSoftwareGl ? 1024 : touchDevice ? 1536 : 2048,
   postProcessed: wantBloom,
 });
 const player = createPlayer(world.grid, world.materials, SPAWN, appearance);
 const marker = createMarker();
-world.scene.add(player.object, marker.object);
+const pedestrians = createPedestrians();
+world.scene.add(player.object, marker.object, pedestrians.group);
+
+// Restore equipped streetwear accessory if owned
+if (economy.equippedAccessory) {
+  player.setAccessory(economy.equippedAccessory, economy.accessoryColor);
+}
 
 const view = createFollowCamera(player.position);
-let postfx = null; // created by applyQuality
+let postfx = null;
 let bloomTooSlow = false;
 const skills = createSkills();
 const inventory = createInventory();
 const bank = createBank(inventory);
 const quests = createQuests({ inventory, skills });
-const ui = createUI(hud, { skills, inventory, quests, onHome: () => screens.show('home') });
+
+let ui;
+let vehicles;
+let police;
+let jobs;
+let cityPanel;
+let exchangePanel;
+let screens = null;
+
+const projected = new THREE.Vector3();
+const screenSize = { width: 1, height: 1 };
+const onScreen = { x: 0, y: 0, visible: false };
+function toScreen(x, y, z) {
+  projected.set(x, y, z).project(view.camera);
+  onScreen.x = ((projected.x + 1) / 2) * screenSize.width;
+  onScreen.y = ((1 - projected.y) / 2) * screenSize.height;
+  onScreen.visible = Math.abs(projected.x) < 1.1 && Math.abs(projected.y) < 1.1 && Math.abs(projected.z) < 1;
+  return onScreen;
+}
+
+function floatAt(spot, text, kind, skillIcon) {
+  const { x, y } = toScreen(spot.x, 2.6, spot.z);
+  ui.floatText(text, x, y, kind, skillIcon);
+}
+
+function grantSkillXp(skillId, amount) {
+  if (!(amount > 0)) return;
+  const newLevel = skills.addXp(skillId, amount);
+  const meta = SKILL_BY_ID[skillId];
+  floatAt(player.position, `+${amount} ${meta?.name ?? skillId}`, '', skillId);
+  if (newLevel) {
+    audio.play('level');
+    floatAt(player.position, `${meta?.name ?? skillId} Lv.${newLevel}!`, 'level', skillId);
+    ui.showBanner('Level Up!', `${meta?.name ?? skillId} reached level ${newLevel}`);
+    log(`Level up! Your ${meta?.name ?? skillId} is now level ${newLevel}.`, 'good');
+  }
+}
+
+// Passive Fitness XP while jogging across the city
+let walkDistAccum = 0;
+player.onWalkDistance((dist) => {
+  walkDistAccum += dist;
+  if (walkDistAccum >= 18) {
+    walkDistAccum = 0;
+    grantSkillXp('fitness', 10);
+  }
+});
+
+ui = createUI(hud, {
+  skills,
+  inventory,
+  quests,
+  economy,
+  onHome: () => screens.show('home'),
+  onOpenCity: (tab) => openCity(tab),
+  onOpenExchange: () => openExchange(),
+  onUseItem: (id) => jobs.useItem(id),
+  onCancelJob: () => jobs.cancelJob(),
+  onDriveToggle: () => vehicles.enterNearest(),
+  onDriveControl: (key, down) => vehicles.setControl(key, down),
+  onHorn: () => vehicles.honk(),
+});
 ui.setPlayerName(appearance.name);
 quests.onAnnounce((title, name, reward) => {
   ui.showBanner(title, name);
   if (reward) ui.toast(reward, 'good');
 });
 
-const projected = new THREE.Vector3();
-const screenSize = { width: 1, height: 1 }; // CSS px, kept by resize()
-const onScreen = { x: 0, y: 0, visible: false }; // reused: toScreen runs every frame
-/** CSS-pixel position of a world point, as seen by the camera. Returns a shared object. */
-function toScreen(x, y, z) {
-  projected.set(x, y, z).project(view.camera);
-  onScreen.x = ((projected.x + 1) / 2) * screenSize.width;
-  onScreen.y = ((1 - projected.y) / 2) * screenSize.height;
-  onScreen.visible = Math.abs(projected.x) < 1.1 && Math.abs(projected.y) < 1.1 && Math.abs(projected.z) < 1; // false behind the camera
-  return onScreen;
-}
-
-function floatAt(spot, text, kind, icon) {
-  const { x, y } = toScreen(spot.x, 2.6, spot.z);
-  ui.floatText(text, x, y, kind, icon);
-}
-
 function placeNameplate() {
+  if (vehicles.isDriving()) {
+    ui.placeNameplate(null);
+    return;
+  }
   view.camera.updateMatrixWorld();
   const { x, y, z } = player.position;
   const spot = toScreen(x, y + player.height + 0.22, z);
@@ -114,10 +196,86 @@ function placeNameplate() {
 
 const lifecycle = createLifecycle(world.spots);
 const gathering = createGathering({ player, grid: world.grid, skills, inventory, lifecycle, ui, floatAt });
-
 const zones = createZones((district) => ui.showBanner(district.name, district.subtitle));
 
+vehicles = createVehicles({
+  world,
+  player,
+  economy,
+  skills,
+  onEnter(car) {
+    gathering.stop();
+    view.setDriveMode(true);
+    audio.play('engine');
+    log(`Entered ${car.name}. WASD/Arrows to drive, Space to drift, E to exit.`, 'good');
+  },
+  onExit(car) {
+    view.setDriveMode(false);
+    log(`Stepped out of ${car.name}.`);
+  },
+  onBorrow(car) {
+    police.addHeat(1, `Borrowed ${car.name}`);
+    audio.play('siren');
+    ui.toast('Borrowed street car! +1★ Wanted Heat (buy rides at Motorway Motors).', 'warn');
+  },
+  onDriveProgress(_dist, driftScore) {
+    grantSkillXp('driving', driftScore > 0.35 ? 18 : 10);
+  },
+  onHorn() {
+    audio.play('horn');
+  },
+  onBump() {
+    audio.play('bump');
+  },
+});
+world.scene.add(vehicles.group);
+
+police = createPolice({
+  world,
+  economy,
+  player,
+  vehicles,
+  onChange(state) {
+    ui.setHeat(state);
+  },
+  onEvaded(prevStars) {
+    audio.play('success');
+    grantSkillXp('driving', 25 * prevStars);
+    ui.showBanner('Heat Lost!', 'Metro Patrol called off the search');
+    log('You shook Metro Patrol! Bonus Driving XP awarded.', 'good');
+  },
+  onBusted(fine) {
+    audio.play('busted');
+    ui.showBanner('Cited!', `Metro Patrol issued a $${fine} fine`);
+    log(`Metro Patrol caught up — settled a $${fine} city citation and dropped you at Downtown Plaza.`, 'warn');
+    view.snap();
+  },
+});
+world.scene.add(police.group);
+
+jobs = createJobs({
+  economy,
+  skills,
+  inventory,
+  police,
+  pedestrians,
+  player,
+  vehicles,
+  audio,
+  onXp: grantSkillXp,
+  onNotify(msg, tone) {
+    log(msg, tone);
+    if (tone === 'good' || tone === 'warn') ui.toast(msg, tone);
+  },
+  onJobChange(job) {
+    ui.setJob(job);
+    minimap.refresh();
+  },
+});
+world.scene.add(jobs.group);
+
 function walkTo(target) {
+  if (vehicles.isDriving()) return false;
   gathering.stop();
   const { path, reached } = world.grid.findPath(player.position, target);
   player.follow(path);
@@ -126,15 +284,14 @@ function walkTo(target) {
   return reached;
 }
 
-/** Go and work a gathering node. */
 function gather(node) {
+  if (vehicles.isDriving()) vehicles.exit();
   if (gathering.interact(node)) marker.show(node.x, node.z, 'act');
 }
 
 const menu = createContextMenu(hud);
 
-// ---- townsfolk, conversations and the bigger windows
-
+// ---- townsfolk, conversations and modals
 const npcs = createNPCs({ world, player, marker });
 const dialog = createDialog(hud, {
   player,
@@ -144,13 +301,44 @@ const dialog = createDialog(hud, {
     inventory,
     get player() { return appearance.name; },
     openBank: () => openBank(),
+    openCity: (tab) => openCity(tab),
   },
   onOpen: clearScreen,
 });
 const bankPanel = createBankPanel(hud, { bank, inventory, onOpen: clearScreen });
-const exchangePanel = createExchangePanel(hud, { market: ui.market, onOpen: clearScreen });
+exchangePanel = createExchangePanel(hud, {
+  market: ui.market,
+  economy,
+  audio,
+  onXp: grantSkillXp,
+  onNotify(msg, tone) {
+    log(msg, tone);
+    ui.toast(msg, tone);
+  },
+  onOpen: clearScreen,
+});
+cityPanel = createCityPanel(hud, {
+  economy,
+  inventory,
+  skills,
+  vehicles,
+  jobs,
+  police,
+  audio,
+  onApplyOutfit(outfit) {
+    appearance = { ...appearance, shirt: outfit.shirt, pants: outfit.pants };
+    saveCharacter(appearance);
+    player.setAppearance(appearance);
+    player.setAccessory(outfit.hat, outfit.hatColor);
+  },
+  onXp: grantSkillXp,
+  onNotify(msg, tone) {
+    log(msg, tone);
+    ui.toast(msg, tone);
+  },
+  onOpen: clearScreen,
+});
 
-/** Put away whatever would sit under, or fight with, a conversation or window. */
 function clearScreen() {
   menu.close();
   gathering.stop();
@@ -161,11 +349,12 @@ function closeOverlays() {
   dialog.close();
   bankPanel.close();
   exchangePanel.close();
+  cityPanel.close();
 }
 
 function openBank() {
   closeOverlays();
-  player.follow([]); // walking off is what shuts it again
+  player.follow([]);
   bankPanel.open();
 }
 
@@ -175,8 +364,13 @@ function openExchange() {
   exchangePanel.open();
 }
 
-/** Walk up to an NPC, who waits, then call `arrived`. */
+function openCity(tab = 'jobs') {
+  closeOverlays();
+  cityPanel.open(tab);
+}
+
 function visit(npc, arrived) {
+  if (vehicles.isDriving()) vehicles.exit();
   closeOverlays();
   gathering.stop();
   return npcs.visit(npc, arrived);
@@ -187,16 +381,15 @@ npcs.register({ talk, bank: (npc) => visit(npc, openBank) });
 
 const interactions = createInteractions({
   world, camera: view.camera, canvas: renderer.domElement, player, ui, menu, marker, walkTo, gather, gathering,
-  openBank, openExchange,
+  openBank, openExchange, openCity, vehicles, jobs, police, isDriving: vehicles.isDriving,
 });
 
 createInput(renderer.domElement, {
-  enabled: () => screens.state === 'game',
+  enabled: () => screens?.state === 'game',
   onRotate: view.rotate,
   onTwist: view.twist,
   onZoom: view.zoom,
   onPress: menu.close,
-  // A tap outside a conversation only ends it; dragging the camera leaves it be.
   onTap(x, y) {
     if (!dialog.close()) interactions.tap(x, y);
   },
@@ -210,6 +403,11 @@ const minimap = createMinimap(ui.corner, {
   world,
   player,
   view,
+  getMarkers: () => ({
+    cars: vehicles.getVehicles(),
+    cruisers: police.getCruisers(),
+    objective: jobs.getObjectivePos(),
+  }),
   onPress() {
     dialog.close();
     return menu.close();
@@ -225,6 +423,7 @@ function teleport(x, z) {
   menu.close();
   closeOverlays();
   gathering.stop();
+  if (vehicles.isDriving()) vehicles.exit();
   const spot = world.grid.nearestWalkable(x, z);
   player.warp(spot.x, spot.z);
   marker.hide();
@@ -242,7 +441,7 @@ const lowQuality = () => settings.quality === 'low';
 function resize() {
   const width = container.clientWidth || window.innerWidth;
   const height = container.clientHeight || window.innerHeight;
-  const pixelRatio = Math.min(window.devicePixelRatio, lowQuality() ? 1 : maxPixelRatio);
+  const pixelRatio = Math.min(window.devicePixelRatio || 1, lowQuality() ? 1 : maxPixelRatio);
   renderer.setPixelRatio(pixelRatio);
   renderer.setSize(width, height, false);
   screenSize.width = width;
@@ -251,12 +450,8 @@ function resize() {
   view.resize(width, height);
 }
 
-/**
- * Apply the graphics setting, at once. Low caps the pixel ratio at 1, turns off
- * bloom post-processing and halves the sun's shadow map. High is the full look
- * this device gets by default.
- */
 function applyQuality() {
+  audio.setEnabled(settings.sound);
   const bloom = wantBloom && !bloomTooSlow && !lowQuality();
   if (bloom && !postfx) {
     postfx = createPostFX(renderer, world.scene, view.camera);
@@ -269,8 +464,6 @@ function applyQuality() {
   resize();
   settingsPanel.render();
 }
-
-// ---- the Settings panel and the FPS counter
 
 const fps = createFpsCounter(ui.topbar);
 fps.show(settings.showFps);
@@ -289,7 +482,6 @@ function qualityNote() {
     + 'Change it from Home, under Settings.';
 }
 
-/** Erase the save and start over. Display settings are kept. */
 function resetSave() {
   erase(SAVE_KEYS);
   location.reload();
@@ -307,7 +499,6 @@ new ResizeObserver(resize).observe(container);
 window.addEventListener('resize', resize);
 applyQuality();
 
-// If bloom proves too slow on this machine, drop it for good.
 const budget = { frames: 0, time: 0, strikes: 0 };
 function watchFrameRate(seconds) {
   if (!postfx || bloomParam || document.hidden || seconds > 0.5) return;
@@ -324,7 +515,6 @@ function watchFrameRate(seconds) {
 let welcomed = false;
 function onScreenChange(state, previous) {
   if (previous === 'game') {
-    // Stop where we stand; skills, bag and position are all kept.
     menu.close();
     closeOverlays();
     gathering.stop();
@@ -338,12 +528,12 @@ function onScreenChange(state, previous) {
   view.arrive();
   if (welcomed) return;
   welcomed = true;
-  log('Welcome to Scaper! Tap the street to walk.', 'good');
-  log('Tap a tree, a rock or a fishing spot to gather.');
+  log('Welcome to Scaper! Explore all 8 city districts, level 9 skills & build your empire.', 'good');
+  log('Press E near any parked car to drive, or open City on the dock for hustles, shops & cars.');
   log(touchDevice ? 'Press and hold anything for more options.' : 'Right-click anything for more options.');
 }
 
-const screens = createScreens({
+screens = createScreens({
   parent: document.body,
   hud,
   settings,
@@ -356,30 +546,57 @@ const screens = createScreens({
   onSettings: applyQuality,
   onChange: onScreenChange,
 });
+
+if (params.get('autostart') === '1') {
+  screens.show('game');
+}
+
 installTestHook({
   world, player, camera: view.camera, canvas: renderer.domElement, renderer, screens, ui, zones, teleport, walkTo,
   gather, gathering, lifecycle, skills, inventory, bank, menu, interactions, view, minimap,
   npcs, dialog, talk, quests, bankPanel, openBank, exchangePanel, openExchange,
+  economy, vehicles, police, jobs, pedestrians, cityPanel, openCity,
   fps, setShowFps, settings, resetSave, hasBloom: () => Boolean(postfx),
 });
 
 let last = performance.now();
-renderer.setAnimationLoop((now) => {
+function frame(now) {
   const elapsed = Math.max(0, (now - last) / 1000);
   const dt = Math.min(0.1, elapsed);
   last = now;
   const { state } = screens;
-  if (state === 'creator') return; // it covers the scene and draws its own preview
+  if (state === 'creator') return;
   const playing = state === 'game';
   watchFrameRate(elapsed);
   fps.tick(elapsed);
-  player.update(dt);
-  world.update(dt, player.position, playing ? player.position : view.plaza);
+
+  let driveInfo = { driving: false, speedKmh: 0, honkPulse: 0, car: null };
+  if (playing) {
+    driveInfo = vehicles.update(dt);
+    if (!driveInfo.driving) player.update(dt);
+    police.update(dt, player.position, driveInfo.driving, driveInfo.car?.speed ?? 0);
+    jobs.update(dt, player.position, driveInfo.driving);
+    const activeJob = jobs.getActive();
+    if (activeJob?.timer > 0) ui.setJob(activeJob);
+    const nearCar = !driveInfo.driving && Boolean(vehicles.getNearest(player.position, 4.6));
+    ui.setDriveState({ driving: driveInfo.driving, nearCar, speedKmh: driveInfo.speedKmh });
+  } else {
+    player.update(dt);
+  }
+
+  const focus = playing ? player.position : view.plaza;
+  world.update(dt, player.position, focus);
+  pedestrians.update(dt, focus, {
+    carPos: driveInfo.driving ? driveInfo.car : null,
+    carSpeed: driveInfo.car?.speed ?? 0,
+    honkPulse: driveInfo.honkPulse,
+  });
   lifecycle.update(dt);
-  npcs.update(dt, playing ? player.position : view.plaza, view.camera);
+  npcs.update(dt, focus, view.camera);
+
   if (playing) {
     dialog.update();
-    if (player.moving) bankPanel.close(); // walked away from the counter
+    if (player.moving) bankPanel.close();
     gathering.update(dt);
     marker.update(dt);
     zones.update(player.position);
@@ -388,8 +605,18 @@ renderer.setAnimationLoop((now) => {
   } else {
     view.orbit(dt);
   }
-  world.fadeOccluders(dt, view.camera, playing ? player.position : view.plaza);
+  world.fadeOccluders(dt, view.camera, focus);
   if (postfx) postfx.render();
   else renderer.render(world.scene, view.camera);
   if (playing) placeNameplate();
-});
+}
+
+if (isSoftwareGl) {
+  const tick = (now) => {
+    frame(now);
+    setTimeout(() => requestAnimationFrame(tick), 160);
+  };
+  requestAnimationFrame(tick);
+} else {
+  renderer.setAnimationLoop(frame);
+}

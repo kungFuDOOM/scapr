@@ -34,7 +34,7 @@ export function buildHarbor({ grid, chunks, kit }) {
   PIERS.forEach(pier);
 
   // stone quay wall along both sea edges
-  for (let x = WATER.x0; x < 70; x += 8) {
+  for (let x = WATER.x0; x < 94; x += 8) {
     chunks.at(x, 33).box(8, 0.62, 0.3, x + 4, -0.42, WATER.z0 - 0.12, 0x77756a, { ao: 0.5, jitter: 0.12, tex: 'stone' });
   }
   for (let z = WATER.z0; z < 58; z += 8) {

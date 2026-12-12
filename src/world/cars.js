@@ -210,24 +210,19 @@ export function buildCarMesh(materials, kind = 'hatch', color = CORAL, livery) {
   return b.build(materials.shared);
 }
 
-const PARKED = [
-  [8.7, -5.3, -HALF_PI, NAVY, 'suv'], [15.2, -5.3, -HALF_PI, TEAL, 'truck', 'produce'],
-  [-14.5, -5.3, -HALF_PI, BRICK, 'pickup'], [11, -0.7, HALF_PI, SAGE, 'sedan'], [16.6, -0.7, HALF_PI, TAXI, 'taxi'],
-  [-16.5, -0.7, HALF_PI, SKY, 'van', 'parcel'], [-8.3, -12, Math.PI, BONE, 'sedan'], [-8.3, 8, Math.PI, TEAL, 'hatch'],
-  [-8.3, 14, Math.PI, AMBER, 'pickup'], [-3.7, -17, 0, PLUM, 'van', 'trade'], [-3.7, 11, 0, SLATE, 'suv'],
+export const PARKED_CARS = [
+  { id: 'parked:ew-suv', x: 8.7, z: -5.3, heading: -HALF_PI, color: NAVY, kind: 'suv' },
+  { id: 'parked:ew-truck', x: 15.2, z: -5.3, heading: -HALF_PI, color: TEAL, kind: 'truck', livery: 'produce' },
+  { id: 'parked:ew-pickup', x: -14.5, z: -5.3, heading: -HALF_PI, color: BRICK, kind: 'pickup' },
+  { id: 'parked:ew-sedan', x: 11, z: -0.7, heading: HALF_PI, color: SAGE, kind: 'sedan' },
+  { id: 'parked:ew-taxi', x: 16.6, z: -0.7, heading: HALF_PI, color: TAXI, kind: 'taxi' },
+  { id: 'parked:ew-van', x: -16.5, z: -0.7, heading: HALF_PI, color: SKY, kind: 'van', livery: 'parcel' },
+  { id: 'parked:ns-sedan', x: -8.3, z: -12, heading: Math.PI, color: BONE, kind: 'sedan' },
+  { id: 'parked:ns-hatch', x: -8.3, z: 8, heading: Math.PI, color: TEAL, kind: 'hatch' },
+  { id: 'parked:ns-pickup', x: -8.3, z: 14, heading: Math.PI, color: AMBER, kind: 'pickup' },
+  { id: 'parked:ns-van', x: -3.7, z: -17, heading: 0, color: PLUM, kind: 'van', livery: 'trade' },
+  { id: 'parked:ns-suv', x: -3.7, z: 11, heading: 0, color: SLATE, kind: 'suv' },
 ];
-
-export function addParkedCars(b, grid) {
-  for (const [x, z, heading, color, kind, livery] of PARKED) {
-    const [length, width] = SIZES[kind];
-    b.at(x, ROAD_Y, z, heading, () => carModel(b, color, kind, rngFor('parked', x, z), livery));
-    const along = Math.abs(Math.sin(heading)) > 0.5;
-    const w = along ? length : width;
-    const d = along ? width : length;
-    b.decal(w + 0.7, d + 0.7, x, ROAD_Y + 0.012, z, 0x0d0a18, 'ao');
-    grid.penalizeWhere((px, pz) => Math.abs(px - x) < w / 2 && Math.abs(pz - z) < d / 2);
-  }
-}
 
 const RANGE = 88;
 const U_TURN = NS_ROAD.end - 0.8;
@@ -239,13 +234,13 @@ export function createTraffic(materials) {
   const wmx = (WEST_ROAD.x0 + WEST_ROAD.x1) / 2;
   const emx = (EAST_ROAD.x0 + EAST_ROAD.x1) / 2;
   const cars = [
-    { axis: 'x', dir: 1, lane: mz + 0.85, pos: -26, cruise: 4.3, color: TAXI, kind: 'taxi', min: -RANGE, max: RANGE },
-    { axis: 'x', dir: -1, lane: mz - 0.85, pos: 14, cruise: 3.4, color: TEAL, kind: 'bus', min: -RANGE, max: RANGE },
-    { axis: 'x', dir: 1, lane: mz + 0.85, pos: 48, cruise: 4.6, color: SKY, kind: 'coupe', min: -RANGE, max: RANGE },
-    { axis: 'z', dir: 1, lane: mx - 0.85, pos: -30, cruise: 3.9, color: CORAL, kind: 'hatch', min: -RANGE, max: U_TURN, uturn: true },
-    { axis: 'z', dir: -1, lane: mx + 0.85, pos: 17, cruise: 3.2, color: PLUM, kind: 'truck', livery: 'chilled', min: -RANGE, max: U_TURN, uturn: true },
-    { axis: 'z', dir: 1, lane: wmx - 0.85, pos: -32, cruise: 3.8, color: AMBER, kind: 'pickup', min: -46, max: 46 },
-    { axis: 'z', dir: -1, lane: emx + 0.85, pos: 18, cruise: 4.0, color: SAGE, kind: 'sedan', min: -46, max: 28 },
+    { id: 'traffic:ew-taxi', axis: 'x', dir: 1, lane: mz + 0.85, pos: -26, cruise: 4.3, color: TAXI, kind: 'taxi', min: -RANGE, max: RANGE },
+    { id: 'traffic:ew-bus', axis: 'x', dir: -1, lane: mz - 0.85, pos: 14, cruise: 3.4, color: TEAL, kind: 'bus', min: -RANGE, max: RANGE },
+    { id: 'traffic:ew-coupe', axis: 'x', dir: 1, lane: mz + 0.85, pos: 48, cruise: 4.6, color: SKY, kind: 'coupe', min: -RANGE, max: RANGE },
+    { id: 'traffic:ns-hatch', axis: 'z', dir: 1, lane: mx - 0.85, pos: -30, cruise: 3.9, color: CORAL, kind: 'hatch', min: -RANGE, max: U_TURN, uturn: true },
+    { id: 'traffic:ns-truck', axis: 'z', dir: -1, lane: mx + 0.85, pos: 17, cruise: 3.2, color: PLUM, kind: 'truck', livery: 'chilled', min: -RANGE, max: U_TURN, uturn: true },
+    { id: 'traffic:west-pickup', axis: 'z', dir: 1, lane: wmx - 0.85, pos: -32, cruise: 3.8, color: AMBER, kind: 'pickup', min: -46, max: 46 },
+    { id: 'traffic:east-sedan', axis: 'z', dir: -1, lane: emx + 0.85, pos: 18, cruise: 4.0, color: SAGE, kind: 'sedan', min: -46, max: 28 },
   ];
   const b = createBatch();
   for (const car of cars) {
@@ -259,15 +254,30 @@ export function createTraffic(materials) {
     car.model.rotation.y = car.axis === 'x' ? car.dir * HALF_PI : car.dir > 0 ? 0 : Math.PI;
     car.speed = car.cruise;
     car.turn = null;
+    car.hijacked = false;
+    car.x = car.axis === 'x' ? car.pos : car.lane;
+    car.z = car.axis === 'x' ? car.lane : car.pos;
+    car.heading = car.model.rotation.y;
+    car.model.position.set(car.x, ROAD_Y, car.z);
     group.add(car.model);
   }
 
   const crossing = new Set();
   function junctionFree(car) {
     for (let k = 0; k < cars.length; k++) {
+      if (cars[k].hijacked) continue;
       if (cars[k].axis !== car.axis && crossing.has(cars[k])) return false;
     }
     return true;
+  }
+
+  function hijack(car) {
+    if (!car || car.hijacked) return;
+    car.hijacked = true;
+    car.turn = null;
+    car.speed = 0;
+    crossing.delete(car);
+    car.model.visible = true;
   }
 
   function turnRound(car, dt) {
@@ -275,6 +285,9 @@ export function createTraffic(materials) {
     const t = Math.min(Math.PI, car.turn);
     car.model.position.set(mx - Math.cos(t) * 0.85, ROAD_Y, U_TURN + Math.sin(t) * 2);
     car.model.rotation.y = Math.atan2(Math.sin(t) * 0.85, Math.cos(t) * 2);
+    car.x = car.model.position.x;
+    car.z = car.model.position.z;
+    car.heading = car.model.rotation.y;
     if (car.turn < Math.PI) return;
     car.turn = null;
     car.dir = -1;
@@ -287,6 +300,7 @@ export function createTraffic(materials) {
     const { cull } = drawDistance();
     for (let k = 0; k < cars.length; k++) {
       const car = cars[k];
+      if (car.hijacked) continue;
       const { position } = car.model;
       car.model.visible = Math.hypot(position.x - player.x, position.z - player.z) < cull;
       if (car.turn !== null) {
@@ -310,7 +324,10 @@ export function createTraffic(materials) {
       const front = car.pos + car.dir * car.half;
       const ahead = ((along ? player.x : player.z) - front) * car.dir;
       const off = Math.abs((along ? player.z : player.x) - car.lane);
-      if (off < 1.1 && ahead > -1.3 && ahead < 3.1) desired *= THREE.MathUtils.clamp((ahead - 0.7) / 2, 0, 1);
+      if (off < 1.35 && ahead > -1.8 && ahead < 3.4) desired *= THREE.MathUtils.clamp((ahead - 0.7) / 2, 0, 1);
+      // Ease up gently if the player walks right up alongside the door
+      const playerDist = Math.hypot(position.x - player.x, position.z - player.z);
+      if (playerDist < 3.4) desired = Math.min(desired, 0.8);
 
       car.speed += (desired - car.speed) * Math.min(1, dt * 5);
       car.pos += car.dir * car.speed * dt;
@@ -330,9 +347,12 @@ export function createTraffic(materials) {
       if (!along) car.model.rotation.y = car.dir > 0 ? 0 : Math.PI;
       if (along) position.set(car.pos, ROAD_Y, car.lane);
       else position.set(car.lane, ROAD_Y, car.pos);
+      car.x = position.x;
+      car.z = position.z;
+      car.heading = car.model.rotation.y;
     }
   }
   update(0, { x: 0, z: 99 });
 
-  return { group, update };
+  return { group, update, cars, hijack };
 }

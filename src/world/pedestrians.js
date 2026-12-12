@@ -34,9 +34,15 @@ export function createPedestrians() {
   const shirtMats = SHIRT_HEX.map((color) => new THREE.MeshStandardMaterial({ color, roughness: 0.88 }));
   const pantsMats = PANTS_HEX.map((color) => new THREE.MeshStandardMaterial({ color, roughness: 0.92 }));
   const skinMats = SKIN_HEX.map((color) => new THREE.MeshStandardMaterial({ color, roughness: 0.85 }));
+  const policeNavyMat = new THREE.MeshStandardMaterial({ color: 0x1d2942, roughness: 0.82 });
+  const policeBadgeMat = new THREE.MeshStandardMaterial({ color: 0xf2bd33, roughness: 0.55 });
+  const capGeo = new THREE.BoxGeometry(0.28, 0.08, 0.3);
+  const badgeGeo = new THREE.BoxGeometry(0.08, 0.08, 0.04);
 
   const peds = [];
+  const fleeing = [];
   let attractTarget = null;
+  let fleeSeq = 0;
 
   ROUTES.forEach((route, rIdx) => {
     for (let copy = 0; copy < 2; copy++) {
@@ -80,6 +86,80 @@ export function createPedestrians() {
     }
   });
 
+  // Pooled fleeing NPC drivers (recycled cleanly so draw calls stay minimal on phones)
+  const MAX_FLEEING = 8;
+  function createFleeingSlot(idx) {
+    const root = new THREE.Group();
+    root.visible = false;
+    const legL = new THREE.Mesh(legGeo, pantsMats[idx % pantsMats.length]);
+    legL.position.set(-0.09, 0.28, 0);
+    const legR = new THREE.Mesh(legGeo, pantsMats[idx % pantsMats.length]);
+    legR.position.set(0.09, 0.28, 0);
+    const torso = new THREE.Mesh(torsoGeo, shirtMats[idx % shirtMats.length]);
+    torso.position.set(0, 0.84, 0);
+    const head = new THREE.Mesh(headGeo, skinMats[idx % skinMats.length]);
+    head.position.set(0, 1.28, 0);
+    const cap = new THREE.Mesh(capGeo, policeNavyMat);
+    cap.position.set(0, 1.44, 0.02);
+    cap.visible = false;
+    const badge = new THREE.Mesh(badgeGeo, policeBadgeMat);
+    badge.position.set(0.09, 0.94, 0.12);
+    badge.visible = false;
+    root.add(legL, legR, torso, head, cap, badge);
+    group.add(root);
+    return {
+      id: `flee:${idx}`,
+      root,
+      legL,
+      legR,
+      torso,
+      head,
+      cap,
+      badge,
+      active: false,
+      police: false,
+      x: 0,
+      z: 0,
+      dirX: 1,
+      dirZ: 0,
+      speed: 3.4,
+      phase: 0,
+      hopTimer: 0,
+      ttl: 0,
+    };
+  }
+  for (let i = 0; i < MAX_FLEEING; i++) fleeing.push(createFleeingSlot(i));
+
+  /** Spawn a pulled-out driver beside a car who hops out and jogs/runs away. */
+  function spawnFleeingNpc({ x, z, dirX = 1, dirZ = 0, police = false }) {
+    const slot = fleeing.find((f) => !f.active) ?? fleeing[fleeSeq % fleeing.length];
+    fleeSeq += 1;
+    const len = Math.hypot(dirX, dirZ) || 1;
+    slot.active = true;
+    slot.police = Boolean(police);
+    slot.x = x;
+    slot.z = z;
+    slot.dirX = dirX / len;
+    slot.dirZ = dirZ / len;
+    slot.speed = police ? 3.2 : 3.7;
+    slot.phase = 0;
+    slot.hopTimer = 0.36;
+    slot.ttl = 14;
+
+    // Style civilian vs Metro Patrol officer using pooled materials
+    slot.torso.material = police ? policeNavyMat : shirtMats[fleeSeq % shirtMats.length];
+    slot.legL.material = police ? policeNavyMat : pantsMats[fleeSeq % pantsMats.length];
+    slot.legR.material = slot.legL.material;
+    slot.head.material = skinMats[fleeSeq % skinMats.length];
+    slot.cap.visible = Boolean(police);
+    slot.badge.visible = Boolean(police);
+
+    slot.root.visible = true;
+    slot.root.rotation.y = Math.atan2(slot.dirX, slot.dirZ);
+    slot.root.position.set(x, heightAt(x, z) + 0.15, z);
+    return slot;
+  }
+
   function setAttractTarget(pos) {
     attractTarget = pos ? { x: pos.x, z: pos.z } : null;
   }
@@ -92,7 +172,7 @@ export function createPedestrians() {
     return n;
   }
 
-  function update(dt, focus, { carPos = null, carSpeed = 0, honkPulse = 0 } = {}) {
+  function update(dt, focus, { carPos = null, carSpeed = 0, honkPulse = 0, canWalk = null } = {}) {
     const pedCull = Math.min(drawDistance().cull, 38);
     const cullSq = pedCull * pedCull;
 
@@ -157,7 +237,64 @@ export function createPedestrians() {
       const hopY = p.hopTimer > 0 ? Math.sin((p.hopTimer / 0.45) * Math.PI) * 0.35 : 0;
       p.root.position.set(p.x, heightAt(p.x, p.z) + hopY, p.z);
     }
+
+    // Update pulled-out drivers jogging/running safely away
+    for (let i = 0; i < fleeing.length; i++) {
+      const f = fleeing[i];
+      if (!f.active) continue;
+      f.ttl -= dt;
+      if (f.ttl <= 0) {
+        f.active = false;
+        f.root.visible = false;
+        continue;
+      }
+      if (f.hopTimer > 0) f.hopTimer = Math.max(0, f.hopTimer - dt);
+
+      // Jog fast at first, then ease down to a brisk walk after ~5 seconds
+      const targetSpd = f.ttl > 9 ? (f.police ? 3.2 : 3.8) : 2.0;
+      f.speed += (targetSpd - f.speed) * Math.min(1, dt * 3);
+
+      let nx = f.x + f.dirX * f.speed * dt;
+      let nz = f.z + f.dirZ * f.speed * dt;
+      if (canWalk && !canWalk(nx, nz)) {
+        // Turn gently along the street/sidewalk when hitting a building edge
+        const turn = (i % 2 === 0 ? 1 : -1) * 1.1;
+        const c = Math.cos(turn);
+        const s = Math.sin(turn);
+        const rdx = f.dirX * c - f.dirZ * s;
+        const rdz = f.dirX * s + f.dirZ * c;
+        f.dirX = rdx;
+        f.dirZ = rdz;
+        nx = f.x + f.dirX * f.speed * dt;
+        nz = f.z + f.dirZ * f.speed * dt;
+      }
+      if (!canWalk || canWalk(nx, nz)) {
+        f.x = nx;
+        f.z = nz;
+      }
+
+      const fdx = f.x - focus.x;
+      const fdz = f.z - focus.z;
+      f.root.visible = fdx * fdx + fdz * fdz < cullSq * 1.4;
+      f.root.rotation.y = Math.atan2(f.dirX, f.dirZ);
+      f.phase += dt * f.speed * 6.0;
+      const swing = Math.sin(f.phase) * 0.56;
+      f.legL.rotation.x = swing;
+      f.legR.rotation.x = -swing;
+      const hopY = f.hopTimer > 0 ? Math.sin((f.hopTimer / 0.36) * Math.PI) * 0.38 : 0;
+      f.root.position.set(f.x, heightAt(f.x, f.z) + hopY, f.z);
+    }
   }
 
-  return { group, update, setAttractTarget, countNear, list: peds };
+  return {
+    group,
+    update,
+    setAttractTarget,
+    countNear,
+    spawnFleeingNpc,
+    getFleeing: () => fleeing.filter((f) => f.active).map((f) => ({
+      id: f.id, x: f.x, z: f.z, police: f.police, speed: f.speed, ttl: f.ttl,
+    })),
+    list: peds,
+  };
 }

@@ -1,14 +1,18 @@
-// Jobs, side hustles, caper contracts, cooking, crafting, gym/hack activities,
-// consumable items, and the 3D golden objective waypoint beacon.
+// Jobs, side hustles, caper contracts, combat drills, Focus buffs (Prayer),
+// Hacking spells (Magic), artisan recipes (Cooking, Crafting, Smithing,
+// Firemaking, Chemistry), gated Members activities, and 3D golden beacon.
 import * as THREE from 'three';
 import {
-  DELIVERY_ROUTES, TAXI_FARES, ODD_JOBS, VENDING_SPOTS, CAPERS, COOK_RECIPES, CRAFT_RECIPES,
+  DELIVERY_ROUTES, TAXI_FARES, ODD_JOBS, VENDING_SPOTS, CAPERS,
+  COMBAT_DRILLS, FOCUS_BUFFS, HACK_SPELLS,
+  COOK_RECIPES, CRAFT_RECIPES, SMITH_RECIPES, CHEMISTRY_RECIPES, FIREMAKING_RECIPES,
+  MEMBERS_ACTIVITIES,
 } from './data.js';
 import { ITEMS } from '../items.js';
 
 export function createJobs({
-  economy, skills, inventory, police, pedestrians, player, vehicles, audio,
-  onXp, onNotify, onJobChange,
+  economy, skills, inventory, police, pedestrians, player, vehicles, audio, membership,
+  onXp, onNotify, onJobChange, onFocusChange, onRequireMember,
 }) {
   // ---- 3D golden pulsing waypoint beacon
   const group = new THREE.Group();
@@ -30,6 +34,143 @@ export function createJobs({
   let beaconClock = 0;
   let activityCooldown = 0;
   let boostTimer = 0;
+
+  // ---- Focus state (Prayer reskin: temporary buffs drained over time)
+  const maxFocusFor = () => Math.max(10, skills.level('focus') * 10);
+  let focusPoints = maxFocusFor();
+  const activeBuffs = new Set();
+
+  function getFocusState() {
+    return {
+      points: Math.round(focusPoints),
+      max: maxFocusFor(),
+      buffs: [...activeBuffs],
+    };
+  }
+
+  function emitFocus() {
+    onFocusChange?.(getFocusState());
+  }
+
+  function rechargeFocus(amount = 999, label = 'Focus recharged!') {
+    const max = maxFocusFor();
+    const before = focusPoints;
+    focusPoints = Math.min(max, focusPoints + amount);
+    if (focusPoints > before) {
+      onXp?.('focus', 14);
+      audio?.play('success');
+      onNotify?.(`${label} (${Math.round(focusPoints)}/${max} Focus)`, 'good');
+      emitFocus();
+      return true;
+    }
+    onNotify?.(`Focus is already full (${max}/${max}).`, 'info');
+    return false;
+  }
+
+  function toggleFocusBuff(buffId) {
+    const buff = FOCUS_BUFFS.find((b) => b.id === buffId);
+    if (!buff) return false;
+    if (activeBuffs.has(buffId)) {
+      activeBuffs.delete(buffId);
+      audio?.play('click');
+      onNotify?.(`${buff.name} deactivated.`, 'info');
+      emitFocus();
+      return true;
+    }
+    if (skills.level('focus') < buff.level) {
+      onNotify?.(`${buff.name} requires Focus level ${buff.level}.`, 'warn');
+      return false;
+    }
+    if (focusPoints < 2) {
+      onNotify?.('Out of Focus! Drink Volt Fizz, Double Espresso, or rest at the Coffee House.', 'warn');
+      return false;
+    }
+    activeBuffs.add(buffId);
+    audio?.play('success');
+    onNotify?.(`${buff.name} active! Drains Focus over time.`, 'good');
+    emitFocus();
+    return true;
+  }
+
+  // ---- Hacking spells (Magic reskin: consume Chemistry Hack Charges)
+  function castHack(spellId) {
+    const spell = HACK_SPELLS.find((s) => s.id === spellId);
+    if (!spell) return { ok: false, reason: 'Unknown hack.' };
+    if (skills.level('hacking') < spell.level) {
+      onNotify?.(`${spell.name} requires Hacking level ${spell.level}.`, 'warn');
+      return { ok: false, reason: `Needs Hacking Lv.${spell.level}` };
+    }
+    if (inventory.countOf('hack_charge') < spell.charges) {
+      onNotify?.(`Need ${spell.charges}× Hack Charge (synthesize in Chemistry or buy at Mart).`, 'warn');
+      return { ok: false, reason: 'Not enough Hack Charges' };
+    }
+    inventory.take('hack_charge', spell.charges);
+    onXp?.('hacking', spell.xp);
+    audio?.play('hack');
+
+    if (spell.id === 'door_bypass') {
+      economy.addCash(35);
+      onNotify?.(`Door Bypass executed! +$35 & +${spell.xp} Hacking XP.`, 'good');
+    } else if (spell.id === 'camera_loop') {
+      if (police.state.stars > 0) {
+        if (skills.level('hacking') >= 15) police.clearHeat('camera_loop');
+        else police.reduceHeat(1, 'camera_loop');
+        onNotify?.(`Camera Loop active — Metro Patrol heat reduced! (+${spell.xp} Hacking XP)`, 'good');
+      } else {
+        onNotify?.(`Camera Loop tested cleanly (+${spell.xp} Hacking XP).`, 'good');
+      }
+    } else if (spell.id === 'emp_surge') {
+      police.empStun(6);
+      onNotify?.(`EMP Pulse fired — pursuing cruisers stalled for 6s! (+${spell.xp} Hacking XP)`, 'good');
+    }
+    return { ok: true };
+  }
+
+  // ---- Combat Drills (light stylized training)
+  function runCombatDrill(drillId) {
+    const drill = COMBAT_DRILLS.find((d) => d.id === drillId) ?? COMBAT_DRILLS[0];
+    if (activityCooldown > 0) return false;
+    activityCooldown = 1.6;
+    onXp?.(drill.skill, drill.xp);
+    onXp?.('hitpoints', drill.hpXp);
+    boostTimer = Math.max(boostTimer, 18);
+    audio?.play('success');
+    onNotify?.(`${drill.name}: +${drill.xp} ${drill.skill} XP & +${drill.hpXp} Hitpoints XP!`, 'good');
+    return true;
+  }
+
+  // ---- Members Gate Helper
+  function requireMember(label = 'Members content') {
+    if (membership?.isMember) return true;
+    audio?.play('warn');
+    onNotify?.(`${label} requires Scaper Membership. Connect a Solana wallet to unlock.`, 'warn');
+    onRequireMember?.(label);
+    return false;
+  }
+
+  function startMemberActivity(activityId) {
+    const act = MEMBERS_ACTIVITIES.find((a) => a.id === activityId);
+    if (!act) return false;
+    if (!requireMember(act.name)) return false;
+    setActive({
+      kind: 'member',
+      id: act.id,
+      skill: act.skill,
+      title: `Members: ${act.name}`,
+      hint: `Head to ${act.spot.label} — ${act.summary}`,
+      stage: 'work',
+      target: { x: act.spot.x, z: act.spot.z },
+      reward: act.cash,
+      rewardItem: act.rewardItem || null,
+      xpMap: { [act.skill]: act.xp },
+      heat: act.heat || 0,
+      timer: 0,
+      maxTimer: 0,
+    });
+    audio?.play('click');
+    onNotify?.(`Started ${act.name}. Follow the gold beacon!`, 'good');
+    return true;
+  }
 
   function setActive(job) {
     active = job;
@@ -120,7 +261,7 @@ export function createJobs({
       stage: 'goto',
       target: { x: v.x, z: v.z },
       reward: 58,
-      xpMap: { trading: 44, cooking: 22 },
+      xpMap: { cooking: 34, crafting: 28 },
       timer: 12,
       maxTimer: 12,
     });
@@ -164,6 +305,11 @@ export function createJobs({
     const totalCash = Math.round(active.reward * mult) + bonus;
     const isCaper = active.kind === 'caper';
     economy.addCash(totalCash);
+    if (active.rewardItem) inventory.add(active.rewardItem, 1);
+    if (active.kind === 'member' && active.heat > 0) {
+      police.addHeat(active.heat, active.title);
+      audio?.play('siren');
+    }
     if (isCaper) economy.recordHeist();
     else economy.recordJob();
     const xpEntries = Object.entries(active.xpMap ?? {});
@@ -188,7 +334,8 @@ export function createJobs({
       }
     }
     for (const inp of recipe.inputs) inventory.take(inp.id, inp.count);
-    const added = inventory.add(recipe.output, 1);
+    const qty = recipe.outputQty ?? 1;
+    const added = inventory.add(recipe.output, qty);
     if (!added) {
       for (const inp of recipe.inputs) inventory.add(inp.id, inp.count);
       onNotify?.('Your bag is full!', 'warn');
@@ -197,36 +344,52 @@ export function createJobs({
     onXp?.(skillId, recipe.xp);
     audio?.play('success');
     const outName = ITEMS[recipe.output]?.name ?? recipe.name;
-    onNotify?.(`${skillId === 'cooking' ? 'Cooked' : 'Crafted'} ${outName}! (+${recipe.xp} ${skillId} XP)`, 'good');
+    onNotify?.(`${outName}${qty > 1 ? ` ×${qty}` : ''} ready! (+${recipe.xp} ${skillId} XP)`, 'good');
+    return { ok: true };
+  }
+
+  function lightFire(recipeId) {
+    const r = FIREMAKING_RECIPES.find((f) => f.id === recipeId);
+    if (!r) return { ok: false, reason: 'Unknown timber.' };
+    if (skills.level('firemaking') < r.level) {
+      onNotify?.(`Needs Firemaking level ${r.level}.`, 'warn');
+      return { ok: false, reason: `Needs Firemaking Lv.${r.level}` };
+    }
+    if (inventory.countOf(r.input) < 1) {
+      const name = ITEMS[r.input]?.name ?? r.input;
+      onNotify?.(`Need 1× ${name} in your bag.`, 'warn');
+      return { ok: false, reason: `Missing ${name}` };
+    }
+    inventory.take(r.input, 1);
+    economy.addCash(r.cash);
+    onXp?.('firemaking', r.xp);
+    audio?.play('success');
+    onNotify?.(`${r.name}! +${r.xp} Firemaking XP & +$${r.cash} warmth tip.`, 'good');
     return { ok: true };
   }
 
   const cook = (id) => runRecipe(COOK_RECIPES.find((r) => r.id === id), 'cooking');
   const craft = (id) => runRecipe(CRAFT_RECIPES.find((r) => r.id === id), 'crafting');
+  const smith = (id) => runRecipe(SMITH_RECIPES.find((r) => r.id === id), 'smithing');
+  const synthesize = (id) => runRecipe(CHEMISTRY_RECIPES.find((r) => r.id === id), 'chemistry');
 
   function trainFitness() {
-    if (activityCooldown > 0) return;
-    activityCooldown = 2.0;
-    onXp?.('fitness', 32);
-    boostTimer = Math.max(boostTimer, 20);
-    player.setSpeedScale(1.25);
-    audio?.play('success');
-    onNotify?.('Solid workout! +32 Fitness XP & sprint boost active.', 'good');
+    return runCombatDrill('street_press');
   }
 
   function practiceHack() {
     if (activityCooldown > 0) return;
-    activityCooldown = 2.2;
-    onXp?.('hacking', 36);
-    if (police.state.stars > 0 && skills.level('hacking') >= 2) {
-      police.clearHeat('hacked');
+    activityCooldown = 2.0;
+    onXp?.('hacking', 42);
+    if (police.state.stars > 0 && skills.level('hacking') >= 5) {
+      police.reduceHeat(1, 'hacked');
       audio?.play('level');
-      onNotify?.('Spoofed Metro Patrol cameras! Heat cleared & +36 Hacking XP.', 'good');
+      onNotify?.('Spoofed Metro Patrol cameras! Heat reduced & +42 Hacking XP.', 'good');
       return;
     }
-    economy.addCash(22);
+    economy.addCash(24);
     audio?.play('cash');
-    onNotify?.('Patched a city data bounty: +$22 & +36 Hacking XP.', 'good');
+    onNotify?.('Patched a city data bounty: +$24 & +42 Hacking XP.', 'good');
   }
 
   function useItem(itemId) {
@@ -245,24 +408,48 @@ export function createJobs({
     }
     if (item.edible) {
       inventory.take(itemId, 1);
-      const xp = item.fitnessXp ?? 18;
-      onXp?.('fitness', xp);
+      const hpXp = item.hitpointsXp ?? 20;
+      onXp?.('hitpoints', hpXp);
+      if (item.focusRestore) {
+        focusPoints = Math.min(maxFocusFor(), focusPoints + item.focusRestore);
+        emitFocus();
+      }
       boostTimer = Math.max(boostTimer, 25);
-      player.setSpeedScale(1.28);
       audio?.play('success');
-      onNotify?.(`Enjoyed ${item.name}! +${xp} Fitness XP & speed boost.`, 'good');
+      onNotify?.(`Used ${item.name}! +${hpXp} Hitpoints XP, +${item.focusRestore ?? 0} Focus & speed boost.`, 'good');
       return true;
     }
-    onNotify?.(`${item.name} is used in recipes or sold at the Mart.`, 'info');
+    onNotify?.(`${item.name} is used in recipes, hacking, or sold at the Mart.`, 'info');
     return false;
   }
 
   function update(dt, playerPos, isDriving) {
     if (activityCooldown > 0) activityCooldown = Math.max(0, activityCooldown - dt);
-    if (boostTimer > 0) {
-      boostTimer = Math.max(0, boostTimer - dt);
-      if (boostTimer === 0) player.setSpeedScale(1);
+    if (boostTimer > 0) boostTimer = Math.max(0, boostTimer - dt);
+
+    // Drain Focus points while buffs are active
+    if (activeBuffs.size > 0) {
+      let drain = 0;
+      for (const id of activeBuffs) {
+        const b = FOCUS_BUFFS.find((x) => x.id === id);
+        if (b) drain += b.drainPerSec;
+      }
+      const prevRound = Math.round(focusPoints);
+      focusPoints = Math.max(0, focusPoints - drain * dt);
+      if (focusPoints <= 0) {
+        activeBuffs.clear();
+        audio?.play('warn');
+        onNotify?.('Focus depleted — temporary buffs turned off. Recharge at Coffee House!', 'warn');
+        emitFocus();
+      } else if (Math.round(focusPoints) !== prevRound) {
+        emitFocus();
+      }
     }
+
+    // Apply combined movement speed scale from Focus Sprint Stride + food boost
+    const strideMult = activeBuffs.has('sprint_stride') ? 1.22 : 1;
+    const foodMult = boostTimer > 0 ? 1.22 : 1;
+    player.setSpeedScale(Math.max(strideMult, foodMult));
 
     if (group.visible) {
       beaconClock += dt;
@@ -304,7 +491,7 @@ export function createJobs({
       } else if (active.stage === 'dropoff' && dist < arriveRadius) {
         completeJob(active.timer > active.maxTimer * 0.4 ? 20 : 0);
       }
-    } else if (active.kind === 'odd' && dist < arriveRadius) {
+    } else if ((active.kind === 'odd' || active.kind === 'member') && dist < arriveRadius) {
       completeJob();
     } else if (active.kind === 'taxi') {
       if (active.stage === 'pickup' && dist < arriveRadius) {
@@ -354,6 +541,14 @@ export function createJobs({
     group,
     getActive: () => active,
     getObjectivePos: () => (active?.target ? { ...active.target } : null),
+    getFocusState,
+    hasBuff: (id) => activeBuffs.has(id),
+    rechargeFocus,
+    toggleFocusBuff,
+    castHack,
+    runCombatDrill,
+    startMemberActivity,
+    requireMember,
     startDelivery,
     startTaxi,
     startOddJob,
@@ -362,6 +557,9 @@ export function createJobs({
     cancelJob,
     cook,
     craft,
+    smith,
+    synthesize,
+    lightFire,
     trainFitness,
     practiceHack,
     useItem,

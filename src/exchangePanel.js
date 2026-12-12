@@ -3,7 +3,7 @@
 import { button, el } from './dom.js';
 import { createWindow } from './windows.js';
 
-export const EXCHANGE_NOTICE = 'The Exchange is live! Buy & sell city tickers for cash and Trading XP.';
+export const EXCHANGE_NOTICE = 'The Exchange is live! Buy & sell city tickers for cash and Crafting XP.';
 const fmt = new Intl.NumberFormat('en-US');
 
 export function createExchangePanel(root, { market, economy, audio, onXp, onNotify, onOpen, onClose }) {
@@ -18,7 +18,7 @@ export function createExchangePanel(root, { market, economy, audio, onXp, onNoti
   const cashChip = el('span', 'badge cash-badge', win.extra, '$0');
   const summary = el('div', 'exchange-bar', win.body);
   const portVal = el('strong', '', summary, 'Portfolio: $0');
-  el('small', '', summary, 'Simulated play-money market · +Trading XP');
+  el('small', '', summary, 'Simulated play-money market · +Crafting XP');
 
   const tape = el('div', 'tape', win.body);
   tape.setAttribute('aria-hidden', 'true');
@@ -49,7 +49,7 @@ export function createExchangePanel(root, { market, economy, audio, onXp, onNoti
       return;
     }
     audio?.play('cash');
-    onXp?.('trading', Math.max(8, Math.round(res.total / 12)));
+    onXp?.('crafting', Math.max(8, Math.round(res.total / 12)));
     onNotify?.(`Bought ${res.shares} ${t.symbol} for $${res.total}.`, 'good');
     render();
   }
@@ -59,7 +59,7 @@ export function createExchangePanel(root, { market, economy, audio, onXp, onNoti
     const res = economy.sellStock(t.symbol, t.price, qty);
     if (!res.ok) return;
     audio?.play('cash');
-    onXp?.('trading', Math.max(10, Math.round(res.proceeds / 10)));
+    onXp?.('crafting', Math.max(10, Math.round(res.proceeds / 10)));
     const pnl = res.profit >= 0 ? `+$${res.profit}` : `-$${Math.abs(res.profit)}`;
     onNotify?.(`Sold ${res.shares} ${t.symbol} for $${res.proceeds} (${pnl}).`, res.profit >= 0 ? 'good' : 'info');
     render();

@@ -1,8 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { stepVehicle } from './vehicles/physics.js';
+import {
+  getVehicleSpec, computeEntryEffects, findNearestEnterable, computeExitSpot,
+} from './vehicles/entry.js';
 import { createHeatState, addHeat, stepHeat } from './police/heat.js';
 import { createEconomy, OUTFITS } from './economy.js';
+import {
+  SKILLS, FREE_SKILLS, MEMBER_SKILLS, MAX_LEVEL, MAX_XP, MAX_TOTAL_LEVEL, HITPOINTS_START_XP,
+  xpForLevel, levelForXp, migrateSavedSkills, computeTotalLevel, createSkills,
+} from './skills.js';
+import { TOKEN_MINT, MIN_HOLD, RPC_URL } from './config/membership.js';
+import {
+  parseTokenAccountsBalance, evaluateMembership, fetchSplBalance, createMembershipGate,
+} from './membership/gate.js';
 
 test('vehicle physics accelerates forward, turns, and stops on blocked tiles', () => {
   const spec = { maxSpeed: 14, accel: 12, brake: 18, turnRate: 2.5, grip: 8 };
@@ -59,4 +70,298 @@ test('economy handles cash, vehicle purchases, outfits, and stock trading', () =
   assert.equal(sell.ok, true);
   assert.equal(sell.profit, 20);
   assert.equal(eco.portfolio.LUMN, undefined);
+});
+
+// ---- 24-skill OSRS XP curve, total level, migration & gating tests ----
+
+test('24 skills structure has 15 free skills, 9 members skills, and max total level 2376', () => {
+  assert.equal(SKILLS.length, 24);
+  assert.equal(FREE_SKILLS.length, 15);
+  assert.equal(MEMBER_SKILLS.length, 9);
+  assert.equal(MAX_LEVEL, 99);
+  assert.equal(MAX_XP, 200_000_000);
+  assert.equal(MAX_TOTAL_LEVEL, 2376);
+});
+
+test('OSRS XP curve matches classic landmarks and continues XP past 99 up to 200M', () => {
+  assert.equal(xpForLevel(1), 0);
+  assert.equal(xpForLevel(2), 83);
+  assert.equal(xpForLevel(10), 1154);
+  assert.equal(HITPOINTS_START_XP, 1154);
+  assert.equal(xpForLevel(50), 101333);
+  assert.equal(xpForLevel(92), 6517253);
+  assert.equal(xpForLevel(99), 13034431);
+
+  for (let lv = 1; lv <= 99; lv++) {
+    assert.equal(levelForXp(xpForLevel(lv)), lv, `levelForXp should invert xpForLevel(${lv})`);
+    if (lv > 1) {
+      assert.equal(levelForXp(xpForLevel(lv) - 1), lv - 1, `1 XP below Lv ${lv} must be Lv ${lv - 1}`);
+    }
+  }
+  assert.equal(levelForXp(50_000_000), 99);
+  assert.equal(levelForXp(MAX_XP), 99);
+
+  const skills = createSkills({ persist: false });
+  skills.setXp('mining', 150_000_000);
+  assert.equal(skills.level('mining'), 99);
+  assert.equal(skills.xpOf('mining'), 150_000_000);
+  assert.equal(skills.addXp('mining', 100_000_000), null, 'XP past 99 does not level above 99');
+  assert.equal(skills.xpOf('mining'), 200_000_000, 'XP caps cleanly at 200,000,000');
+});
+
+test('total level starts at 33 (never 0) and reaches 2376 when all 24 skills hit 99', () => {
+  const skills = createSkills({ persist: false });
+  assert.equal(skills.level('hitpoints'), 10);
+  assert.equal(skills.total(), 33, '23 skills at Lv 1 + Hitpoints at Lv 10 = 33');
+
+  for (const s of SKILLS) skills.setLevel(s.id, 99);
+  assert.equal(skills.total(), 2376);
+  assert.equal(computeTotalLevel(Object.fromEntries(SKILLS.map((s) => [s.id, xpForLevel(99)]))), 2376);
+});
+
+test('legacy save migration maps old skills into the 24-skill set without losing XP or double-counting', () => {
+  const oldSave = {
+    woodcutting: 500,
+    mining: 1200,
+    fishing: 300,
+    cooking: 400,
+    crafting: 100,
+    coding: 250,
+    fitness: 600,
+    driving: 900,
+    trading: 350,
+  };
+  const migrated = migrateSavedSkills(oldSave);
+  assert.equal(migrated.woodcutting, 500);
+  assert.equal(migrated.mining, 1200);
+  assert.equal(migrated.fishing, 300);
+  assert.equal(migrated.cooking, 400);
+  assert.equal(migrated.hacking, 250);
+  assert.equal(migrated.strength, 600);
+  assert.equal(migrated.focus, 900);
+  assert.equal(migrated.crafting, 450, 'old trading XP merges cleanly into crafting');
+  assert.equal(migrated.hitpoints, HITPOINTS_START_XP);
+
+  // Guarded with _v24 flag so reloading never double-counts legacy keys
+  const reloaded = migrateSavedSkills({ ...oldSave, ...migrated, _v24: true });
+  assert.equal(reloaded.crafting, 450);
+  assert.equal(reloaded.strength, 600);
+});
+
+test('members skills stay locked when not a member and unlock when membership activates', () => {
+  let member = false;
+  const skills = createSkills({ persist: false, isMember: () => member });
+  assert.equal(skills.isLocked('mining'), false);
+  assert.equal(skills.isLocked('parkour'), true);
+  assert.equal(skills.isLocked('boating'), true);
+  assert.equal(skills.isLocked('thieving'), true);
+
+  assert.equal(skills.addXp('parkour', 500), null);
+  assert.equal(skills.xpOf('parkour'), 0, 'locked members skill cannot gain XP');
+
+  member = true;
+  assert.equal(skills.isLocked('parkour'), false);
+  const newLv = skills.addXp('parkour', 500);
+  assert.ok(newLv >= 5, 'unlocked members skill gains XP and levels normally');
+  assert.equal(skills.xpOf('parkour'), 500);
+});
+
+// ---- Solana Read-Only Members Gate tests ----
+
+test('membership config ships with empty TOKEN_MINT, positive MIN_HOLD, and valid RPC_URL', () => {
+  assert.equal(TOKEN_MINT, '');
+  assert.ok(MIN_HOLD > 0);
+  assert.ok(RPC_URL.startsWith('https://'));
+});
+
+test('parseTokenAccountsBalance sums multiple SPL token accounts cleanly', () => {
+  const rpcPayload = {
+    jsonrpc: '2.0',
+    id: 1,
+    result: {
+      value: [
+        { account: { data: { parsed: { info: { tokenAmount: { uiAmount: 450.5 } } } } } },
+        { account: { data: { parsed: { info: { tokenAmount: { uiAmountString: '600' } } } } } },
+      ],
+    },
+  };
+  assert.equal(parseTokenAccountsBalance(rpcPayload), 1050.5);
+  assert.equal(parseTokenAccountsBalance({ result: { value: [] } }), 0);
+});
+
+test('evaluateMembership keeps members locked with coming_soon when TOKEN_MINT is empty', () => {
+  const res = evaluateMembership({ tokenMint: '', minHold: 1000, wallet: 'FakeWallet111', balance: 999999 });
+  assert.equal(res.isMember, false);
+  assert.equal(res.status, 'coming_soon');
+  assert.match(res.message, /coming soon/i);
+});
+
+test('createMembershipGate performs read-only getTokenAccountsByOwner check, caches per session, and rechecks on wallet change', async () => {
+  let rpcCalls = 0;
+  let lastRpcMethod = '';
+  let mockBalance = 1500;
+  const mockFetch = async (_url, opts) => {
+    rpcCalls += 1;
+    const body = JSON.parse(opts.body);
+    lastRpcMethod = body.method;
+    return {
+      ok: true,
+      async json() {
+        return {
+          jsonrpc: '2.0',
+          id: 1,
+          result: {
+            value: [
+              { account: { data: { parsed: { info: { tokenAmount: { uiAmount: mockBalance } } } } } },
+            ],
+          },
+        };
+      },
+    };
+  };
+
+  // 1. Empty TOKEN_MINT never hits RPC and stays locked
+  const emptyGate = createMembershipGate({ tokenMint: '', minHold: 1000, fetchFn: mockFetch, storage: null, walletsProvider: () => [] });
+  await emptyGate.verifyWallet('WalletAAA');
+  assert.equal(emptyGate.isMember, false);
+  assert.equal(emptyGate.status, 'coming_soon');
+  assert.equal(rpcCalls, 0);
+
+  // 2. Active TOKEN_MINT queries getTokenAccountsByOwner read-only and unlocks when balance >= MIN_HOLD
+  let acctChangeCb = null;
+  const fakeAdapter = {
+    id: 'std:phantom',
+    name: 'Phantom',
+    async connect() { return 'WalletAAA'; },
+    async disconnect() {},
+    subscribe(cb) { acctChangeCb = cb; return () => { acctChangeCb = null; }; },
+  };
+  const memStore = new Map();
+  const fakeStorage = {
+    getItem: (k) => memStore.get(k) ?? null,
+    setItem: (k, v) => memStore.set(k, v),
+    removeItem: (k) => memStore.delete(k),
+  };
+
+  const gate = createMembershipGate({
+    tokenMint: 'Mint111111111111111111111111111111111111111',
+    minHold: 1000,
+    fetchFn: mockFetch,
+    storage: fakeStorage,
+    walletsProvider: () => [fakeAdapter],
+  });
+
+  const conn = await gate.connect();
+  assert.equal(conn.ok, true);
+  assert.equal(lastRpcMethod, 'getTokenAccountsByOwner');
+  assert.equal(gate.isMember, true);
+  assert.equal(gate.status, 'member');
+  assert.equal(rpcCalls, 1);
+
+  // 3. Cached per session: verifying same wallet again does NOT re-hit RPC
+  await gate.verifyWallet('WalletAAA');
+  assert.equal(rpcCalls, 1, 'session cache avoids duplicate RPC calls');
+
+  // 4. Wallet change busts cache and rechecks; insufficient balance locks membership
+  mockBalance = 250;
+  acctChangeCb('WalletBBB');
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(rpcCalls, 2, 'wallet change triggers fresh RPC check');
+  assert.equal(gate.isMember, false);
+  assert.equal(gate.status, 'insufficient');
+
+  // 5. RPC error fails closed (stays locked)
+  const failingGate = createMembershipGate({
+    tokenMint: 'Mint111111111111111111111111111111111111111',
+    minHold: 1000,
+    fetchFn: async () => ({ ok: false, status: 503 }),
+    storage: null,
+    walletsProvider: () => [],
+  });
+  await failingGate.verifyWallet('WalletCCC');
+  assert.equal(failingGate.isMember, false);
+  assert.equal(failingGate.status, 'error');
+
+  // Direct fetchSplBalance check with empty mint returns 0 without calling fetch
+  assert.equal(await fetchSplBalance({ wallet: 'WalletAAA', tokenMint: '', fetchFn: mockFetch }), 0);
+});
+
+// ---- Universal Enterable Cars (parked, traffic, police, dealership) tests ----
+
+test('all 11 city vehicle models have valid driving specs and move under stepVehicle', () => {
+  const kinds = ['hatch', 'sedan', 'taxi', 'suv', 'pickup', 'van', 'truck', 'bus', 'coupe', 'roadster', 'police'];
+  for (const kind of kinds) {
+    const spec = getVehicleSpec(kind);
+    assert.equal(spec.kind, kind, `spec kind should match ${kind}`);
+    assert.ok(spec.maxSpeed > 8 && spec.accel > 5 && spec.brake > 10 && spec.turnRate > 1 && spec.grip > 5);
+
+    const state = { x: 0, z: 0, heading: 0, speed: 0, steer: 0, vx: 0, vz: 0, drifting: false };
+    for (let i = 0; i < 15; i++) {
+      stepVehicle(state, { throttle: 1, steer: 0, handbrake: false }, spec, 0.05, () => true, 1);
+    }
+    assert.ok(state.z > 1, `${kind} should drive forward smoothly`);
+  }
+});
+
+test('computeEntryEffects handles owned, parked, dealership, occupied traffic, and police cars', () => {
+  // Owned car: no heat, no pull-out
+  const owned = computeEntryEffects({ source: 'owned', owned: true, occupied: false, name: 'Veloce EV' }, true);
+  assert.equal(owned.heatDelta, 0);
+  assert.equal(owned.pullOutDriver, false);
+
+  // Unowned parked car: +1 heat, no pull-out
+  const parked = computeEntryEffects({ source: 'parked', owned: false, occupied: false, name: 'Metro Sedan' }, false);
+  assert.equal(parked.heatDelta, 1);
+  assert.equal(parked.pullOutDriver, false);
+
+  // Dealership display car: +1 heat if not owned, 0 if model already owned
+  const dealerUnowned = computeEntryEffects({ source: 'dealership', owned: false, occupied: false, name: 'Apex GT Coupe' }, false);
+  assert.equal(dealerUnowned.heatDelta, 1);
+  assert.equal(dealerUnowned.pullOutDriver, false);
+  const dealerOwned = computeEntryEffects({ source: 'dealership', owned: false, occupied: false, name: 'Apex GT Coupe' }, true);
+  assert.equal(dealerOwned.heatDelta, 0);
+
+  // Occupied traffic car: +1 heat + pulls out civilian driver
+  const traffic = computeEntryEffects({ source: 'traffic', owned: false, occupied: true, name: 'Metro Transit Bus' }, true);
+  assert.equal(traffic.heatDelta, 1);
+  assert.equal(traffic.pullOutDriver, true);
+  assert.equal(traffic.driverIsPolice, false);
+
+  // Parked police cruiser: +2 heat, no officer inside
+  const policeParked = computeEntryEffects({ source: 'police', owned: false, occupied: false, name: 'Metro Patrol Cruiser' }, false);
+  assert.equal(policeParked.heatDelta, 2);
+  assert.equal(policeParked.pullOutDriver, false);
+  assert.equal(policeParked.driverIsPolice, true);
+
+  // Active occupied police cruiser: +2 heat + pulls out Metro Patrol officer
+  const policeActive = computeEntryEffects({ source: 'police', owned: false, occupied: true, name: 'Metro Patrol Cruiser' }, false);
+  assert.equal(policeActive.heatDelta, 2);
+  assert.equal(policeActive.pullOutDriver, true);
+  assert.equal(policeActive.driverIsPolice, true);
+});
+
+test('findNearestEnterable picks closest available car across all types and skips hidden cruisers', () => {
+  const list = [
+    { id: 'hidden-police', x: 0.5, z: 0, available: false, aiDriven: true },
+    { id: 'far-parked', x: 12, z: 0, available: true, aiDriven: false },
+    { id: 'moving-traffic', x: 5.2, z: 0, available: true, aiDriven: true },
+    { id: 'near-parked', x: 3.1, z: 0, available: true, aiDriven: false },
+  ];
+  assert.equal(findNearestEnterable(list, { x: 0, z: 0 }, 4.8)?.id, 'near-parked');
+  assert.equal(findNearestEnterable(list.filter((c) => c.id !== 'near-parked'), { x: 0, z: 0 }, 4.8)?.id, 'moving-traffic');
+  assert.equal(findNearestEnterable([list[0], list[1]], { x: 0, z: 0 }, 4.8), null);
+});
+
+test('computeExitSpot picks driver door first and falls back to open side when blocked', () => {
+  const car = { x: 10, z: 10, heading: 0 };
+  const openAll = computeExitSpot(car, () => true, 1.5);
+  assert.ok(openAll);
+  assert.ok(Math.abs(openAll.x - 11.5) < 0.01 && Math.abs(openAll.z - 10) < 0.01);
+
+  // Block driver side (x > 10.5), should choose passenger side (x = 8.5)
+  const leftBlocked = computeExitSpot(car, (x) => x < 10.5, 1.5);
+  assert.ok(leftBlocked);
+  assert.ok(Math.abs(leftBlocked.x - 8.5) < 0.01);
+
+  assert.equal(computeExitSpot(car, () => false, 1.5), null);
 });

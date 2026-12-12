@@ -20,16 +20,19 @@ export function createPolice({ world, economy, player, vehicles, onChange, onEva
   const group = new THREE.Group();
   const state = createHeatState();
 
-  const cruisers = [0, 1, 2].map((idx) => {
+  const cruisers = [0, 1, 2, 3].map((idx) => {
     const mesh = buildCarMesh(materials, 'police', 0x1d2942);
     mesh.visible = false;
     group.add(mesh);
+    const sp = SPAWN_POINTS[idx % SPAWN_POINTS.length];
     return {
+      id: `police:cruiser-${idx}`,
       idx,
       mesh,
       active: false,
-      x: SPAWN_POINTS[idx].x,
-      z: SPAWN_POINTS[idx].z,
+      hijacked: false,
+      x: sp.x,
+      z: sp.z,
       heading: 0,
       speed: 0,
     };
@@ -52,6 +55,7 @@ export function createPolice({ world, economy, player, vehicles, onChange, onEva
     cruiser.heading = Math.atan2(target.x - cruiser.x, target.z - cruiser.z);
     cruiser.speed = 4.5;
     cruiser.active = true;
+    cruiser.hijacked = false;
     cruiser.mesh.visible = true;
     cruiser.mesh.position.set(cruiser.x, heightAt(cruiser.x, cruiser.z), cruiser.z);
     cruiser.mesh.rotation.y = cruiser.heading;
@@ -59,18 +63,47 @@ export function createPolice({ world, economy, player, vehicles, onChange, onEva
 
   function hideCruisers() {
     for (const c of cruisers) {
+      if (c.hijacked) continue;
       c.active = false;
       c.mesh.visible = false;
     }
   }
+
+  function takeOverCruiser(cruiser) {
+    if (!cruiser || cruiser.hijacked) return false;
+    cruiser.hijacked = true;
+    cruiser.active = false;
+    cruiser.speed = 0;
+    cruiser.mesh.visible = true;
+    return true;
+  }
+
+  let empTimer = 0;
 
   function addHeat(delta, reason = '') {
     mutateAddHeat(state, delta, reason);
     onChange?.(state, reason);
   }
 
+  function reduceHeat(delta = 1, reason = 'hack') {
+    if (state.stars <= 0) return false;
+    state.stars = Math.max(0, state.stars - delta);
+    if (state.stars === 0) {
+      mutateClearHeat(state);
+      hideCruisers();
+    }
+    onChange?.(state, reason);
+    return true;
+  }
+
+  function empStun(seconds = 6) {
+    empTimer = Math.max(empTimer, seconds);
+    return true;
+  }
+
   function clearHeat(reason = '') {
     mutateClearHeat(state);
+    empTimer = 0;
     hideCruisers();
     onChange?.(state, reason);
   }
@@ -85,7 +118,8 @@ export function createPolice({ world, economy, player, vehicles, onChange, onEva
     return { ok: true, cost };
   }
 
-  function update(dt, playerPos, isDriving, carSpeed = 0) {
+  function update(dt, playerPos, isDriving, carSpeed = 0, evadeMultiplier = 1) {
+    if (empTimer > 0) empTimer = Math.max(0, empTimer - dt);
     if (state.stars <= 0) {
       hideCruisers();
       return;
@@ -94,19 +128,27 @@ export function createPolice({ world, economy, player, vehicles, onChange, onEva
     const desiredCount = Math.min(3, state.stars);
     let policeSeeing = false;
     let cornered = false;
+    let activeAssigned = 0;
 
     for (let i = 0; i < cruisers.length; i++) {
       const c = cruisers[i];
-      if (i >= desiredCount) {
+      if (c.hijacked) continue;
+      if (activeAssigned >= desiredCount) {
         c.active = false;
         c.mesh.visible = false;
         continue;
       }
+      activeAssigned += 1;
       if (!c.active) spawnCruiserNear(c, playerPos);
 
       const dx = playerPos.x - c.x;
       const dz = playerPos.z - c.z;
       const dist = Math.hypot(dx, dz);
+
+      if (empTimer > 0) {
+        c.speed *= Math.max(0, 1 - dt * 4);
+        continue;
+      }
 
       // Respawn cruiser closer if player sped way across the map while seen
       if (dist > 62) {
@@ -143,7 +185,7 @@ export function createPolice({ world, economy, player, vehicles, onChange, onEva
     }
 
     const prevStars = state.stars;
-    const outcome = stepHeat(state, dt, { policeSeeing, cornered });
+    const outcome = stepHeat(state, dt * (policeSeeing ? 1 : evadeMultiplier), { policeSeeing, cornered });
     onChange?.(state);
 
     if (outcome === 'evaded') {
@@ -162,10 +204,14 @@ export function createPolice({ world, economy, player, vehicles, onChange, onEva
     group,
     state,
     addHeat,
+    reduceHeat,
+    empStun,
     clearHeat,
     payFine,
     fineForStars: () => fineForStars(state.stars),
     update,
-    getCruisers: () => cruisers.filter((c) => c.active),
+    takeOverCruiser,
+    getAllCruisers: () => cruisers,
+    getCruisers: () => cruisers.filter((c) => c.active && !c.hijacked),
   };
 }

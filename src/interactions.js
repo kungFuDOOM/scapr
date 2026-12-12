@@ -39,8 +39,12 @@ export function createInteractions({
   entities.handle('mart', (entity) => approach(entity, () => openCity?.('mart')));
   entities.handle('cook', (entity) => approach(entity, () => openCity?.('craft')));
   entities.handle('craft', (entity) => approach(entity, () => openCity?.('craft')));
+  entities.handle('recharge-focus', (entity) => approach(entity, () => jobs?.rechargeFocus(999, 'Focus recharged at Coffee House!')));
   entities.handle('train', (entity) => approach(entity, () => jobs?.trainFitness()));
   entities.handle('hack', (entity) => approach(entity, () => jobs?.practiceHack()));
+  entities.handle('boating', (entity) => approach(entity, () => jobs?.startMemberActivity('boating_harbor')));
+  entities.handle('parkour', (entity) => approach(entity, () => jobs?.startMemberActivity('parkour_rooftop')));
+  entities.handle('bounty', (entity) => approach(entity, () => jobs?.startMemberActivity('bounty_board')));
   entities.handle('clear-heat', (entity) => approach(entity, () => {
     const res = police?.payFine();
     if (res?.ok) log(`Pay-N-Clear respray complete (-$${res.cost}). Heat cleared!`, 'good');
@@ -48,7 +52,7 @@ export function createInteractions({
   }));
   entities.handle('drive', (entity) => {
     if (!entity.car) return;
-    if (Math.hypot(entity.car.x - player.position.x, entity.car.z - player.position.z) < 4.5) {
+    if (Math.hypot(entity.car.x - player.position.x, entity.car.z - player.position.z) < 5.2) {
       vehicles?.enter(entity.car);
       return;
     }

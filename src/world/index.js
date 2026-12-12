@@ -135,7 +135,7 @@ export function createWorld({ renderer, shadowSize = 2048, textureSize = 2048, p
   }
 
   return {
-    scene, grid, materials, spots, entities, culler, pick, update, setShadowSize, fadeOccluders: occluders.update,
+    scene, grid, materials, spots, entities, culler, traffic, pick, update, setShadowSize, fadeOccluders: occluders.update,
     get shadowSize() { return sun.light.shadow.mapSize.x; },
     get shadowCenter() { return { x: sun.light.target.position.x, z: sun.light.target.position.z }; },
     get fountainActive() { return water.group.visible; },

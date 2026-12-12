@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { DISTRICTS, FISHING_LOCATIONS, BANK, EXCHANGE } from './world/districts.js';
 import { GROUND, LANDMARK_EXAMINE, NODE_EXAMINE, NPC_EXAMINE } from './examine.js';
 import { NODE_TYPES, successChance } from './gather/nodes.js';
-import { SKILLS } from './skills.js';
+import { SKILLS, MAX_TOTAL_LEVEL } from './skills.js';
 import { SLOTS } from './inventory.js';
 import { ITEMS } from './items.js';
 import { history, log } from './messages.js';
@@ -21,6 +21,7 @@ export function installTestHook({
   gather, gathering, lifecycle, skills, inventory, bank, menu, interactions, view, minimap,
   npcs, dialog, talk, quests, bankPanel, openBank, exchangePanel, openExchange,
   economy, vehicles, police, jobs, pedestrians, cityPanel, openCity,
+  membership, membersPanel, openMembers,
   fps, setShowFps, settings, resetSave, hasBloom,
 }) {
   const point = new THREE.Vector3();
@@ -120,9 +121,27 @@ export function installTestHook({
     openCity,
     closeCity: cityPanel.close,
     get cityOpen() { return cityPanel.isOpen; },
+    membership,
+    openMembers,
+    closeMembers: membersPanel?.close,
+    get membersOpen() { return Boolean(membersPanel?.isOpen); },
+    get totalLevel() { return skills.total(); },
+    get maxTotalLevel() { return MAX_TOTAL_LEVEL; },
+    get totalXp() { return skills.totalXp(); },
     get cash() { return economy.cash; },
     get heat() { return { ...police.state }; },
     get driving() { return vehicles.isDriving(); },
+    get activeCar() {
+      const c = vehicles.getActive();
+      return c && { id: c.id, name: c.name, kind: c.spec.kind, source: c.source, x: c.x, z: c.z, speed: c.speed };
+    },
+    get carsList() {
+      return vehicles.getAllVehicles().map((c) => ({
+        id: c.id, name: c.name, kind: c.spec.kind, source: c.source,
+        occupied: c.occupied, aiDriven: c.aiDriven, available: c.available, x: c.x, z: c.z,
+      }));
+    },
+    get fleeingNpcs() { return pedestrians.getFleeing(); },
     enterNearestCar: () => vehicles.enterNearest(),
     exitCar: () => vehicles.exit(),
 

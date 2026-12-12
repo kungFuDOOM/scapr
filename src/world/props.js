@@ -4,7 +4,6 @@ import * as THREE from 'three';
 import { createBatch, rngFor } from './batch.js';
 import { toCell, cellCenter } from './grid.js';
 import { FOUNTAIN, PARK, ROAD_Y, TREES, ROCKS, onRoad } from './layout.js';
-import { addParkedCars } from './cars.js';
 import { trafficLightModel } from './kit.js';
 import { DECOR_KINDS, decorTree } from './flora.js';
 import { LIGHTS, BENCHES, PLANTERS, BINS, PATH_LAMPS, SIGNPOSTS, cafeTable } from './furniture.js';
@@ -326,8 +325,6 @@ export function createProps(grid, materials) {
     b.cyl(0.095, 0.12, 0.1, 8, x, 0.32, z, 0xfaf2e8);
     b.box(0.4, 0.06, 0.4, x, 0.03, z, DARK);
   }
-
-  addParkedCars(b, grid);
 
   // Drains of light along the road edge near the junction.
   for (const [x, z] of [[-9.1, -6.1], [-2.9, 0.1], [-2.9, -6.1], [-9.1, 0.1]]) b.decal(0.28, 0.28, x, ROAD_Y + 0.13, z, 0xffc17a, 'glow', { boost: 1.2 });

@@ -1,6 +1,6 @@
 // HUD: dock, panels, cash, wanted heat, active job card, driving controls,
 // message feed, status chip, toasts and floating XP text.
-import { SKILLS, MAX_LEVEL } from './skills.js';
+import { SKILLS, MAX_LEVEL, MAX_XP, MAX_TOTAL_LEVEL } from './skills.js';
 import { SLOTS } from './inventory.js';
 import { ITEMS } from './items.js';
 import { LOG_LIMIT, history, log, onMessage } from './messages.js';
@@ -16,8 +16,8 @@ const number = new Intl.NumberFormat('en-US');
 const compact = new Intl.NumberFormat('en-US', { notation: 'compact' });
 
 export function createUI(root, {
-  skills, inventory, quests, economy,
-  onHome, onOpenCity, onOpenExchange, onUseItem, onCancelJob,
+  skills, inventory, quests, economy, membership,
+  onHome, onOpenCity, onOpenExchange, onOpenMembers, onUseItem, onCancelJob,
   onDriveToggle, onDriveControl, onHorn,
 }) {
   const query = window.matchMedia(COMPACT);
@@ -32,7 +32,8 @@ export function createUI(root, {
   el('strong', '', title, 'SCAPER');
   const subtitle = el('span', '', title);
   const who = el('em', '', subtitle);
-  const total = el('span', '', subtitle);
+  const total = el('span', 'topbar-total', subtitle);
+  total.dataset.testid = 'topbar-total-level';
 
   // Cash balance pill (always visible, never truncates)
   const cashBtn = button('glass cash', top, '', () => onOpenCity?.('mart'));
@@ -136,15 +137,23 @@ export function createUI(root, {
   bindHold(button('glass pad-btn gas', pedalGroup, 'Gas'), 'up');
 
   let lastDriveState = '';
-  function setDriveState({ driving, nearCar, speedKmh = 0 }) {
+  function setDriveState({ driving, nearCar, nearCarName = '', speedKmh = 0 }) {
     const showHud = Boolean(driving || nearCar);
-    const key = `${driving ? 1 : 0}:${nearCar ? 1 : 0}:${driving ? speedKmh : 0}`;
+    const compactLabel = query.matches;
+    const label = driving
+      ? (compactLabel ? 'Exit' : 'Exit Car (E)')
+      : compactLabel
+        ? 'Enter'
+        : nearCarName
+          ? `Enter ${nearCarName} (E)`
+          : 'Enter Car (E)';
+    const key = `${driving ? 1 : 0}:${nearCar ? 1 : 0}:${label}:${driving ? speedKmh : 0}`;
     if (key === lastDriveState) return;
     lastDriveState = key;
     root.classList.toggle('driving', Boolean(driving));
     driveHud.hidden = !showHud;
     if (!showHud) return;
-    driveBtn.textContent = driving ? 'Exit Car (E)' : 'Enter Car (E)';
+    driveBtn.textContent = label;
     speedChip.hidden = !driving;
     hornBtn.hidden = !driving;
     drivePad.hidden = !driving;
@@ -191,38 +200,122 @@ export function createUI(root, {
     return { node, extra, body: el('div', 'panel-body', node) };
   }
 
-  // ---- skills (all 9 active!)
+  // ---- classic 3-column × 8-row OSRS-style Skills panel (24 skills: 15 free + 9 members)
   const skillsPanel = panel('skills', 'Skills', sideSlot);
-  const skillRows = new Map(SKILLS.map((skill) => {
-    const row = el('div', `skill ${skill.id}${skill.active ? '' : ' locked'}`, skillsPanel.body);
-    icon(skill.id, row, 'tile');
-    const info = el('div', 'info', row);
-    const line = el('div', 'line', info);
-    el('span', 'name', line, skill.name);
-    const level = el('b', '', line);
-    const fill = el('i', '', el('div', 'bar', info));
-    const detail = el('small', '', info);
-    return [skill.id, { skill, row, level, fill, detail }];
+  const skillsGrid = el('div', 'skills-grid', skillsPanel.body);
+  skillsGrid.dataset.testid = 'skills-grid';
+
+  // Live XP-to-next-level tooltip panel inside the Skills tab
+  const skillTip = el('div', 'skill-tooltip', skillsPanel.node);
+  skillTip.dataset.testid = 'skill-tooltip';
+  const tipHead = el('div', 'tip-head', skillTip);
+  const tipTitle = el('strong', '', tipHead, 'Select or hover a skill');
+  const tipTag = el('span', 'tip-tag', tipHead, '');
+  const tipStats = el('div', 'tip-stats', skillTip, '15 Free skills + 9 Members skills (cap Lv 99 / 200M XP)');
+  const tipDesc = el('small', 'tip-desc', skillTip, 'Click any locked Members skill to view Membership.');
+
+  // Classic Total Level footer bar + Members button
+  const skillsFooter = el('div', 'skills-footer', skillsPanel.node);
+  const totalWrap = el('div', 'skills-total-wrap', skillsFooter);
+  const totalLevelText = el('strong', '', totalWrap, `Total: ${skills.total()} / ${number.format(MAX_TOTAL_LEVEL)}`);
+  totalLevelText.dataset.testid = 'skills-total-level';
+  const totalXpText = el('small', '', totalWrap, `${number.format(skills.totalXp())} XP`);
+  const memberBtn = button('action sm members-pill', skillsFooter, 'Members ★', () => onOpenMembers?.(''));
+  memberBtn.dataset.testid = 'skills-members-btn';
+
+  let focusedSkillId = 'hitpoints';
+
+  function renderTooltip(id) {
+    const skill = SKILLS.find((x) => x.id === id) ?? SKILLS[0];
+    if (!skill) return;
+    focusedSkillId = skill.id;
+    const s = skills.get(skill.id);
+    tipTitle.textContent = `${skill.name} — Lv ${s.level}/${MAX_LEVEL}`;
+    if (skill.members) {
+      tipTag.textContent = s.locked ? 'Members · Locked' : 'Members ★';
+      tipTag.className = `tip-tag ${s.locked ? 'locked' : 'member'}`;
+    } else {
+      tipTag.textContent = 'Free';
+      tipTag.className = 'tip-tag free';
+    }
+    if (s.locked) {
+      tipStats.textContent = `XP: ${number.format(s.xp)} · Locked (Connect Solana wallet to train)`;
+    } else if (s.level >= MAX_LEVEL) {
+      tipStats.textContent = `XP: ${number.format(s.xp)} / ${number.format(MAX_XP)} (Max level 99)`;
+    } else {
+      tipStats.textContent = `XP: ${number.format(s.xp)} · Next level: ${number.format(s.toNext)} XP`;
+    }
+    tipDesc.textContent = skill.desc;
+  }
+
+  const skillCells = new Map(SKILLS.map((skill) => {
+    const cell = button(`skill-cell ${skill.id}${skill.members ? ' members' : ''}`, skillsGrid, '', () => {
+      renderTooltip(skill.id);
+      if (skills.isLocked(skill.id)) {
+        onOpenMembers?.(skill.name);
+      }
+    });
+    cell.dataset.skill = skill.id;
+    cell.dataset.members = skill.members ? '1' : '0';
+    cell.addEventListener('pointerenter', () => renderTooltip(skill.id));
+    cell.addEventListener('focus', () => renderTooltip(skill.id));
+
+    icon(skill.id, cell, 's-ico');
+    const levelWrap = el('div', 's-meta', cell);
+    const levelNum = el('b', 's-lv', levelWrap, '1');
+    const nameShort = el('span', 's-name', levelWrap, skill.name);
+    const prog = el('i', 's-bar', el('span', 's-track', cell));
+    if (skill.members) {
+      const star = el('span', 'm-star', cell);
+      star.innerHTML = ICONS.star;
+      star.title = 'Members skill';
+    }
+    const lockBadge = el('span', 'm-lock', cell);
+    lockBadge.innerHTML = ICONS.lock;
+    lockBadge.hidden = true;
+    return [skill.id, { skill, cell, levelNum, nameShort, prog, lockBadge }];
   }));
 
-  function renderSkill(id) {
-    const entry = skillRows.get(id);
-    if (!entry) return;
-    const { skill, row, level, fill, detail } = entry;
-    const s = skills.get(id);
-    level.textContent = skill.active ? `Lv ${s.level}` : '';
-    if (!skill.active && !level.firstChild) icon('lock', level, 'lock');
-    fill.style.width = `${skill.active ? s.progress * 100 : 0}%`;
-    if (!skill.active) detail.textContent = 'Coming soon';
-    else if (s.level >= MAX_LEVEL) detail.textContent = `${number.format(s.xp)} XP`;
-    else detail.textContent = `${number.format(s.xp)} XP · ${number.format(s.toNext)} to go`;
-    row.title = `${skill.name}: level ${s.level}, ${s.xp} XP`;
-    total.textContent = `Total level ${skills.total()}`;
+  function updateTotals() {
+    const t = skills.total();
+    const xpTotal = skills.totalXp();
+    total.textContent = `Total level ${t}`;
+    skillsPanel.extra.textContent = `${t} / ${number.format(MAX_TOTAL_LEVEL)}`;
+    totalLevelText.textContent = `Total: ${t} / ${number.format(MAX_TOTAL_LEVEL)}`;
+    totalXpText.textContent = `${number.format(xpTotal)} Total XP`;
+    const isMem = Boolean(membership?.isMember);
+    memberBtn.textContent = isMem ? 'Member ★' : 'Members ★';
+    memberBtn.classList.toggle('active', isMem);
   }
-  SKILLS.forEach((s) => renderSkill(s.id));
+
+  function renderSkill(id) {
+    const entry = skillCells.get(id);
+    if (!entry) return;
+    const { skill, cell, levelNum, prog, lockBadge } = entry;
+    const s = skills.get(id);
+    cell.classList.toggle('locked', s.locked);
+    cell.classList.toggle('maxed', s.level >= MAX_LEVEL);
+    levelNum.textContent = String(s.level);
+    prog.style.width = `${s.locked ? 0 : Math.round(s.progress * 100)}%`;
+    lockBadge.hidden = !s.locked;
+    const nextStr = s.level >= MAX_LEVEL
+      ? `Max Lv 99 (${number.format(s.xp)} / ${number.format(MAX_XP)} XP)`
+      : `${number.format(s.toNext)} XP to Lv ${s.level + 1}`;
+    cell.title = `${skill.name}${skill.members ? ' (Members)' : ''} · Lv ${s.level}/${MAX_LEVEL} · ${number.format(s.xp)} XP · ${s.locked ? 'Locked' : nextStr}`;
+    cell.setAttribute('aria-label', cell.title);
+    updateTotals();
+    if (focusedSkillId === id) renderTooltip(id);
+  }
+
+  function refreshSkills() {
+    SKILLS.forEach((s) => renderSkill(s.id));
+    updateTotals();
+    renderTooltip(focusedSkillId);
+  }
+  refreshSkills();
   skills.onChange(renderSkill);
 
-  // ---- bag (with Use button for cooked food & Signal Scrambler)
+  // ---- bag (with Use button for cooked food, Focus Tonic & Signal Scrambler)
   const bag = panel('bag', 'Bag', sideSlot);
   const slotGrid = el('div', 'slots', bag.body);
   const actions = el('div', 'actions', bag.node);
@@ -467,7 +560,7 @@ export function createUI(root, {
     topbar: top, corner, market, questList, settingsPanel: settings,
     onPanelClose: (key, fn) => closers.set(key, fn),
     toast: showToast, notice, setStatus, floatText, setPlayerName, placeNameplate,
-    setHeat, setJob, setDriveState,
+    setHeat, setJob, setDriveState, refreshSkills,
     showBanner, hideBanner, openPanel, closePanels: closeAll,
   };
 }

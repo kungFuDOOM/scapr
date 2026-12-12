@@ -1,28 +1,34 @@
-// City Hub modal window: Hustles & Contracts, Corner Mart, Motorway Motors,
-// Threads & Fits boutique, and Craft & Cook workbench.
+// City Hub modal window: Hustles & Contracts, Combat/Focus/Hacks, Artisan
+// (Cooking, Smithing, Chemistry, Crafting, Firemaking), gated Members ★ board,
+// Corner Mart, Motorway Motors, and Threads & Fits boutique.
 import { button, el } from './dom.js';
 import { createWindow } from './windows.js';
 import { ITEM_PRICES, OUTFITS } from './economy.js';
 import { ITEMS } from './items.js';
 import { VEHICLE_CATALOG, PAINT_SWATCHES } from './vehicles/catalog.js';
 import {
-  DELIVERY_ROUTES, TAXI_FARES, ODD_JOBS, VENDING_SPOTS, CAPERS, COOK_RECIPES, CRAFT_RECIPES,
+  DELIVERY_ROUTES, TAXI_FARES, ODD_JOBS, VENDING_SPOTS, CAPERS,
+  COMBAT_DRILLS, FOCUS_BUFFS, HACK_SPELLS,
+  COOK_RECIPES, CRAFT_RECIPES, SMITH_RECIPES, CHEMISTRY_RECIPES, FIREMAKING_RECIPES,
+  MEMBERS_ACTIVITIES,
 } from './jobs/data.js';
 
 const TABS = [
   ['jobs', 'Hustles'],
+  ['combat', 'Combat & Hacks'],
+  ['craft', 'Artisan'],
+  ['members', 'Members ★'],
   ['mart', 'Mart'],
   ['motors', 'Motors'],
   ['threads', 'Fits'],
-  ['craft', 'Craft & Cook'],
 ];
 
-const MART_STOCK = ['coffee_beans', 'spices', 'circuit_kit', 'energy_drink'];
+const MART_STOCK = ['coffee_beans', 'spices', 'circuit_kit', 'hack_charge', 'energy_drink', 'urban_herb'];
 const fmt = new Intl.NumberFormat('en-US');
 
 export function createCityPanel(root, {
-  economy, inventory, skills, vehicles, jobs, police, audio,
-  onApplyOutfit, onXp, onNotify, onOpen, onClose,
+  economy, inventory, skills, vehicles, jobs, police, membership, audio,
+  onApplyOutfit, onOpenMembers, onXp, onNotify, onOpen, onClose,
 }) {
   let activeTab = 'jobs';
 
@@ -97,7 +103,7 @@ export function createCityPanel(root, {
     VENDING_SPOTS.forEach((v, idx) => {
       const card = el('div', 'city-card', oddGrid);
       el('strong', '', card, `Pop-Up Stand · ${v.label}`);
-      el('small', '', card, 'Attract pedestrians for $58+ & Trading/Cooking XP.');
+      el('small', '', card, 'Attract pedestrians for $58+ & Cooking/Crafting XP.');
       const foot = el('div', 'card-foot', card);
       el('span', 'price', foot, '$58+');
       button('action', foot, 'Set Up', () => { jobs.startVending(idx); win.close(); });
@@ -127,11 +133,138 @@ export function createCityPanel(root, {
     }
   }
 
+  function renderCombatAndHacks() {
+    const focus = jobs.getFocusState();
+    const focusLv = skills.level('focus');
+    const hackLv = skills.level('hacking');
+    const charges = inventory.countOf('hack_charge');
+
+    const focusBar = el('div', 'city-banner', content);
+    const fInfo = el('div', '', focusBar);
+    el('strong', '', fInfo, `Focus Pool: ${focus.points} / ${focus.max} (Focus Lv.${focusLv})`);
+    el('small', '', fInfo, 'Toggle temporary Focus buffs drained over time. Recharge at Coffee House or here.');
+    button('action primary', focusBar, 'Recharge Focus', () => { jobs.rechargeFocus(999, 'Focus recharged!'); render(); });
+
+    el('h3', 'city-sec', content, 'Focus Buffs (Drains Focus Over Time)');
+    const buffGrid = el('div', 'city-grid', content);
+    for (const b of FOCUS_BUFFS) {
+      const on = focus.buffs.includes(b.id);
+      const card = el('div', `city-card${on ? ' active-buff' : ''}`, buffGrid);
+      el('strong', '', card, `${b.name}${on ? ' · ON' : ''}`);
+      el('small', '', card, `${b.desc} (Lv.${b.level} · -${b.drainPerSec}/s)`);
+      const foot = el('div', 'card-foot', card);
+      el('span', 'price', foot, on ? 'Active' : `Focus Lv.${b.level}`);
+      const btn = button(on ? 'action danger' : 'action primary', foot, on ? 'Turn Off' : 'Activate', () => {
+        jobs.toggleFocusBuff(b.id);
+        render();
+      });
+      btn.disabled = !on && (focusLv < b.level || focus.points < 2);
+    }
+
+    el('h3', 'city-sec', content, `City Hacks (Hacking Lv.${hackLv} · ${charges} Hack Charges)`);
+    const hackGrid = el('div', 'city-grid', content);
+    for (const h of HACK_SPELLS) {
+      const card = el('div', 'city-card', hackGrid);
+      el('strong', '', card, h.name);
+      el('small', '', card, `${h.desc} (+${h.xp} XP)`);
+      const foot = el('div', 'card-foot', card);
+      el('span', 'price', foot, `${h.charges} Charge${h.charges > 1 ? 's' : ''} · Lv.${h.level}`);
+      const btn = button('action primary', foot, 'Execute', () => { jobs.castHack(h.id); render(); });
+      btn.disabled = hackLv < h.level || charges < h.charges;
+    }
+
+    el('h3', 'city-sec', content, 'Gym & Range Drills (Attack, Strength, Defence, Marksmanship)');
+    const drillGrid = el('div', 'city-grid', content);
+    for (const d of COMBAT_DRILLS) {
+      const card = el('div', 'city-card', drillGrid);
+      el('strong', '', card, d.name);
+      el('small', '', card, d.desc);
+      const foot = el('div', 'card-foot', card);
+      el('span', 'price', foot, `+${d.xp} ${d.skill}`);
+      button('action primary', foot, 'Train', () => { jobs.runCombatDrill(d.id); render(); });
+    }
+  }
+
+  function renderArtisan() {
+    const sections = [
+      ['Street Cooking', 'cooking', COOK_RECIPES, (r) => jobs.cook(r.id), 'Cook', 'Food'],
+      ['Foundry Smithing', 'smithing', SMITH_RECIPES, (r) => jobs.smith(r.id), 'Smelt / Forge', 'Metal'],
+      ['Chemistry Lab (Makes Hack Charges)', 'chemistry', CHEMISTRY_RECIPES, (r) => jobs.synthesize(r.id), 'Synthesize', 'Lab'],
+      ['Workshop Crafting', 'crafting', CRAFT_RECIPES, (r) => jobs.craft(r.id), 'Craft', 'Gear'],
+    ];
+
+    for (const [title, skillId, recipes, runner, verb, tag] of sections) {
+      const lv = skills.level(skillId);
+      el('h3', 'city-sec', content, `${title} (Lv.${lv})`);
+      const grid = el('div', 'city-grid', content);
+      for (const r of recipes) {
+        const card = el('div', 'city-card', grid);
+        el('strong', '', card, r.name);
+        const reqs = r.inputs.map((inp) => `${ITEMS[inp.id]?.name ?? inp.id} ${inventory.countOf(inp.id)}/${inp.count}`).join(', ');
+        el('small', '', card, `${reqs} · Lv.${r.level} (+${r.xp} XP)`);
+        const can = lv >= r.level && r.inputs.every((inp) => inventory.countOf(inp.id) >= inp.count);
+        const foot = el('div', 'card-foot', card);
+        el('span', 'price', foot, tag);
+        const btn = button('action primary', foot, verb, () => { runner(r); render(); });
+        btn.disabled = !can;
+      }
+    }
+
+    const fireLv = skills.level('firemaking');
+    el('h3', 'city-sec', content, `Street Firemaking (Lv.${fireLv})`);
+    const fireGrid = el('div', 'city-grid', content);
+    for (const f of FIREMAKING_RECIPES) {
+      const have = inventory.countOf(f.input);
+      const card = el('div', 'city-card', fireGrid);
+      el('strong', '', card, f.name);
+      el('small', '', card, `${ITEMS[f.input]?.name ?? f.input} ${have}/1 · Lv.${f.level} (+${f.xp} XP)`);
+      const foot = el('div', 'card-foot', card);
+      el('span', 'price', foot, `+$${f.cash}`);
+      const btn = button('action primary', foot, 'Light', () => { jobs.lightFire(f.id); render(); });
+      btn.disabled = fireLv < f.level || have < 1;
+    }
+  }
+
+  function renderMembers() {
+    const isMem = Boolean(membership?.isMember);
+    const st = membership?.getState?.();
+    const banner = el('div', `city-banner${isMem ? '' : ' warn'}`, content);
+    const info = el('div', '', banner);
+    el('strong', '', info, isMem
+      ? 'Scaper Membership Active ★'
+      : st?.status === 'coming_soon'
+        ? 'Members Skills Locked — Coin Coming Soon'
+        : 'Members Skills Locked — Connect Solana Wallet');
+    el('small', '', info, isMem
+      ? 'All 9 Members skills, rooftop Parkour, Harbor Boating, and Bounty Board are unlocked.'
+      : 'Free players have full access to the first 15 skills. Unlock the 9 Members skills via read-only Solana wallet check.');
+    button('action primary', banner, isMem ? 'Wallet Status' : 'Open Members Screen', () => {
+      win.close();
+      onOpenMembers?.('Members Activities');
+    });
+
+    el('h3', 'city-sec', content, '9 Members-Only City Activities');
+    const grid = el('div', 'city-grid', content);
+    for (const a of MEMBERS_ACTIVITIES) {
+      const card = el('div', `city-card${isMem ? ' owned' : ' locked-member'}`, grid);
+      el('strong', '', card, `${a.name} ★`);
+      el('small', '', card, `${a.summary} (${a.spot.label})`);
+      const foot = el('div', 'card-foot', card);
+      el('span', 'price', foot, `$${a.cash} · +${a.xp} XP`);
+      const btn = button(isMem ? 'action primary' : 'action', foot, isMem ? 'Start' : 'Locked ★', () => {
+        if (jobs.startMemberActivity(a.id)) win.close();
+        else win.close();
+      });
+      btn.dataset.memberActivity = a.id;
+    }
+  }
+
   function renderMart() {
-    el('h3', 'city-sec', content, 'Buy Supplies & Boosts');
+    el('h3', 'city-sec', content, 'Buy Supplies, Hack Charges & Boosts');
     const buyGrid = el('div', 'city-grid', content);
     for (const id of MART_STOCK) {
       const item = ITEMS[id];
+      if (!item) continue;
       const price = ITEM_PRICES[id]?.buy ?? 20;
       const card = el('div', 'city-card', buyGrid);
       el('strong', '', card, item.name);
@@ -139,24 +272,24 @@ export function createCityPanel(root, {
       const foot = el('div', 'card-foot', card);
       el('span', 'price', foot, `$${price}`);
       const btn = button('action primary', foot, 'Buy 1', () => {
-        if (inventory.isFull()) { onNotify?.('Your bag is full!', 'warn'); return; }
+        if (!item.stackable && inventory.isFull()) { onNotify?.('Your bag is full!', 'warn'); return; }
         if (!economy.spendCash(price)) { onNotify?.(`Need $${price}.`, 'warn'); return; }
         inventory.add(id, 1);
         audio?.play('cash');
         onNotify?.(`Bought ${item.name} (-$${price}).`, 'good');
         render();
       });
-      btn.disabled = economy.cash < price || inventory.isFull();
+      btn.disabled = economy.cash < price || (!item.stackable && inventory.isFull());
     }
 
-    el('h3', 'city-sec', content, 'Sell From Bag (+Trading XP)');
+    el('h3', 'city-sec', content, 'Sell From Bag (+Crafting XP)');
     const counts = new Map();
     for (const slot of inventory.slots) {
       if (!slot) continue;
       counts.set(slot.id, (counts.get(slot.id) ?? 0) + (slot.qty ?? 1));
     }
     if (!counts.size) {
-      el('p', 'note', content, 'Your bag is empty. Gather logs, fish, ore, or cook dishes to sell for cash!');
+      el('p', 'note', content, 'Your bag is empty. Gather logs, fish, ore, or craft items to sell for cash!');
       return;
     }
     const sellGrid = el('div', 'city-grid', content);
@@ -171,7 +304,7 @@ export function createCityPanel(root, {
       button('action', foot, `Sell 1 ($${unit})`, () => {
         if (inventory.take(id, 1) > 0) {
           economy.addCash(unit);
-          onXp?.('trading', Math.max(4, Math.round(unit / 5)));
+          onXp?.('crafting', Math.max(4, Math.round(unit / 5)));
           audio?.play('cash');
           render();
         }
@@ -181,7 +314,7 @@ export function createCityPanel(root, {
           const sold = inventory.take(id, qty);
           if (sold > 0) {
             economy.addCash(sold * unit);
-            onXp?.('trading', Math.max(6, Math.round((sold * unit) / 5)));
+            onXp?.('crafting', Math.max(6, Math.round((sold * unit) / 5)));
             audio?.play('cash');
             onNotify?.(`Sold ${sold}× ${item.name} for $${sold * unit}!`, 'good');
             render();
@@ -232,7 +365,7 @@ export function createCityPanel(root, {
           const res = economy.buyVehicle(v.id, v.price, v.color);
           if (!res.ok) { onNotify?.(res.reason, 'warn'); return; }
           vehicles.summonOwned(v.id, v.color);
-          onXp?.('driving', 45);
+          onXp?.('focus', 45);
           audio?.play('level');
           onNotify?.(`Purchased ${v.name}! Summoned nearby.`, 'good');
           render();
@@ -278,54 +411,24 @@ export function createCityPanel(root, {
     }
   }
 
-  function renderCraft() {
-    const cookLv = skills.level('cooking');
-    const craftLv = skills.level('crafting');
-
-    el('h3', 'city-sec', content, `Street Cooking (Lv.${cookLv})`);
-    const cookGrid = el('div', 'city-grid', content);
-    for (const r of COOK_RECIPES) {
-      const card = el('div', 'city-card', cookGrid);
-      el('strong', '', card, r.name);
-      const reqs = r.inputs.map((inp) => `${ITEMS[inp.id]?.name ?? inp.id} ${inventory.countOf(inp.id)}/${inp.count}`).join(', ');
-      el('small', '', card, `${reqs} · Lv.${r.level} (+${r.xp} XP)`);
-      const can = cookLv >= r.level && r.inputs.every((inp) => inventory.countOf(inp.id) >= inp.count);
-      const foot = el('div', 'card-foot', card);
-      el('span', 'price', foot, 'Eat for Speed');
-      const btn = button('action primary', foot, 'Cook', () => { jobs.cook(r.id); render(); });
-      btn.disabled = !can;
-    }
-
-    el('h3', 'city-sec', content, `Foundry Crafting (Lv.${craftLv})`);
-    const craftGrid = el('div', 'city-grid', content);
-    for (const r of CRAFT_RECIPES) {
-      const card = el('div', 'city-card', craftGrid);
-      el('strong', '', card, r.name);
-      const reqs = r.inputs.map((inp) => `${ITEMS[inp.id]?.name ?? inp.id} ${inventory.countOf(inp.id)}/${inp.count}`).join(', ');
-      el('small', '', card, `${reqs} · Lv.${r.level} (+${r.xp} XP)`);
-      const can = craftLv >= r.level && r.inputs.every((inp) => inventory.countOf(inp.id) >= inp.count);
-      const foot = el('div', 'card-foot', card);
-      el('span', 'price', foot, r.output === 'signal_jammer' ? 'Clears Heat' : 'Gadget');
-      const btn = button('action primary', foot, 'Craft', () => { jobs.craft(r.id); render(); });
-      btn.disabled = !can;
-    }
-  }
-
   function render() {
     if (!win.isOpen) return;
     cashBadge.textContent = `$${fmt.format(economy.cash)}`;
     for (const [id, b] of tabButtons.entries()) b.setAttribute('aria-pressed', String(id === activeTab));
     content.innerHTML = '';
     if (activeTab === 'jobs') renderJobs();
+    else if (activeTab === 'combat') renderCombatAndHacks();
+    else if (activeTab === 'craft') renderArtisan();
+    else if (activeTab === 'members') renderMembers();
     else if (activeTab === 'mart') renderMart();
     else if (activeTab === 'motors') renderMotors();
     else if (activeTab === 'threads') renderThreads();
-    else if (activeTab === 'craft') renderCraft();
   }
 
   economy.onChange(render);
   inventory.onChange(render);
   skills.onChange(render);
+  membership?.onChange?.(render);
 
   function open(tab) {
     if (tab && tabButtons.has(tab)) activeTab = tab;
@@ -336,6 +439,7 @@ export function createCityPanel(root, {
   return {
     open,
     close: win.close,
+    refresh: render,
     get isOpen() { return win.isOpen; },
     get tab() { return activeTab; },
   };

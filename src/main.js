@@ -8,7 +8,9 @@ import { createFollowCamera } from './camera.js';
 import { createInput } from './input.js';
 import { createContextMenu } from './contextMenu.js';
 import { createInteractions } from './interactions.js';
-import { createSkills, SKILL_BY_ID } from './skills.js';
+import { createSkills, SKILL_BY_ID, resolveSkillId } from './skills.js';
+import { createMembershipGate } from './membership/gate.js';
+import { createMembersPanel } from './membersPanel.js';
 import { createInventory } from './inventory.js';
 import { createBank } from './bank.js';
 import { createBankPanel } from './bankPanel.js';
@@ -111,7 +113,8 @@ if (economy.equippedAccessory) {
 const view = createFollowCamera(player.position);
 let postfx = null;
 let bloomTooSlow = false;
-const skills = createSkills();
+const membership = createMembershipGate();
+const skills = createSkills({ isMember: () => membership.isMember });
 const inventory = createInventory();
 const bank = createBank(inventory);
 const quests = createQuests({ inventory, skills });
@@ -122,6 +125,7 @@ let police;
 let jobs;
 let cityPanel;
 let exchangePanel;
+let membersPanel;
 let screens = null;
 
 const projected = new THREE.Vector3();
@@ -140,8 +144,10 @@ function floatAt(spot, text, kind, skillIcon) {
   ui.floatText(text, x, y, kind, skillIcon);
 }
 
-function grantSkillXp(skillId, amount) {
-  if (!(amount > 0)) return;
+function grantSkillXp(rawSkillId, amount) {
+  const skillId = resolveSkillId(rawSkillId);
+  if (!skillId || !(amount > 0)) return;
+  if (skills.isLocked(skillId)) return;
   const newLevel = skills.addXp(skillId, amount);
   const meta = SKILL_BY_ID[skillId];
   floatAt(player.position, `+${amount} ${meta?.name ?? skillId}`, '', skillId);
@@ -153,13 +159,14 @@ function grantSkillXp(skillId, amount) {
   }
 }
 
-// Passive Fitness XP while jogging across the city
+// Passive Strength & Hitpoints XP while jogging across the city
 let walkDistAccum = 0;
 player.onWalkDistance((dist) => {
   walkDistAccum += dist;
   if (walkDistAccum >= 18) {
     walkDistAccum = 0;
-    grantSkillXp('fitness', 10);
+    grantSkillXp('strength', 10);
+    grantSkillXp('hitpoints', 4);
   }
 });
 
@@ -168,9 +175,11 @@ ui = createUI(hud, {
   inventory,
   quests,
   economy,
+  membership,
   onHome: () => screens.show('home'),
   onOpenCity: (tab) => openCity(tab),
   onOpenExchange: () => openExchange(),
+  onOpenMembers: (reason) => openMembers(reason),
   onUseItem: (id) => jobs.useItem(id),
   onCancelJob: () => jobs.cancelJob(),
   onDriveToggle: () => vehicles.enterNearest(),
@@ -178,6 +187,10 @@ ui = createUI(hud, {
   onHorn: () => vehicles.honk(),
 });
 ui.setPlayerName(appearance.name);
+membership.onChange(() => {
+  ui.refreshSkills();
+  cityPanel?.refresh?.();
+});
 quests.onAnnounce((title, name, reward) => {
   ui.showBanner(title, name);
   if (reward) ui.toast(reward, 'good');
@@ -203,26 +216,31 @@ vehicles = createVehicles({
   player,
   economy,
   skills,
+  pedestrians,
+  getFocusBonus: () => jobs?.hasBuff?.('steady_wheel'),
   onEnter(car) {
     gathering.stop();
     view.setDriveMode(true);
     audio.play('engine');
-    log(`Entered ${car.name}. WASD/Arrows to drive, Space to drift, E to exit.`, 'good');
+    log(`Entered ${car.name}. WASD/Arrows to drive, Space to drift, E or F to exit.`, 'good');
   },
   onExit(car) {
     view.setDriveMode(false);
     log(`Stepped out of ${car.name}.`);
   },
-  onBorrow(car) {
-    police.addHeat(1, `Borrowed ${car.name}`);
+  onSteal({ car, heatDelta, message }) {
+    police.addHeat(heatDelta, `Took ${car.name}`);
     audio.play('siren');
-    ui.toast('Borrowed street car! +1★ Wanted Heat (buy rides at Motorway Motors).', 'warn');
+    if (message) {
+      log(message, 'warn');
+      ui.toast(message, 'warn');
+    }
   },
   onDriveProgress(_dist, driftScore) {
-    grantSkillXp('driving', driftScore > 0.35 ? 18 : 10);
+    grantSkillXp('focus', driftScore > 0.35 ? 18 : 10);
   },
-  onHorn() {
-    audio.play('horn');
+  onHorn({ isPolice } = {}) {
+    audio.play(isPolice ? 'siren' : 'horn');
   },
   onBump() {
     audio.play('bump');
@@ -240,9 +258,10 @@ police = createPolice({
   },
   onEvaded(prevStars) {
     audio.play('success');
-    grantSkillXp('driving', 25 * prevStars);
+    grantSkillXp('defence', 25 * prevStars);
+    grantSkillXp('focus', 15 * prevStars);
     ui.showBanner('Heat Lost!', 'Metro Patrol called off the search');
-    log('You shook Metro Patrol! Bonus Driving XP awarded.', 'good');
+    log('You shook Metro Patrol! Bonus Defence & Focus XP awarded.', 'good');
   },
   onBusted(fine) {
     audio.play('busted');
@@ -252,6 +271,7 @@ police = createPolice({
   },
 });
 world.scene.add(police.group);
+vehicles.attachPolice(police);
 
 jobs = createJobs({
   economy,
@@ -262,6 +282,7 @@ jobs = createJobs({
   player,
   vehicles,
   audio,
+  membership,
   onXp: grantSkillXp,
   onNotify(msg, tone) {
     log(msg, tone);
@@ -270,6 +291,12 @@ jobs = createJobs({
   onJobChange(job) {
     ui.setJob(job);
     minimap.refresh();
+  },
+  onFocusChange() {
+    cityPanel?.refresh?.();
+  },
+  onRequireMember(reason) {
+    openMembers(reason);
   },
 });
 world.scene.add(jobs.group);
@@ -324,6 +351,7 @@ cityPanel = createCityPanel(hud, {
   vehicles,
   jobs,
   police,
+  membership,
   audio,
   onApplyOutfit(outfit) {
     appearance = { ...appearance, shirt: outfit.shirt, pants: outfit.pants };
@@ -331,6 +359,7 @@ cityPanel = createCityPanel(hud, {
     player.setAppearance(appearance);
     player.setAccessory(outfit.hat, outfit.hatColor);
   },
+  onOpenMembers: (reason) => openMembers(reason),
   onXp: grantSkillXp,
   onNotify(msg, tone) {
     log(msg, tone);
@@ -338,6 +367,18 @@ cityPanel = createCityPanel(hud, {
   },
   onOpen: clearScreen,
 });
+
+membersPanel = createMembersPanel(hud, {
+  membership,
+  audio,
+  onNotify(msg, tone) {
+    log(msg, tone);
+    ui.toast(msg, tone);
+  },
+  onOpen: clearScreen,
+});
+
+membership.recheckOnLoad();
 
 function clearScreen() {
   menu.close();
@@ -350,6 +391,7 @@ function closeOverlays() {
   bankPanel.close();
   exchangePanel.close();
   cityPanel.close();
+  membersPanel.close();
 }
 
 function openBank() {
@@ -367,6 +409,11 @@ function openExchange() {
 function openCity(tab = 'jobs') {
   closeOverlays();
   cityPanel.open(tab);
+}
+
+function openMembers(reason = '') {
+  closeOverlays();
+  membersPanel.open(reason);
 }
 
 function visit(npc, arrived) {
@@ -528,8 +575,8 @@ function onScreenChange(state, previous) {
   view.arrive();
   if (welcomed) return;
   welcomed = true;
-  log('Welcome to Scaper! Explore all 8 city districts, level 9 skills & build your empire.', 'good');
-  log('Press E near any parked car to drive, or open City on the dock for hustles, shops & cars.');
+  log('Welcome to Scaper! Explore all 8 city districts, level 24 skills & build your empire.', 'good');
+  log('Press E or F near any car (parked, traffic, police, or dealership) to drive, or open City on the dock.');
   log(touchDevice ? 'Press and hold anything for more options.' : 'Right-click anything for more options.');
 }
 
@@ -556,6 +603,7 @@ installTestHook({
   gather, gathering, lifecycle, skills, inventory, bank, menu, interactions, view, minimap,
   npcs, dialog, talk, quests, bankPanel, openBank, exchangePanel, openExchange,
   economy, vehicles, police, jobs, pedestrians, cityPanel, openCity,
+  membership, membersPanel, openMembers,
   fps, setShowFps, settings, resetSave, hasBloom: () => Boolean(postfx),
 });
 
@@ -574,12 +622,18 @@ function frame(now) {
   if (playing) {
     driveInfo = vehicles.update(dt);
     if (!driveInfo.driving) player.update(dt);
-    police.update(dt, player.position, driveInfo.driving, driveInfo.car?.speed ?? 0);
+    const evadeMult = jobs.hasBuff('ghost_signal') ? 1.35 : 1;
+    police.update(dt, player.position, driveInfo.driving, driveInfo.car?.speed ?? 0, evadeMult);
     jobs.update(dt, player.position, driveInfo.driving);
     const activeJob = jobs.getActive();
     if (activeJob?.timer > 0) ui.setJob(activeJob);
-    const nearCar = !driveInfo.driving && Boolean(vehicles.getNearest(player.position, 4.6));
-    ui.setDriveState({ driving: driveInfo.driving, nearCar, speedKmh: driveInfo.speedKmh });
+    const near = !driveInfo.driving ? vehicles.getNearest(player.position, 4.8) : null;
+    ui.setDriveState({
+      driving: driveInfo.driving,
+      nearCar: Boolean(near),
+      nearCarName: near?.name ?? '',
+      speedKmh: driveInfo.speedKmh,
+    });
   } else {
     player.update(dt);
   }
@@ -590,6 +644,7 @@ function frame(now) {
     carPos: driveInfo.driving ? driveInfo.car : null,
     carSpeed: driveInfo.car?.speed ?? 0,
     honkPulse: driveInfo.honkPulse,
+    canWalk: (x, z) => world.grid.walkableAt(x, z),
   });
   lifecycle.update(dt);
   npcs.update(dt, focus, view.camera);

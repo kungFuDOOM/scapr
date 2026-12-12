@@ -8,10 +8,17 @@ const deck = ({ x0, z0, x1, z1 }) => [x0, -0.2, z0, x1, 0.06, z1];
 
 const SHOP_NAMES = { coffee: 'Coffee house', tech: 'Tech Lab', bank: 'Cash Corner', gym: 'Gym' };
 const SHOP_ACTIONS = {
-  coffee: { approach: { x: 1.5, z: -7.2 }, actions: [{ id: 'mart', verb: 'Shop' }, { id: 'cook', verb: 'Brew & Cook' }] },
-  tech: { approach: { x: 8.0, z: -7.2 }, actions: [{ id: 'hack', verb: 'Hack Lab' }, { id: 'craft', verb: 'Craft' }] },
+  coffee: {
+    approach: { x: 1.5, z: -7.2 },
+    actions: [
+      { id: 'recharge-focus', verb: 'Recharge Focus' },
+      { id: 'mart', verb: 'Shop' },
+      { id: 'cook', verb: 'Brew & Cook' },
+    ],
+  },
+  tech: { approach: { x: 8.0, z: -7.2 }, actions: [{ id: 'hack', verb: 'Hack Lab' }, { id: 'craft', verb: 'Artisan Bench' }] },
   bank: { approach: { x: 15.0, z: -7.2 }, actions: [{ id: 'bank', verb: 'Bank' }] },
-  gym: { approach: { x: -14.5, z: -7.2 }, actions: [{ id: 'train', verb: 'Train Fitness' }] },
+  gym: { approach: { x: -14.5, z: -7.2 }, actions: [{ id: 'train', verb: 'Train Combat' }] },
 };
 
 const prop = (id, name, boxes, extra) => ({ id, name, kind: 'prop', boxes, ...extra });
@@ -42,11 +49,17 @@ export const LANDMARKS = [
   prop('food-cart', 'Food cart', [[7.1, 0, 6.9, 8.9, 3, 8.1]], {
     approach: { x: 8.0, z: 8.8 }, actions: [{ id: 'cook', verb: 'Cook' }, { id: 'mart', verb: 'Buy Food' }],
   }),
-  prop('bus-shelter', 'Bus shelter', [[3.9, 0, 0.9, 7.1, 3.85, 2]]),
+  prop('bus-shelter', 'Rooftop Parkour Access', [[3.9, 0, 0.9, 7.1, 3.85, 2]], {
+    approach: { x: 5.5, z: 3.1 }, actions: [{ id: 'parkour', verb: 'Rooftop Course ★' }],
+  }),
 
-  // ---- Harbor Row
-  place('pier-main', 'Main pier', PIERS.slice(0, 2).map(deck)),
-  place('pier-east', 'East boardwalk', PIERS.slice(2, 4).map(deck)),
+  // ---- Harbor Row (Boating is Members-only)
+  place('pier-main', 'Main pier', PIERS.slice(0, 2).map(deck), {
+    approach: { x: 10, z: 36 }, actions: [{ id: 'boating', verb: 'Harbor Boat ★' }],
+  }),
+  place('pier-east', 'East boardwalk', PIERS.slice(2, 4).map(deck), {
+    approach: { x: 74, z: 36 }, actions: [{ id: 'boating', verb: 'Harbor Boat ★' }],
+  }),
   place('gantry-crane', 'Gantry crane', [
     [49.8, 0, 30.2, 54.2, 7.2, 32.8], [51.6, 7.1, 28.5, 52.4, 7.9, 45.5], [49.6, 2, 41.6, 54.4, 3.6, 43.4],
   ]),
@@ -77,8 +90,9 @@ export const LANDMARKS = [
   place('threads-fits', 'Threads & Fits', [[-41, 0, -50, -32, 5.2, -40]], {
     building: true, approach: { x: -36.5, z: -38.5 }, actions: [{ id: 'threads', verb: 'Try Outfits' }],
   }),
-  prop('alley-terminal', 'Alley Terminal', [[-58, 0, -29, -55, 4.6, -26]], {
-    approach: { x: -53.5, z: -27.5 }, actions: [{ id: 'hack', verb: 'Jack In' }],
+  prop('alley-terminal', 'Alley Terminal & Bounty Board', [[-58, 0, -29, -55, 4.6, -26]], {
+    approach: { x: -53.5, z: -27.5 },
+    actions: [{ id: 'hack', verb: 'Jack In' }, { id: 'bounty', verb: 'Bounty Board ★' }],
   }),
 
   // ---- Ironworks Industrial

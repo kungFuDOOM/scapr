@@ -38,6 +38,11 @@ export const ITEM_PRICES = {
   signal_jammer: { buy: 0, sell: 160 },
   skate_deck: { buy: 0, sell: 85 },
   copper_gadget: { buy: 0, sell: 95 },
+  hack_charge: { buy: 12, sell: 5 },
+  copper_bar: { buy: 0, sell: 44 },
+  steel_plate: { buy: 0, sell: 135 },
+  focus_tonic: { buy: 0, sell: 110 },
+  urban_herb: { buy: 22, sell: 18 },
 };
 
 export function createEconomyState(saved) {

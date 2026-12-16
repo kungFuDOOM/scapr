@@ -225,7 +225,10 @@ vehicles = createVehicles({
     gathering.stop();
     view.setDriveMode(true);
     audio.play('engine');
-    log(`Entered ${car.name}. WASD or the pedals to drive, Space to drift, E or F to get out.`, 'good');
+    const touchPlay = window.matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
+    log(touchPlay
+      ? `Entered ${car.name}. Pedals to drive, Drift to slide, Get out when you stop.`
+      : `Entered ${car.name}. WASD or the pedals to drive, Space to drift, E or F to get out.`, 'good');
   },
   onExit(car) {
     hud.classList.remove('driving');
@@ -652,6 +655,7 @@ function frame(now) {
 
   const focus = playing ? player.position : view.plaza;
   world.update(dt, player.position, focus);
+  if (playing) vehicles.resolveContacts();
   pedestrians.update(dt, focus, {
     carPos: driveInfo.driving ? driveInfo.car : null,
     carSpeed: driveInfo.car?.speed ?? 0,
@@ -668,6 +672,7 @@ function frame(now) {
     marker.update(dt);
     zones.update(player.position);
     view.update(dt);
+    vehicles.revealDriver(view.camera);
     minimap.update(dt);
   } else {
     view.orbit(dt);

@@ -777,6 +777,14 @@ button:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
   .cash { height: 44px; padding: 0 10px; font-size: 13px; }
   .heat { height: 44px; padding: 4px 8px; }
   .driving .feed { visibility: hidden; }
+  .driving .brand { gap: 4px; padding: 0 8px 0 4px; }
+  .driving .brand .logo { width: 24px; height: 24px; }
+  .driving .brand span { display: none; }
+  .driving .brand strong { font-size: 12px; letter-spacing: 0.03em; }
+  .driving .cash { height: 40px; padding: 0 8px; font-size: 12px; }
+  .driving .heat { height: 40px; padding: 2px 6px; }
+  .driving .heat-bar { display: none; }
+  .driving .h-star { width: 13px; height: 13px; }
   .status { top: calc(70px + var(--safe-t)); }
   .toast { top: calc(134px + var(--safe-t)); width: calc(100% - 24px); }
   .skills-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
@@ -858,6 +866,19 @@ button:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
   .banner i { margin: 5px 0 4px; }
   .banner span { font-size: 11.5px; }
   .feed { width: min(300px, calc(100% - 380px)); gap: 2px; }
+  .driving .feed { width: min(210px, 36vw); bottom: calc(var(--dock-h) + 52px + var(--safe-b)); }
+  .driving .feed li { padding: 1px 7px; font-size: 10.5px; animation-duration: 2.4s; }
+  .driving .feed li:nth-last-child(n+3) { visibility: hidden; position: absolute; }
+  .driving .toast {
+    top: calc(52px + var(--safe-t));
+    left: calc(8px + var(--safe-l));
+    max-width: min(230px, 42vw);
+    padding: 4px 8px;
+    font-size: 11px;
+    text-align: left;
+    transform: none;
+  }
+  .driving .toast.show { transform: none; }
   .feed li { padding: 2px 8px; font-size: 11px; }
   /* three lines are enough here; the fourth keeps fading, out of sight */
   .feed li:nth-last-child(4) { position: absolute; visibility: hidden; }
@@ -1304,7 +1325,10 @@ button:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
 }
 .pad-btn.gas { color: #162428; background: linear-gradient(145deg, #ffe29a, #ff9d5c); border-color: transparent; }
 .pad-btn.held { transform: scale(0.94); filter: brightness(1.15); }
-.driving .feed { bottom: calc(var(--dock-h) + 124px + var(--safe-b)); }
+@media (min-width: 861px) and (min-height: 521px) {
+  .driving .feed { bottom: calc(var(--dock-h) + 124px + var(--safe-b)); }
+}
+.panel-open .drive-hud { visibility: hidden; pointer-events: none; }
 
 @media (max-width: 860px), (max-height: 520px) {
   .drive-hud {
@@ -1323,7 +1347,6 @@ button:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
   .drive-pad { display: contents; }
   .steer-rocker { grid-area: steer; justify-self: start; width: min(168px, 100%); min-width: 0; }
   .pad-group { grid-area: pedals; justify-self: end; }
-  .driving .feed { visibility: hidden; }
 }
 @media (max-width: 600px) and (orientation: portrait) {
   .drive-hud {

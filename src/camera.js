@@ -18,9 +18,12 @@ function nearAngle(current, target) {
 // further back and higher so nearby traffic does not fill the lens; a short
 // landscape phone stays clear of the bottom controls.
 function driveRig(aspect, height) {
-  if (aspect < 1) return { back: 13.2, height: 5.35, lead: 4.6, lift: 0.22, fov: 40 };
-  if (height <= 520) return { back: 9.0, height: 2.85, lead: 3.2, lift: 0.1, fov: 32 };
-  return { back: 8.6, height: 3.25, lead: 4.4, lift: 0.26, fov: 34 };
+  // Height stays above curb props (parked cars, bins) so the driven car is not
+  // buried. Portrait is closer than the wide desktop chase, but still high enough
+  // to clear the touch controls.
+  if (aspect < 1) return { back: 10.2, height: 4.85, lead: 2.9, lift: 0.4, fov: 38 };
+  if (height <= 520) return { back: 8.6, height: 3.85, lead: 2.5, lift: 0.22, fov: 32 };
+  return { back: 9.0, height: 5.15, lead: 3.2, lift: 0.55, fov: 34 };
 }
 
 export function createFollowCamera(target, { blockedAt = null } = {}) {
@@ -99,8 +102,10 @@ export function createFollowCamera(target, { blockedAt = null } = {}) {
   function applyChaseRig() {
     const rig = driveRig(camera.aspect, viewH);
     const forward = chaseForward();
-    const speedLead = clamp((forward.speed - 1.4) * 0.22, 0, 1.8);
-    const lead = rig.lead + speedLead;
+    const speedLead = clamp((forward.speed - 1.4) * 0.18, 0, 1.4);
+    const pace = clamp(forward.speed / 3.5, 0, 1);
+    // Stopped: look nearer the car so it sits up in frame instead of behind a curb.
+    const lead = rig.lead * (0.5 + 0.5 * pace) + speedLead;
     const horiz = rig.back + lead;
     goal.distance = Math.hypot(horiz, rig.height);
     goal.pitch = Math.atan2(rig.height, horiz);

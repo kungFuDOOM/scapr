@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { VEHICLE_BY_ID } from './catalog.js';
 import { getVehicleSpec, computeEntryEffects, findNearestEnterable, computeExitSpot } from './entry.js';
 import { collisionHalfExtents, stepVehicle } from './physics.js';
+import { resolveCityTraffic } from './avoid.js';
 import { buildCarMesh, PARKED_CARS } from '../world/cars.js';
 import { WORLD, isWater } from '../world/districts.js';
 import { heightAt } from '../world/layout.js';
@@ -575,6 +576,59 @@ export function createVehicles({
     return { driving: true, speedKmh, honkPulse, car: active };
   }
 
+  // Cars between the chase camera and the driven car hide it at a stop.
+  // Parked meshes are ours to toggle; traffic and police refresh their own
+  // visibility earlier in the frame, and we only hide them on top of that.
+  function revealDriver(camera) {
+    for (let i = 0; i < vehicles.length; i++) {
+      const car = vehicles[i];
+      if (car._blockingSight && !car.trafficRef && !car.policeRef) {
+        car.mesh.visible = true;
+        car._blockingSight = false;
+      }
+    }
+    if (!active || !camera) return;
+    const cam = camera.position;
+    const dx = active.x - cam.x;
+    const dz = active.z - cam.z;
+    const len2 = dx * dx + dz * dz;
+    if (len2 < 4) return;
+    for (let i = 0; i < vehicles.length; i++) {
+      const car = vehicles[i];
+      if (car === active || !car.mesh?.visible || car.available === false) continue;
+      const t = ((car.x - cam.x) * dx + (car.z - cam.z) * dz) / len2;
+      if (t < 0.06 || t > 0.92) continue;
+      const px = cam.x + dx * t;
+      const pz = cam.z + dz * t;
+      if (Math.hypot(car.x - px, car.z - pz) > 1.55) continue;
+      car.mesh.visible = false;
+      car._blockingSight = true;
+    }
+  }
+
+  // Runs after traffic and police have moved, so their meshes cannot sit inside
+  // the driven car. Hijacked cars are the player's and are left alone.
+  function resolveContacts() {
+    const blockers = [];
+    if (active) blockers.push(active);
+    if (coasting && coasting !== active) blockers.push(coasting);
+    resolveCityTraffic({
+      blockers,
+      traffic: traffic?.cars ?? [],
+      police: policeApi?.getAllCruisers?.() ?? [],
+    });
+    for (let i = 0; i < vehicles.length; i++) {
+      const car = vehicles[i];
+      if (car === active) continue;
+      const src = car.trafficRef || car.policeRef;
+      if (!src || src.hijacked) continue;
+      car.x = src.x;
+      car.z = src.z;
+      car.heading = src.heading;
+      car.speed = src.speed;
+    }
+  }
+
   return {
     group,
     attachPolice,
@@ -586,6 +640,8 @@ export function createVehicles({
     repaintOwned,
     setControl,
     honk,
+    resolveContacts,
+    revealDriver,
     isDriving: () => Boolean(active),
     getActive: () => active,
     getNearest,

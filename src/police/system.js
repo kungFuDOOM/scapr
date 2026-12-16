@@ -159,13 +159,23 @@ export function createPolice({ world, economy, player, vehicles, onChange, onEva
       if (dist < 22) policeSeeing = true;
       if (dist < 4.2 && (!isDriving || Math.abs(carSpeed) < 2.2)) cornered = true;
 
-      // Steer cruiser toward player while staying on walkable dry ground
-      const targetAngle = Math.atan2(dx, dz);
+      // While the player is driving, swing wide and hold a gap instead of
+      // parking on top of their car. On foot, close in as before.
+      let aimX = dx;
+      let aimZ = dz;
+      const hold = isDriving ? 5.2 : 3.6;
+      if (isDriving && dist < 9) {
+        const flank = (i % 2 === 0 ? 1 : -1) * (dist < hold ? 3.6 : 1.8);
+        const inv = 1 / (dist || 1);
+        aimX += -dz * inv * flank;
+        aimZ += dx * inv * flank;
+      }
+      const targetAngle = Math.atan2(aimX, aimZ);
       const diff = Math.atan2(Math.sin(targetAngle - c.heading), Math.cos(targetAngle - c.heading));
       c.heading += diff * Math.min(1, dt * 3.4);
 
       const maxSpeed = 5.4 + state.stars * 1.15;
-      const desiredSpeed = dist > 3.6 ? maxSpeed : 0.4;
+      const desiredSpeed = dist > hold ? maxSpeed : dist > hold - 1.1 ? maxSpeed * 0.28 : 0;
       c.speed += (desiredSpeed - c.speed) * Math.min(1, dt * 3.5);
 
       const nx = c.x + Math.sin(c.heading) * c.speed * dt;

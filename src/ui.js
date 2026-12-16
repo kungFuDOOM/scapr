@@ -211,18 +211,21 @@ export function createUI(root, {
     releaseSteer();
   }
 
+  const touchUi = window.matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
   let lastDriveState = '';
   function setDriveState({ driving, nearCar, nearCarName = '', speedKmh = 0 }) {
     const showHud = Boolean(driving || nearCar);
     const compactLabel = query.matches;
     const shortName = nearCarName && nearCarName.length > 16 ? `${nearCarName.slice(0, 15)}…` : nearCarName;
-    const label = driving
-      ? (compactLabel ? 'Get out' : 'Get out (E)')
-      : compactLabel
-        ? 'Get in'
-        : shortName
-          ? `Get in · ${shortName}`
-          : 'Get in (E)';
+    const label = touchUi
+      ? (driving ? 'Get out' : shortName && !compactLabel ? `Get in · ${shortName}` : 'Get in')
+      : driving
+        ? (compactLabel ? 'Get out' : 'Get out (E)')
+        : compactLabel
+          ? 'Get in'
+          : shortName
+            ? `Get in · ${shortName}`
+            : 'Get in (E)';
     const key = `${driving ? 1 : 0}:${nearCar ? 1 : 0}:${label}:${driving ? speedKmh : 0}`;
     if (key === lastDriveState) return;
     const wasDriving = lastDriveState.startsWith('1:');
@@ -232,7 +235,9 @@ export function createUI(root, {
     if (!driving && wasDriving) clearDriveHolds();
     if (!showHud) return;
     driveBtn.textContent = label;
-    driveBtn.title = driving ? 'Get out (E or F)' : `Get in${nearCarName ? ` ${nearCarName}` : ''} (E or F)`;
+    driveBtn.title = touchUi
+      ? (driving ? 'Get out' : `Get in${nearCarName ? ` ${nearCarName}` : ''}`)
+      : (driving ? 'Get out (E or F)' : `Get in${nearCarName ? ` ${nearCarName}` : ''} (E or F)`);
     speedChip.hidden = !driving;
     hornBtn.hidden = !driving;
     drivePad.hidden = !driving;
@@ -580,9 +585,8 @@ export function createUI(root, {
     toast.textContent = message;
     toast.className = `toast glass show ${tone}`;
     clearTimeout(toastTimer);
-    const portraitDrive = root.classList.contains('driving')
-      && window.matchMedia('(max-width: 600px) and (orientation: portrait)').matches;
-    toastTimer = setTimeout(() => toast.classList.remove('show'), portraitDrive ? 1500 : 2600);
+    const compactDrive = root.classList.contains('driving') && query.matches;
+    toastTimer = setTimeout(() => toast.classList.remove('show'), compactDrive ? 1600 : 2600);
   }
 
   function notice(message) {

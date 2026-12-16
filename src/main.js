@@ -373,7 +373,13 @@ cityPanel = createCityPanel(hud, {
     log(msg, tone);
     ui.toast(msg, tone);
   },
-  onOpen: clearScreen,
+  onOpen() {
+    ui.setCityOpen(true);
+    clearScreen();
+  },
+  onClose() {
+    ui.setCityOpen(false);
+  },
 });
 
 membersPanel = createMembersPanel(hud, {

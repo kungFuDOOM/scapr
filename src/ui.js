@@ -227,10 +227,11 @@ export function createUI(root, {
             ? `Get in · ${shortName}`
             : 'Get in (E)';
     const key = `${driving ? 1 : 0}:${nearCar ? 1 : 0}:${label}:${driving ? speedKmh : 0}`;
+    // Drop the driving header even when the label itself did not change.
+    root.classList.toggle('driving', Boolean(driving));
     if (key === lastDriveState) return;
     const wasDriving = lastDriveState.startsWith('1:');
     lastDriveState = key;
-    root.classList.toggle('driving', Boolean(driving));
     driveHud.hidden = !showHud;
     if (!driving && wasDriving) clearDriveHolds();
     if (!showHud) return;
@@ -539,8 +540,17 @@ export function createUI(root, {
     p.node.hidden = !open;
     p.button.setAttribute('aria-pressed', String(open));
     root.classList.toggle('log-open', !panels.log.node.hidden);
-    root.classList.toggle('panel-open', Object.values(panels).some((other) => !other.node.hidden));
+    syncPanelOpen();
     if (!open) closers.get(key)?.();
+  }
+  let cityOpen = false;
+  function syncPanelOpen() {
+    const dockOpen = Object.values(panels).some((other) => !other.node.hidden);
+    root.classList.toggle('panel-open', cityOpen || dockOpen);
+  }
+  function setCityOpen(open) {
+    cityOpen = Boolean(open);
+    syncPanelOpen();
   }
   const closers = new Map();
   function setOpen(key, open) {
@@ -645,7 +655,7 @@ export function createUI(root, {
     topbar: top, corner, market, questList, settingsPanel: settings,
     onPanelClose: (key, fn) => closers.set(key, fn),
     toast: showToast, notice, setStatus, floatText, setPlayerName, placeNameplate,
-    setHeat, setJob, setDriveState, refreshSkills,
+    setHeat, setJob, setDriveState, setCityOpen, refreshSkills,
     showBanner, hideBanner, openPanel, closePanels: closeAll,
   };
 }

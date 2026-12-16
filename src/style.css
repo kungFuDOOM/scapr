@@ -777,14 +777,22 @@ button:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
   .cash { height: 44px; padding: 0 10px; font-size: 13px; }
   .heat { height: 44px; padding: 4px 8px; }
   .driving .feed { visibility: hidden; }
-  .driving .brand { gap: 4px; padding: 0 8px 0 4px; }
-  .driving .brand .logo { width: 24px; height: 24px; }
-  .driving .brand span { display: none; }
-  .driving .brand strong { font-size: 12px; letter-spacing: 0.03em; }
-  .driving .cash { height: 40px; padding: 0 8px; font-size: 12px; }
-  .driving .heat { height: 40px; padding: 2px 6px; }
-  .driving .heat-bar { display: none; }
-  .driving .h-star { width: 13px; height: 13px; }
+  .driving .brand,
+  .topbar:has(.heat:not([hidden])) .brand { gap: 4px; padding: 0 8px 0 4px; }
+  .driving .brand .logo,
+  .topbar:has(.heat:not([hidden])) .brand .logo { width: 24px; height: 24px; }
+  .driving .brand span,
+  .topbar:has(.heat:not([hidden])) .brand span { display: none; }
+  .driving .brand strong,
+  .topbar:has(.heat:not([hidden])) .brand strong { font-size: 12px; letter-spacing: 0.03em; }
+  .driving .cash,
+  .topbar:has(.heat:not([hidden])) .cash { height: 40px; padding: 0 8px; font-size: 12px; }
+  .driving .heat,
+  .topbar:has(.heat:not([hidden])) .heat { height: 40px; padding: 2px 6px; }
+  .driving .heat-bar,
+  .topbar:has(.heat:not([hidden])) .heat-bar { display: none; }
+  .driving .h-star,
+  .topbar:has(.heat:not([hidden])) .h-star { width: 13px; height: 13px; }
   .status { top: calc(70px + var(--safe-t)); }
   .toast { top: calc(134px + var(--safe-t)); width: calc(100% - 24px); }
   .skills-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }

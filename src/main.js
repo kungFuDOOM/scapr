@@ -221,16 +221,19 @@ vehicles = createVehicles({
   pedestrians,
   getFocusBonus: () => jobs?.hasBuff?.('steady_wheel'),
   onEnter(car) {
+    hud.classList.add('driving');
     gathering.stop();
     view.setDriveMode(true);
     audio.play('engine');
     log(`Entered ${car.name}. WASD or the pedals to drive, Space to drift, E or F to get out.`, 'good');
   },
   onExit(car) {
+    hud.classList.remove('driving');
     view.setDriveMode(false);
     log(`Stepped out of ${car.name}.`);
   },
   onSteal({ car, heatDelta, message }) {
+    hud.classList.add('driving');
     police.addHeat(heatDelta, `Took ${car.name}`);
     audio.play('siren');
     if (message) {
@@ -640,6 +643,7 @@ function frame(now) {
     view.setDriveVelocity(
       driveInfo.driving ? (driveInfo.car?.vx ?? 0) : 0,
       driveInfo.driving ? (driveInfo.car?.vz ?? 0) : 0,
+      driveInfo.driving ? (driveInfo.car?.heading ?? 0) : 0,
     );
   } else {
     player.update(dt);

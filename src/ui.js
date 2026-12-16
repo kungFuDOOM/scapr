@@ -580,7 +580,9 @@ export function createUI(root, {
     toast.textContent = message;
     toast.className = `toast glass show ${tone}`;
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => toast.classList.remove('show'), 2600);
+    const portraitDrive = root.classList.contains('driving')
+      && window.matchMedia('(max-width: 600px) and (orientation: portrait)').matches;
+    toastTimer = setTimeout(() => toast.classList.remove('show'), portraitDrive ? 1500 : 2600);
   }
 
   function notice(message) {

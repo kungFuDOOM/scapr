@@ -1,5 +1,5 @@
-// Isometric-style orbit camera that follows a target, with driving pull-back
-// mode plus the slow fly-round of the plaza behind the home screen.
+// Isometric orbit camera on foot. While driving it eases into a chase rig
+// behind the car. The home screen keeps its slow plaza fly-round.
 import * as THREE from 'three';
 import { PLAZA } from './world/layout.js';
 
@@ -9,6 +9,19 @@ const MIN_DIST = 11;
 const MAX_DIST = 48;
 const ORBIT_SPEED = 0.055;
 const ARRIVAL = 1.8;
+
+function nearAngle(current, target) {
+  return current + Math.atan2(Math.sin(target - current), Math.cos(target - current));
+}
+
+// Chase rigs keep the car in the lower middle with road ahead. Portrait sits
+// further back and higher so nearby traffic does not fill the lens; a short
+// landscape phone stays clear of the bottom controls.
+function driveRig(aspect, height) {
+  if (aspect < 1) return { back: 13.2, height: 5.35, lead: 4.6, lift: 0.22, fov: 40 };
+  if (height <= 520) return { back: 9.0, height: 2.85, lead: 3.2, lift: 0.1, fov: 32 };
+  return { back: 8.6, height: 3.25, lead: 4.4, lift: 0.26, fov: 34 };
+}
 
 export function createFollowCamera(target, { blockedAt = null } = {}) {
   const camera = new THREE.PerspectiveCamera(DEFAULTS.fov, 1, 0.5, 340);
@@ -24,11 +37,14 @@ export function createFollowCamera(target, { blockedAt = null } = {}) {
   let drivingMode = false;
   let aimX = 0;
   let aimZ = 0;
+  let aimHeading = 0;
   let lookX = 0;
   let lookZ = 0;
   let rigDistance = DEFAULTS.distance;
+  let viewH = 1;
 
   function resize(width, height) {
+    viewH = height;
     camera.aspect = width / height;
     portraitScale = clamp(1 / Math.sqrt(camera.aspect), 1, 1.35);
     camera.updateProjectionMatrix();
@@ -40,26 +56,58 @@ export function createFollowCamera(target, { blockedAt = null } = {}) {
   };
   const twist = (radians) => { goal.yaw += radians; };
   const zoom = (factor) => { goal.distance = clamp(goal.distance * factor, MIN_DIST, MAX_DIST); };
-  const reset = (yaw = DEFAULTS.yaw) => Object.assign(goal, DEFAULTS, {
-    yaw: yaw + Math.round((now.yaw - yaw) / (Math.PI * 2)) * Math.PI * 2,
-    distance: drivingMode ? 34 : DEFAULTS.distance,
-    pitch: drivingMode ? 0.56 : DEFAULTS.pitch,
-    lift: drivingMode ? 1.7 : DEFAULTS.lift,
-  });
+  const reset = (yaw = DEFAULTS.yaw) => {
+    if (drivingMode) return;
+    Object.assign(goal, DEFAULTS, {
+      yaw: yaw + Math.round((now.yaw - yaw) / (Math.PI * 2)) * Math.PI * 2,
+    });
+  };
 
   function setDriveMode(active) {
     const next = Boolean(active);
     if (drivingMode === next) return;
     drivingMode = next;
-    modeEase = 0.7;
-    goal.distance = drivingMode ? Math.max(goal.distance, 34) : Math.min(goal.distance, DEFAULTS.distance);
-    goal.pitch = drivingMode ? 0.56 : DEFAULTS.pitch;
-    goal.lift = drivingMode ? 1.7 : DEFAULTS.lift;
+    modeEase = 0.75;
+    if (!drivingMode) {
+      goal.distance = Math.min(goal.distance, DEFAULTS.distance);
+      goal.pitch = DEFAULTS.pitch;
+      goal.lift = DEFAULTS.lift;
+      goal.fov = DEFAULTS.fov;
+    }
   }
 
-  function setDriveVelocity(vx, vz) {
+  function setDriveVelocity(vx, vz, heading = 0) {
     aimX = Number.isFinite(vx) ? vx : 0;
     aimZ = Number.isFinite(vz) ? vz : 0;
+    if (Number.isFinite(heading)) aimHeading = heading;
+  }
+
+  function chaseForward() {
+    const hx = Math.sin(aimHeading);
+    const hz = Math.cos(aimHeading);
+    const speed = Math.hypot(aimX, aimZ);
+    if (speed < 1.4) return { x: hx, z: hz, speed };
+    const blend = clamp((speed - 1.4) / 5, 0, 0.7);
+    let x = hx + (aimX / speed - hx) * blend;
+    let z = hz + (aimZ / speed - hz) * blend;
+    const len = Math.hypot(x, z) || 1;
+    x /= len;
+    z /= len;
+    return { x, z, speed };
+  }
+
+  function applyChaseRig() {
+    const rig = driveRig(camera.aspect, viewH);
+    const forward = chaseForward();
+    const speedLead = clamp((forward.speed - 1.4) * 0.22, 0, 1.8);
+    const lead = rig.lead + speedLead;
+    const horiz = rig.back + lead;
+    goal.distance = Math.hypot(horiz, rig.height);
+    goal.pitch = Math.atan2(rig.height, horiz);
+    goal.lift = rig.lift;
+    goal.fov = rig.fov;
+    goal.yaw = nearAngle(now.yaw, Math.atan2(-forward.x, -forward.z));
+    return { x: forward.x * lead, z: forward.z * lead };
   }
 
   function solidMass(x, z) {
@@ -72,23 +120,15 @@ export function createFollowCamera(target, { blockedAt = null } = {}) {
     return neighbors >= 1;
   }
 
-  // Shorten the boom when its lower stretch runs through a building. High eyes
-  // over a distant roof are left alone so the chase cam does not pump.
-  function pullCamera(distance) {
-    const sx = Math.sin(now.yaw) * Math.cos(now.pitch);
-    const sz = Math.cos(now.yaw) * Math.cos(now.pitch);
-    const rise = Math.sin(now.pitch);
-    const minD = 9;
-    let limit = distance;
-    const marks = [0.28, 0.42, 0.58, 0.78, 1];
-    for (let i = 0; i < marks.length; i++) {
-      const d = distance * marks[i];
-      if (rise * d > 8.2) continue;
-      const x = focus.x + sx * d;
-      const z = focus.z + sz * d;
-      if (solidMass(x, z)) limit = Math.min(limit, Math.max(minD, d - 1.5));
-    }
-    return limit;
+  // Nudge the eye forward only when it sits inside a building. The boom itself
+  // stays put so a bus ahead cannot yank the chase cam into traffic.
+  function clearEye(distance) {
+    if (!blockedAt) return distance;
+    const flat = Math.cos(now.pitch);
+    const x = focus.x + Math.sin(now.yaw) * flat * distance;
+    const z = focus.z + Math.cos(now.yaw) * flat * distance;
+    if (!solidMass(x, z)) return distance;
+    return Math.max(8.5, distance * 0.84);
   }
 
   function place(distance) {
@@ -108,24 +148,25 @@ export function createFollowCamera(target, { blockedAt = null } = {}) {
   function update(dt) {
     arriving = Math.max(0, arriving - dt);
     modeEase = Math.max(0, modeEase - dt);
-    const orbitRate = arriving ? 3.2 : modeEase > 0 ? 3.5 : 8;
+    const chaseLead = drivingMode ? applyChaseRig() : null;
+
+    const orbitRate = arriving ? 3.2 : modeEase > 0 ? 3.2 : drivingMode ? 5.5 : 8;
     const orbitK = 1 - Math.exp(-dt * orbitRate);
     for (const key in DEFAULTS) now[key] += (goal[key] - now[key]) * orbitK;
 
-    const speed = Math.hypot(aimX, aimZ);
-    const lead = drivingMode ? Math.min(5.5, Math.max(0, speed - 1.1) * 0.36) : 0;
-    const scale = speed > 0.2 ? lead / speed : 0;
-    const leadK = 1 - Math.exp(-dt * 3.1);
-    lookX += (aimX * scale - lookX) * leadK;
-    lookZ += (aimZ * scale - lookZ) * leadK;
+    const wantX = chaseLead ? chaseLead.x : 0;
+    const wantZ = chaseLead ? chaseLead.z : 0;
+    const leadK = 1 - Math.exp(-dt * (drivingMode ? 7 : 3.1));
+    lookX += (wantX - lookX) * leadK;
+    lookZ += (wantZ - lookZ) * leadK;
 
     desired.set(target.x + lookX, target.y, target.z + lookZ);
-    const followRate = arriving ? 3.2 : modeEase > 0 ? 4.4 : drivingMode ? 8.5 : 8;
+    const followRate = arriving ? 3.2 : modeEase > 0 ? 3.6 : drivingMode ? 7.2 : 8;
     focus.lerp(desired, 1 - Math.exp(-dt * followRate));
 
-    let distance = now.distance * portraitScale;
-    if (drivingMode && blockedAt) distance = pullCamera(distance);
-    const rigRate = modeEase > 0 ? 4 : 10;
+    let distance = drivingMode ? now.distance : now.distance * portraitScale;
+    if (drivingMode) distance = clearEye(distance);
+    const rigRate = modeEase > 0 ? 3.4 : drivingMode ? 6 : 10;
     rigDistance += (distance - rigDistance) * (1 - Math.exp(-dt * rigRate));
     place(rigDistance);
   }

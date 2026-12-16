@@ -788,6 +788,36 @@ button:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
   .slots { grid-template-columns: repeat(7, 1fr); gap: 4px; }
   .slot { padding: 3px; border-radius: 10px; }
   .banner { top: calc(178px + var(--safe-t)); }
+  .driving .banner {
+    top: calc(56px + var(--safe-t));
+    justify-content: flex-start;
+    padding-left: calc(10px + var(--safe-l));
+    padding-right: calc(124px + var(--safe-r));
+  }
+  .driving .banner.show { animation-duration: 1.8s; }
+  .driving .banner-card {
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: 2px 8px;
+    min-width: 0;
+    padding: 4px 10px;
+    border-radius: 12px;
+  }
+  .driving .banner strong { font-size: 12px; letter-spacing: 0.06em; text-indent: 0.06em; }
+  .driving .banner i { display: none; }
+  .driving .banner span { font-size: 10.5px; }
+  .driving .toast {
+    top: calc(92px + var(--safe-t));
+    left: calc(10px + var(--safe-l));
+    width: max-content;
+    max-width: calc(100% - 136px - var(--safe-r));
+    padding: 4px 10px;
+    font-size: 11px;
+    text-align: left;
+    transform: none;
+  }
+  .driving .toast.show { transform: none; }
   .panel-open .feed { visibility: hidden; } /* the sheet covers that corner */
   .feed li { font-size: 11.5px; }
   .banner-card { padding: 11px 18px 12px; }

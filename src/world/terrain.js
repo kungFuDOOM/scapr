@@ -183,7 +183,9 @@ function shapeHeight(x, z) {
     const grey = x < 18;
     const tall = grey ? 2.15 : 1.65;
     const ridge = (grey ? 3.4 : 2.9) + wave(x, z) * (grey ? 1.6 : 1.45) + Math.sin(x * 0.055) * (grey ? 1.5 : 1.15);
-    h = terrace(rise * ridge * tall);
+    // Highlands roll instead of cutting shelves. Woodland keeps its terraces.
+    const ribs = Math.abs(Math.sin(x * 0.09 + 0.6)) * 2.6;
+    h = rise * (grey ? ridge * tall * 0.7 + ribs : terrace(ridge * tall));
   } else if (z < -52) {
     h = 0.35 + Math.max(0, wave(x, z)) * 0.7;
   }
@@ -206,8 +208,8 @@ function landHeight(x, z) {
   let h = shapeHeight(x, z) * fall;
   const bank = bankGap(x, z);
   if (bank && fall > 0.02) {
-    const t = smooth(bank.outside / 7.5);
-    const lip = bank.y + 0.05;
+    const t = smooth(bank.outside / 12);
+    const lip = bank.y + 0.1;
     h = lip * (1 - t) + h * t;
   }
   return blendRoad(x, z, h);

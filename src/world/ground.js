@@ -10,27 +10,57 @@ import {
 import {
   DISTRICTS, WATER, WORLD, isWater, onBridge, onFootBridge, RAVINE, CANAL, RIVER, COAST, BRIDGES,
 } from './districts.js';
+import { nearestCourse } from './terrain.js';
 
 const FAR = 220; // how far the streets and floor run past the world
 const BIOME = new Set(['greyreach', 'ashwood', 'saltreach', 'cinderyard', 'reedwash']);
 
+/**
+ * A grid vertex that falls in the channel is pulled out to the curved shore,
+ * so the bank edge follows the river instead of the square grid.
+ */
+function settleBank(x, z) {
+  if (onBridge(x, z)) return { x, z, y: heightAt(x, z), keep: true };
+  const hit = nearestCourse(x, z);
+  if (!hit) return { x, z, y: heightAt(x, z), keep: true };
+  const outside = hit.dist - hit.half;
+  if (outside >= -0.2) return { x, z, y: heightAt(x, z), keep: true };
+  if (outside < -2.6) return { keep: false };
+  const len = hit.dist || 1;
+  const nx = (x - hit.x) / len;
+  const nz = (z - hit.z) / len;
+  const shore = hit.half + 0.25;
+  return { x: hit.x + nx * shore, z: hit.z + nz * shore, y: hit.y + 0.1, keep: true };
+}
+
+function triArea(verts, a, b, c) {
+  const ax = verts[b * 3] - verts[a * 3];
+  const az = verts[b * 3 + 2] - verts[a * 3 + 2];
+  const bx = verts[c * 3] - verts[a * 3];
+  const bz = verts[c * 3 + 2] - verts[a * 3 + 2];
+  return Math.abs(ax * bz - az * bx) * 0.5;
+}
+
 /** Displaced grid so hills, dunes and banks are real geometry, not a flat card. */
-function heightGrid(bounds, uvRect) {
+function heightGrid(bounds, uvRect, kind) {
   const step = 2;
   const nx = Math.max(1, Math.ceil((bounds.x1 - bounds.x0) / step));
   const nz = Math.max(1, Math.ceil((bounds.z1 - bounds.z0) / step));
   const width = nx + 1;
   const verts = new Float32Array(width * (nz + 1) * 3);
   const uvs = new Float32Array(width * (nz + 1) * 2);
+  const keep = new Uint8Array(width * (nz + 1));
   const idx = [];
   for (let j = 0; j <= nz; j++) {
     for (let i = 0; i <= nx; i++) {
       const x = Math.min(bounds.x1, bounds.x0 + i * step);
       const z = Math.min(bounds.z1, bounds.z0 + j * step);
       const k = j * width + i;
-      verts[k * 3] = x;
-      verts[k * 3 + 1] = heightAt(x, z);
-      verts[k * 3 + 2] = z;
+      const placed = settleBank(x, z);
+      keep[k] = placed.keep ? 1 : 0;
+      verts[k * 3] = placed.keep ? placed.x : x;
+      verts[k * 3 + 1] = placed.keep ? placed.y : 0;
+      verts[k * 3 + 2] = placed.keep ? placed.z : z;
       uvs[k * 2] = (x - uvRect.x0) / (uvRect.x1 - uvRect.x0);
       uvs[k * 2 + 1] = 1 - (z - uvRect.z0) / (uvRect.z1 - uvRect.z0);
     }
@@ -41,10 +71,11 @@ function heightGrid(bounds, uvRect) {
       const b = a + 1;
       const c = a + width;
       const d = c + 1;
+      if (!keep[a] || !keep[b] || !keep[c] || !keep[d]) continue;
       const cx = (verts[a * 3] + verts[d * 3]) * 0.5;
       const cz = (verts[a * 3 + 2] + verts[d * 3 + 2]) * 0.5;
-      const wet = [a, b, c, d].some((k) => isWater(verts[k * 3], verts[k * 3 + 2]));
-      if ((wet && !onBridge(cx, cz)) || onFootBridge(cx, cz)) continue;
+      if (onFootBridge(cx, cz)) continue;
+      if (triArea(verts, a, c, b) < 0.08 && triArea(verts, b, c, d) < 0.08) continue;
       idx.push(a, c, b, b, c, d);
     }
   }
@@ -55,12 +86,20 @@ function heightGrid(bounds, uvRect) {
       const k = j * width + i;
       const y = verts[k * 3 + 1];
       let slope = 0;
-      if (i > 0) slope = Math.max(slope, Math.abs(y - verts[(k - 1) * 3 + 1]));
-      if (i < nx) slope = Math.max(slope, Math.abs(y - verts[(k + 1) * 3 + 1]));
-      if (j > 0) slope = Math.max(slope, Math.abs(y - verts[(k - width) * 3 + 1]));
-      if (j < nz) slope = Math.max(slope, Math.abs(y - verts[(k + width) * 3 + 1]));
-      const shade = 1 - Math.min(0.55, slope * 0.22);
-      colors[k * 3] = colors[k * 3 + 1] = colors[k * 3 + 2] = shade;
+      if (i > 0 && keep[k - 1]) slope = Math.max(slope, Math.abs(y - verts[(k - 1) * 3 + 1]));
+      if (i < nx && keep[k + 1]) slope = Math.max(slope, Math.abs(y - verts[(k + 1) * 3 + 1]));
+      if (j > 0 && keep[k - width]) slope = Math.max(slope, Math.abs(y - verts[(k - width) * 3 + 1]));
+      if (j < nz && keep[k + width]) slope = Math.max(slope, Math.abs(y - verts[(k + width) * 3 + 1]));
+      const shade = 1 - Math.min(0.5, slope * 0.2);
+      if (kind === 'greyreach') {
+        const rock = Math.min(1, Math.max(0, (slope - 1.7) / 0.8));
+        const grass = 1 - rock;
+        colors[k * 3] = shade * (0.8 * grass + 0.5 * rock);
+        colors[k * 3 + 1] = shade * (0.92 * grass + 0.48 * rock);
+        colors[k * 3 + 2] = shade * (0.64 * grass + 0.44 * rock);
+      } else {
+        colors[k * 3] = colors[k * 3 + 1] = colors[k * 3 + 2] = shade;
+      }
     }
   }
   const geometry = new THREE.BufferGeometry();
@@ -132,7 +171,7 @@ export function createGround(materials, { textureSize, anisotropy }) {
   for (const d of DISTRICTS) {
     const span = { x: d.bounds.x1 - d.bounds.x0, z: d.bounds.z1 - d.bounds.z0 };
     const uv = d.id === 'downtown' ? { x0: -E, z0: -E, x1: E, z1: E } : d.bounds;
-    const geometry = BIOME.has(d.id) ? heightGrid(d.bounds, uv) : surface(d.bounds, uv);
+    const geometry = BIOME.has(d.id) ? heightGrid(d.bounds, uv, d.id) : surface(d.bounds, uv);
     if (!geometry) continue;
     const map = d.id === 'downtown' ? groundTexture(pixelsPerUnit, anisotropy) : districtTexture(d.id, pixelsPerUnit, anisotropy);
     painted(geometry, map, d.id === 'downtown' ? { x: E * 2, z: E * 2 } : span);

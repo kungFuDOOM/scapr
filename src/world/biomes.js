@@ -117,38 +117,59 @@ function yard(chunks, grid, kit) {
     b.box(0.08, 1.6, 0.08, x + 5.2, y + 4.2, z, 0x2a2826, { bucket: 'metal' });
     b.box(0.7, 0.45, 0.7, x + 5.2, y + 3.3, z, 0x6a5a32);
   }
-  blockBox(grid, -166, 16, -160, 24);
+  blockBox(grid, -172, 9, -167, 16);
   {
-    const b = chunks.at(-163, 20);
-    const y = gy(-163, 20);
-    b.cyl(1.45, 1.45, 2.8, 10, -163, y + 1.4, 20, 0x5a4038, { bucket: 'metal', tex: 'corrugated' });
-    b.cyl(1.1, 1.1, 0.18, 10, -163, y + 2.9, 20, 0x2e2c2a, { bucket: 'metal' });
+    const b = chunks.at(-169, 12);
+    const y = gy(-169, 12);
+    b.cyl(1.9, 1.9, 3.6, 10, -169, y + 1.8, 12, 0x5a4038, { bucket: 'metal', tex: 'corrugated' });
+    b.cyl(1.35, 1.35, 0.22, 10, -169, y + 3.7, 12, 0x2e2c2a, { bucket: 'metal' });
+    b.cyl(0.22, 0.22, 2.4, 6, -167.2, y + 2.4, 12, 0x4a4440, { rx: Math.PI / 2, tex: 'corrugated' });
   }
-  blockBox(grid, -160, -40, -152, -32);
-  {
-    const y = gy(-156, -36);
-    chunks.at(-156, -36).box(7.2, 2.8, 6.2, -156, y + 1.4, -36, 0x5c5046, { tex: 'corrugated', ao: 0.6 });
-    chunks.at(-156, -36).box(7.6, 0.28, 6.6, -156, y + 2.9, -36, rust, { tex: 'corrugated' });
-  }
-  blockBox(grid, -128, -28, -120, -20);
-  {
-    const y = gy(-124, -24);
-    chunks.at(-124, -24).box(6.4, 3.4, 5.4, -124, y + 1.7, -24, 0x4a4642, { tex: 'concrete', ao: 0.55 });
-    chunks.at(-124, -24).box(1.4, 1.6, 0.12, -124, y + 1.3, -21.2, 0x6a5a40, { tex: 'planks' });
-  }
-  const mill = (x, z, w, d, h, hex) => {
+  const works = (x, z, w, d, h, wall) => {
     const y = gy(x, z);
-    chunks.at(x, z).box(w, h, d, x, y + h / 2, z, hex, { tex: 'corrugated', ao: 0.52, jitter: 0.06 });
-    chunks.at(x, z).box(w + 0.5, 0.32, d + 0.5, x, y + h + 0.12, z, 0x4a4038, { tex: 'corrugated', ao: 0.4 });
-    blockBox(grid, x - w / 2 + 0.2, z - d / 2 + 0.2, x + w / 2 - 0.2, z + d / 2 - 0.2);
+    const b = chunks.at(x, z);
+    const roof = 0x4a342c;
+    const streak = 0x6a4030;
+    const dark = 0x2a2824;
+    b.box(w, h, d, x, y + h / 2, z, wall, { tex: 'corrugated', ao: 0.6, jitter: 0.08 });
+    const ribs = Math.max(3, Math.round(w / 2.2));
+    for (let i = 0; i < ribs; i++) {
+      const sx = x - w / 2 + ((i + 0.5) * w) / ribs;
+      b.box(0.1, h * 0.94, d + 0.08, sx, y + h * 0.48, z, 0x3a342e, { tex: 'corrugated', ao: 0.42 });
+    }
+    const teeth = Math.max(2, Math.round(d / 3.2));
+    for (let i = 0; i < teeth; i++) {
+      const zz = z - d / 2 + ((i + 0.4) * d) / teeth;
+      b.box(w + 0.35, 0.14, (d / teeth) * 0.92, x, y + h + 0.62, zz, roof, { tex: 'corrugated', rx: 0.4, ao: 0.48 });
+    }
+    const doorW = Math.min(2.4, w * 0.38);
+    b.box(doorW, Math.min(2.5, h * 0.58), 0.08, x - w * 0.14, y + 1.3, z + d / 2 + 0.05, dark, { tex: 'corrugated', ao: 0.72 });
+    for (let k = 0; k < 4; k++) {
+      b.box(doorW * 0.92, 0.05, 0.05, x - w * 0.14, y + 0.45 + k * 0.42, z + d / 2 + 0.1, 0x5a5048);
+    }
+    for (const s of [-1, 1]) {
+      b.box(0.62, 0.48, 0.06, x + s * w * 0.28, y + h * 0.64, z + d / 2 + 0.05, 0x3a4442, { ao: 0.8 });
+      b.box(0.7, 0.07, 0.07, x + s * w * 0.28, y + h * 0.64 + 0.28, z + d / 2 + 0.06, 0x4a4038);
+    }
+    b.box(0.26, h * 0.72, 0.06, x + w / 2 + 0.04, y + h * 0.38, z + d * 0.12, streak, { ao: 0.5 });
+    b.box(0.14, h * 0.38, 0.05, x - w * 0.22, y + h * 0.58, z + d / 2 + 0.04, streak, { ao: 0.55 });
+    b.box(w * 0.42, 0.5, 1.35, x + w * 0.08, y + 0.26, z + d / 2 + 0.8, 0x4a463e, { tex: 'concrete', ao: 0.7 });
+    b.box(1.15, 0.1, 1.2, x + w * 0.08, y + 0.1, z + d / 2 + 1.65, 0x3e3a34, { rx: 0.16, tex: 'concrete' });
+    b.box(0.85, 0.38, 0.65, x + w * 0.2, y + h + 0.95, z - d * 0.12, 0x3a3632, { tex: 'corrugated' });
+    b.cyl(0.32, 0.32, 0.85, 6, x - w * 0.18, y + h + 1.05, z + d * 0.08, 0x4a4038, { tex: 'corrugated' });
+    blockBox(grid, x - w / 2 + 0.3, z - d / 2 + 0.3, x + w / 2 - 0.3, z + d / 2 - 0.3);
   };
-  mill(-166, 24, 8, 12, 5.2, 0x5a4a3c);
-  mill(-166, 40, 7, 8, 4.4, 0x4e463c);
-  mill(-122, 20, 9, 10, 5.6, 0x6a5344);
-  mill(-148, -22, 11, 7, 4.8, 0x534840);
-  mill(-164, -34, 8, 6, 4.2, 0x5c5046);
-  chunks.at(-164, 30).cyl(0.85, 0.85, 7.5, 6, -164, gy(-164, 30) + 7.2, 30, 0x3e3a36, { tex: 'stone', ao: 0.38 });
-  chunks.at(-120, 26).cyl(0.7, 0.7, 6.2, 6, -120, gy(-120, 26) + 6.4, 26, 0x4a4038, { tex: 'stone', ao: 0.4 });
+  works(-166, 24, 8, 11, 5.4, 0x5a4a3c);
+  works(-166, 40, 7, 8, 4.6, 0x4e463c);
+  works(-122, 22, 9, 9, 5.8, 0x6a5344);
+  works(-148, -24, 10, 7, 4.6, 0x534840);
+  works(-156, -36, 7.2, 6.2, 3.8, 0x5c5046);
+  works(-124, -24, 6.4, 5.4, 4.2, 0x4a4642);
+  chunks.at(-164, 34).cyl(1.45, 1.6, 8.2, 7, -164, gy(-164, 34) + 8.4, 34, 0x4a4038, { tex: 'stone', ao: 0.38 });
+  chunks.at(-164, 34).cyl(1.75, 1.75, 0.42, 7, -164, gy(-164, 34) + 12.6, 34, 0x2c2a28, { tex: 'stone' });
+  chunks.at(-120, 30).cyl(1.15, 1.25, 7.2, 7, -120, gy(-120, 30) + 7.4, 30, 0x3e3a36, { tex: 'stone', ao: 0.4 });
+  chunks.at(-158, 36).cyl(1.7, 1.7, 3.4, 10, -158, gy(-158, 36) + 1.7, 36, 0x5a4038, { tex: 'corrugated', ao: 0.55 });
+  chunks.at(-158, 36).cyl(1.15, 1.15, 0.2, 10, -158, gy(-158, 36) + 3.5, 36, 0x2e2c2a, { tex: 'corrugated' });
   const cans = [0x6a4034, 0x4a5044, 0x5a5340, 0x6a5848, 0x3e4448];
   for (let i = 0; i < 14; i++) {
     const x = -168 + (i % 7) * 3.6;
@@ -165,9 +186,9 @@ function yard(chunks, grid, kit) {
     chunks.at(x, 5).box(3.2, 0.1, 0.08, x + 1.6, y + 1.15, 5, 0x6a5644, { tex: 'planks' });
     chunks.at(x, 5).box(3.2, 0.1, 0.08, x + 1.6, y + 0.55, 5, 0x6a5644, { tex: 'planks' });
   }
-  chunks.at(-150, 14).box(22, 0.38, 0.38, -150, gy(-150, 14) + 2.2, 14, 0x5a5648, { tex: 'corrugated', ao: 0.48 });
-  chunks.at(-150, 14).box(0.38, 0.38, 12, -161, gy(-161, 14) + 2.2, 18, 0x5a5648, { tex: 'corrugated', ao: 0.48 });
-  chunks.at(-140, -16).box(0.32, 0.32, 16, -140, gy(-140, -16) + 1.6, -16, 0x4a4440, { tex: 'corrugated', ao: 0.5 });
+  chunks.at(-150, 14).box(22, 0.72, 0.72, -150, gy(-150, 14) + 2.5, 14, 0x5a5648, { tex: 'corrugated', ao: 0.48 });
+  chunks.at(-150, 14).box(0.72, 0.72, 12, -161, gy(-161, 14) + 2.5, 18, 0x5a5648, { tex: 'corrugated', ao: 0.48 });
+  chunks.at(-140, -16).box(0.62, 0.62, 16, -140, gy(-140, -16) + 1.8, -16, 0x4a4440, { tex: 'corrugated', ao: 0.5 });
   kit.lamp(-138.5, 8.5, 0, 'curve');
   const rng = rngFor('yard-clutter');
   const piles = [[-150, 8], [-144, -8], [-158, 6], [-132, 12], [-126, -12], [-152, -18], [-140, 44], [-160, 36]];
@@ -232,37 +253,49 @@ export function buildBiomes({ grid, chunks, kit, materials, culler }) {
 
   const clearings = [[-46, -98, 8], [-118, -94, 7], [-8, -92, 6], [70, -96, 8], [110, 6, 6]];
   const inClearing = (x, z) => clearings.some(([cx, cz, r]) => (x - cx) ** 2 + (z - cz) ** 2 < r * r);
+  const highlandPath = [[-6, -80], [-18, -86], [-34, -80], [-52, -90], [-70, -82], [-88, -92], [-108, -84], [-128, -96], [-150, -86], [-164, -98]];
+  const nearPath = (x, z) => {
+    for (let i = 1; i < highlandPath.length; i++) {
+      const [ax, az] = highlandPath[i - 1];
+      const [bx, bz] = highlandPath[i];
+      const dx = bx - ax;
+      const dz = bz - az;
+      const len2 = dx * dx + dz * dz || 1;
+      const t = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / len2));
+      if ((x - ax - dx * t) ** 2 + (z - az - dz * t) ** 2 < 2.4 * 2.4) return true;
+    }
+    return false;
+  };
   cluster('grey-outcrop', [
-    [-28, -104], [-62, -108], [-90, -84], [-108, -110], [-142, -88], [-158, -106], [-16, -86],
-  ], 8, 9, (x, z, rng) => {
-    if (!open(x, z) || inClearing(x, z) || districtAt(x, z)?.id !== 'greyreach') return;
+    [-28, -104], [-62, -108], [-90, -84], [-108, -110], [-142, -88], [-158, -106], [-16, -86], [-74, -96],
+  ], 7, 8, (x, z, rng) => {
+    if (!open(x, z) || inClearing(x, z) || nearPath(x, z) || districtAt(x, z)?.id !== 'greyreach') return;
     const y = heightAt(x, z);
     const roll = rng();
-    const scale = roll < 0.3 ? [1.5, 0.32, 1.15] : roll < 0.55 ? [0.65, 1.45, 0.7] : [rng.range(0.8, 1.4), rng.range(0.5, 1.1), rng.range(0.7, 1.3)];
-    const r = rng.range(0.45, 2.05);
+    const scale = roll < 0.28 ? [1.6, 0.38, 1.2] : roll < 0.55 ? [0.7, 1.55, 0.75] : [rng.range(0.85, 1.5), rng.range(0.55, 1.2), rng.range(0.7, 1.35)];
+    const r = rng.range(0.55, 2.4);
     const hex = rng.pick([0x6a655c, 0x4e4a44, 0x7a6e62, 0x5c4638, 0x3e3c38]);
     const b = chunks.at(x, z);
-    b.rock(r, x, y + r * scale[1] * 0.35, z, hex, { scale, ry: rng() * 6, rx: rng.range(-0.2, 0.2), ao: 0.5, jitter: 0.18 });
-    if (rng() > 0.6) b.rock(r * 0.45, x + rng.range(-0.4, 0.4), y + r * 0.9, z, hex, { scale: [1, 0.7, 1], ry: rng() * 5, ao: 0.6 });
-    if (r > 1.15 && scale[1] > 0.5) grid.blockTile(x, z);
+    b.rock(r, x, y + r * scale[1] * 0.32, z, hex, { scale, ry: rng() * 6, rx: rng.range(-0.25, 0.25), ao: 0.48, jitter: 0.2 });
+    if (rng() > 0.55) b.rock(r * 0.5, x + rng.range(-0.5, 0.5), y + r * 0.85, z, hex, { scale: [1.1, 0.65, 0.9], ry: rng() * 5, ao: 0.55 });
+    if (r > 1.3 && scale[1] > 0.5) grid.blockTile(x, z);
   });
-  // broken cliff steps, staggered so they read as outcrops rather than a wall
-  for (const band of [-80, -96]) {
-    for (let x = -160; x < 6; x += 11) {
-      if (x > -22 && x < 10) continue;
-      if (Math.round(x / 11) % 3 === 0) continue;
-      const z = band + (Math.abs(x * 3) % 7) - 3;
-      const y = heightAt(x, z);
-      const h = 1.8 + (Math.abs(x + band) % 5) * 0.45;
-      const w = 3.6 + (Math.abs(x) % 4) * 0.7;
-      chunks.at(x, z).box(w, h, 1.4, x, y + h * 0.22, z, 0x4a463f, {
-        tex: 'stone', ao: 0.34, jitter: 0.28, ry: ((Math.abs(x) % 5) - 2) * 0.12,
-      });
-      if (h > 2.6) {
-        chunks.at(x, z).box(w * 0.62, h * 0.45, 1.1, x + 0.4, y + h * 0.7, z + 0.3, 0x3e3c38, { tex: 'stone', ao: 0.3, jitter: 0.2 });
-      }
-      blockBox(grid, x - 0.8, z - 0.3, x + 0.8, z + 0.3);
-    }
+  cluster('grey-pine', [
+    [-40, -100], [-58, -88], [-78, -104], [-96, -80], [-118, -98], [-138, -86], [-154, -102], [-24, -92],
+  ], 6, 3, (x, z, rng) => {
+    if (!open(x, z) || inClearing(x, z) || nearPath(x, z) || districtAt(x, z)?.id !== 'greyreach') return;
+    plant(rng() > 0.25 ? 'pine' : 'columnar', x, z, rng.range(0.7, 1.25), rng);
+  });
+  // Faceted cliff masses on the slope the camera looks up. No boxes.
+  for (const [x, z, face] of [[-100, -88, 0.4], [-78, -82, -0.2], [-56, -86, 0.6], [-124, -90, 0.2], [-146, -84, -0.5], [-34, -84, 0.8]]) {
+    if (!open(x, z)) continue;
+    const y = heightAt(x, z);
+    const b = chunks.at(x, z);
+    b.rock(2.6, x, y + 1.05, z, 0x5a564e, { scale: [1.35, 0.85, 0.5], ry: face, rx: 0.35, ao: 0.42, jitter: 0.16 });
+    b.rock(1.7, x + 1.5, y + 1.7, z + 0.3, 0x4a463e, { scale: [0.75, 1.25, 0.6], ry: face + 0.4, ao: 0.4, jitter: 0.18 });
+    b.rock(1.35, x - 1.3, y + 0.45, z + 0.7, 0x6a6458, { scale: [1.2, 0.42, 1.05], ry: face - 0.3, ao: 0.5 });
+    b.rock(0.9, x + 0.4, y + 2.5, z - 0.2, 0x3e3c38, { scale: [0.9, 0.7, 0.8], ry: face, ao: 0.45 });
+    grid.blockTile(x, z);
   }
 
   cluster('coast-wood', [[104, 18], [112, -8], [122, 14], [108, -24], [126, -16]], 4.5, 4, (x, z, rng) => {
@@ -301,8 +334,21 @@ export function buildBiomes({ grid, chunks, kit, materials, culler }) {
     }
   };
   const heather = [0x5c5840, 0x6a5844, 0x4a5434, 0x7a6850, 0x3e4a30];
-  for (const [cx, cz] of [[-34, -104], [-72, -92], [-96, -84], [-112, -108], [-148, -90], [-18, -86]]) {
-    tuft(cx - 6, cz - 5, cx + 6, cz + 5, 1.55, 0.8, grass, heather, 'greyreach');
+  const scrub = [0x4a5a34, 0x3e4c2c, 0x5a6840, 0x2e3c28];
+  for (let x = -162; x < 8; x += 2.5) {
+    for (let z = -110; z < -76; z += 2.5) {
+      if (coverRng() > 0.62) continue;
+      const px = x + coverRng() * 1.4;
+      const pz = z + coverRng() * 1.4;
+      if (!open(px, pz) || nearPath(px, pz) || inClearing(px, pz)) continue;
+      const patch = coverRng() > 0.72;
+      grass.push({
+        x: px, y: heightAt(px, pz), z: pz,
+        s: patch ? 0.7 : 0.95, sy: patch ? 0.45 : 0.85, sx: patch ? 1.35 : 1,
+        ry: coverRng() * 6,
+        color: (patch ? heather : scrub)[(coverRng() * (patch ? heather.length : scrub.length)) | 0],
+      });
+    }
   }
   for (const [cx, cz] of [[32, -98], [68, -104], [104, -102], [86, -88], [124, -90]]) {
     tuft(cx - 8, cz - 7, cx + 8, cz + 7, 1.7, 0.72, grass, [0x3a4a30, 0x4a5834, 0x2e3c28, 0x556038], 'ashwood');

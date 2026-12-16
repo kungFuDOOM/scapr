@@ -43,12 +43,16 @@ function trails(p, list) {
 }
 
 function greyreach(g, p, b) {
-  p.rect(b.x0, b.z0, b.x1, b.z1, p.tile('dirt', '#6a5e52'));
-  p.stains(b.x0, b.z0, b.x1, b.z1, 80, 'rgba(48,44,40,0.4)', 1.6);
-  p.stains(b.x0, b.z0, b.x1, b.z1, 50, 'rgba(120,110,96,0.28)', 1.4);
-  for (let n = 0; n < 28; n++) p.ragged(p.between(b.x0, b.x1), p.between(b.z0, -74), p.between(1.2, 3.4), p.tile('gravel', '#5a564e'));
-  p.rect(b.x0, -74, b.x1, -56, p.tile('stone', '#4a4640'));
-  p.stains(b.x0, -74, b.x1, -56, 30, 'rgba(20,18,16,0.45)', 1.2);
+  p.rect(b.x0, b.z0, b.x1, b.z1, p.tile('turf', '#4a5640'));
+  p.stains(b.x0, b.z0, b.x1, b.z1, 70, 'rgba(36,48,28,0.4)', 1.5);
+  p.stains(b.x0, b.z0, b.x1, b.z1, 36, 'rgba(90,70,48,0.35)', 1.2);
+  for (let n = 0; n < 42; n++) {
+    p.ragged(p.between(b.x0, b.x1), p.between(b.z0, -74), p.between(1.4, 3.8), p.tile('stone', '#5a564c'));
+  }
+  for (let n = 0; n < 18; n++) {
+    p.ragged(p.between(b.x0, b.x1), p.between(-100, -78), p.between(0.8, 2.2), p.tile('dirt', '#5c4a38'));
+  }
+  p.stains(b.x0, -78, b.x1, -58, 22, 'rgba(70,58,40,0.4)', 1.1);
   trails(p, TRAILS.greyreach);
   artery(p, b);
   fringe(p, b, ['#3d4a34', '#4a463e', '#5c584c']);

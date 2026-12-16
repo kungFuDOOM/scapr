@@ -1,7 +1,7 @@
 // Walkability grid + A* pathfinding. Pure logic, no rendering.
 import { WORLD } from './districts.js';
 
-// 1 world unit per tile.
+// 1 world unit per tile. The world is not centred on the origin: cell (0, 0) is WORLD's corner.
 export const SIZE_X = WORLD.x1 - WORLD.x0;
 export const SIZE_Z = WORLD.z1 - WORLD.z0;
 export const HALF_X = SIZE_X / 2;
@@ -16,10 +16,10 @@ const STEPS = [
 ];
 
 export const toCell = (x, z) => ({
-  i: Math.min(SIZE_X - 1, Math.max(0, Math.floor(x + HALF_X))),
-  j: Math.min(SIZE_Z - 1, Math.max(0, Math.floor(z + HALF_Z))),
+  i: Math.min(SIZE_X - 1, Math.max(0, Math.floor(x - WORLD.x0))),
+  j: Math.min(SIZE_Z - 1, Math.max(0, Math.floor(z - WORLD.z0))),
 });
-export const cellCenter = (i, j) => ({ x: i - HALF_X + 0.5, z: j - HALF_Z + 0.5 });
+export const cellCenter = (i, j) => ({ x: WORLD.x0 + i + 0.5, z: WORLD.z0 + j + 0.5 });
 
 function octile(ai, aj, bi, bj) {
   const dx = Math.abs(ai - bi);
@@ -31,14 +31,14 @@ export function createGrid() {
   const blocked = new Uint8Array(CELLS);
   const inside = (i, j) => i >= 0 && j >= 0 && i < SIZE_X && j < SIZE_Z;
   const walkable = (i, j) => inside(i, j) && !blocked[j * SIZE_X + i];
-  const walkableAt = (x, z) => walkable(Math.floor(x + HALF_X), Math.floor(z + HALF_Z));
+  const walkableAt = (x, z) => walkable(Math.floor(x - WORLD.x0), Math.floor(z - WORLD.z0));
 
   const soft = new Uint8Array(CELLS); // walkable, but worth going around
 
   function mark(layer, test) {
     for (let j = 0; j < SIZE_Z; j++) {
       for (let i = 0; i < SIZE_X; i++) {
-        if (test(i - HALF_X + 0.5, j - HALF_Z + 0.5)) layer[j * SIZE_X + i] = 1;
+        if (test(WORLD.x0 + i + 0.5, WORLD.z0 + j + 0.5)) layer[j * SIZE_X + i] = 1;
       }
     }
   }
@@ -148,7 +148,7 @@ export function createGrid() {
     const t = toCell(target.x, target.z);
     const startK = s.j * SIZE_X + s.i;
     const h = (i, j) => Math.max(0, octile(i, j, t.i, t.j) - Math.SQRT2);
-    const distTo = (i, j) => Math.hypot(i - HALF_X + 0.5 - target.x, j - HALF_Z + 0.5 - target.z);
+    const distTo = (i, j) => Math.hypot(WORLD.x0 + i + 0.5 - target.x, WORLD.z0 + j + 0.5 - target.z);
 
     run++;
     heapK.length = heapF.length = 0;
@@ -214,7 +214,7 @@ export function createGrid() {
 
   /** (x, z) itself if walkable, otherwise the centre of the closest free tile. */
   function nearestWalkable(x, z) {
-    if (Math.abs(x) < HALF_X && Math.abs(z) < HALF_Z && walkableAt(x, z)) return { x, z };
+    if (x > WORLD.x0 && x < WORLD.x1 && z > WORLD.z0 && z < WORLD.z1 && walkableAt(x, z)) return { x, z };
     let best = null;
     let bestDist = Infinity;
     for (let j = 0; j < SIZE_Z; j++) {

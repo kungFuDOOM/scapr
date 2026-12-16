@@ -149,7 +149,7 @@ function works(b, x, z, w, d, h, rng, gx, gz) {
   }
 }
 
-export const SKYLINE_LATTICE = { gx0: -17, gx1: 16, gz0: -13, gz1: 11 };
+export const SKYLINE_LATTICE = { gx0: -24, gx1: 22, gz0: -18, gz1: 14 };
 
 export function skylinePlot(gx, gz) {
   const rng = rngFor('block', gx, gz);
@@ -161,7 +161,7 @@ export function skylinePlot(gx, gz) {
   // Never overlap playable world bounds
   if (x1 > WORLD.x0 - 1 && x0 < WORLD.x1 + 1 && z1 > WORLD.z0 - 1 && z0 < WORLD.z1 + 1) return null;
   if (z1 > WATER.z0 - 1 && x1 > WATER.x0 - 2) return null;
-  if (Math.hypot(x / 1.55, z) > 102) return null;
+  if (Math.hypot(x / 1.55, z) > 178) return null;
   if ((z1 > -8 && z0 < 2) || (z < 0 && x1 > -11 && x0 < -1)) return null;
   return { rng, x, z, w, d, corner: false };
 }

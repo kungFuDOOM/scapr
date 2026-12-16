@@ -1,15 +1,15 @@
 // The minimap's picture of the whole city, painted once at load: flat colours
 // from the district and layout data, with everything else that blocks a tile
 // read off the walk grid.
-import { SIZE_X, SIZE_Z, HALF_X, HALF_Z } from './grid.js';
+import { SIZE_X, SIZE_Z } from './grid.js';
 import {
   EW_ROAD, NS_ROAD, WEST_ROAD, EAST_ROAD, SUBURB_LANE, WESTSIDE_LANE, EAST_DOCK_ROAD,
   PLAZA, PARK, ROCK_GARDEN, FOUNTAIN, SHOPS, TOWERS,
 } from './layout.js';
 import {
-  APRON, BANDSTAND, BANK, CONTAINER_STACKS, DISTRICT_BY_ID, EXCHANGE, FITNESS_TRACK, MARKET_ROUNDELS,
-  PIERS, POND, QUARRY_BEDS, QUAY_DECKING, ROCK_SPOTS, STALLS, STRUCTURES, TRAILS, TREE_SPOTS, WATER,
-  WORLD, districtAt, isWater,
+  APRON, BANDSTAND, BANK, BRIDGES, CANAL, COAST, CONTAINER_STACKS, DISTRICT_BY_ID, EXCHANGE, FITNESS_TRACK,
+  MARKET_ROUNDELS, PIERS, POND, QUARRY_BEDS, QUAY_DECKING, RAVINE, RIVER, ROCK_SPOTS, STALLS, STRUCTURES,
+  TRAILS, TREE_SPOTS, WATER, WORLD, districtAt, isWater,
 } from './districts.js';
 import { SKYLINE_LATTICE, skylinePlot } from './skyline.js';
 import { SUBURB_HOUSES } from './suburbs.js';
@@ -23,11 +23,13 @@ export const MAP_VOID = '#4b4942';
 const GROUND = {
   downtown: '#7c7970', harbor: '#73736b', park: '#535e38', suburbs: '#5e7648',
   quarry: '#877059', market: '#79736a', westside: '#757179', industrial: '#6b6761',
+  greyreach: '#6e6458', ashwood: '#3d4a34', saltreach: '#8a7b62', cinderyard: '#5a564e', reedwash: '#46513c',
 };
 const OBSTACLE = {
   downtown: 'rgba(42,38,30,0.55)', harbor: 'rgba(38,42,38,0.55)', park: '#333f27',
   suburbs: '#415534', quarry: 'rgba(62,48,36,0.72)', market: 'rgba(46,40,32,0.55)',
   westside: 'rgba(44,40,52,0.58)', industrial: 'rgba(52,46,42,0.68)', city: '#57544b',
+  greyreach: '#3e3c38', ashwood: '#2a3424', saltreach: '#5c5344', cinderyard: '#3a342e', reedwash: '#2e3828',
 };
 const ASPHALT = '#41403a';
 const SEA = '#35504b';
@@ -97,6 +99,11 @@ export function createMapImage(grid) {
   for (const t of TRAILS.downtown) path(t.points, t.width, '#8e7c61');
   for (const t of TRAILS.park) path(t.points, t.width, t.wild ? '#756247' : '#8e7a60');
   for (const t of TRAILS.quarry) path(t.points, t.width, '#a08b72');
+  for (const t of TRAILS.greyreach) path(t.points, t.width, '#8a7d6c');
+  for (const t of TRAILS.ashwood) path(t.points, t.width, '#6a5844');
+  for (const t of TRAILS.saltreach) path(t.points, t.width, '#a08b6c');
+  for (const t of TRAILS.reedwash) path(t.points, t.width, '#6a6048');
+  for (const t of TRAILS.cinderyard) path(t.points, t.width, '#6a5a4c');
   g.save();
   g.strokeStyle = '#9c4c3a';
   g.lineWidth = 1.6;
@@ -108,6 +115,10 @@ export function createMapImage(grid) {
 
   // ---- water & piers
   rect(WATER.x0, WATER.z0, x1, z1, SEA);
+  rect(RAVINE.x0, RAVINE.z0, RAVINE.x1, RAVINE.z1, '#1a2c2a');
+  rect(CANAL.x0, CANAL.z0, CANAL.x1, CANAL.z1, '#24302e');
+  rect(RIVER.x0, RIVER.z0, RIVER.x1, RIVER.z1, '#1c302c');
+  rect(COAST.x0, COAST.z0, Math.min(COAST.x1, x1), COAST.z1, SEA);
   rect(WATER.x0, WATER.z0 - 0.5, x1, WATER.z0, '#96928a');
   for (const p of PIERS) rect(p.x0 - 0.3, p.z0, p.x1 + 0.3, p.z1 + 0.3, '#2e241a');
   for (const p of PIERS) area(p, TIMBER);
@@ -127,13 +138,16 @@ export function createMapImage(grid) {
   for (let v = z0; v < NS_ROAD.end - 5; v += 3) g.fillRect((NS_ROAD.x0 + NS_ROAD.x1) / 2 - 0.2, v, 0.4, 1.5);
   for (let v = WEST_ROAD.start; v < WEST_ROAD.end; v += 3) g.fillRect((WEST_ROAD.x0 + WEST_ROAD.x1) / 2 - 0.2, v, 0.4, 1.5);
   for (let v = EAST_ROAD.start; v < EAST_ROAD.end; v += 3) g.fillRect((EAST_ROAD.x0 + EAST_ROAD.x1) / 2 - 0.2, v, 0.4, 1.5);
+  for (const b of BRIDGES) {
+    rect(b.x0, b.z0, b.x1, b.z1, b.drive ? ASPHALT : TIMBER);
+  }
 
   // ---- blocked tiles
   const nodes = new Set([...TREE_SPOTS, ...ROCK_SPOTS].map((s) => `${s.x},${s.z}`));
   for (let j = 0; j < SIZE_Z; j++) {
     for (let i = 0; i < SIZE_X; i++) {
-      const x = i - HALF_X + 0.5;
-      const z = j - HALF_Z + 0.5;
+      const x = WORLD.x0 + i + 0.5;
+      const z = WORLD.z0 + j + 0.5;
       if (grid.walkableAt(x, z) || isWater(x, z) || nodes.has(`${x},${z}`)) continue;
       const id = districtAt(x, z)?.id ?? 'city';
       if (id === 'park') disc(x, z, 0.78, OBSTACLE.park);

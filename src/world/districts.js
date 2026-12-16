@@ -1,14 +1,17 @@
 // District plan and fixed world data. Pure data, so the minimap, banners, NPCs
 // and node placement can all read from it. Units are walk-grid tiles; +x is
 // east, +z is south.
-import { TREES, ROCKS, FOUNTAIN } from './layout.js';
+import { TREES, ROCKS, FOUNTAIN, EW_ROAD } from './layout.js';
 
 const CHOPPABLE_SHAPES = 10; // entries in flora.js CHOPPABLE
 
-export const WORLD = { x0: -92, z0: -52, x1: 92, z1: 52 };
+// The city stays inside ±92 / ±52. Biomes add land to the north and west,
+// a shorter south, and a beach to the east, so the harbor sea does not eat the expansion.
+export const WORLD = { x0: -172, z0: -116, x1: 148, z1: 92 };
 
 /**
- * Eight non-overlapping districts spanning the open city.
+ * Eight city districts, then the outer biomes. Rectangles do not overlap:
+ * a point on a shared edge belongs to the earlier entry.
  */
 export const DISTRICTS = [
   {
@@ -43,7 +46,36 @@ export const DISTRICTS = [
     id: 'industrial', name: 'Ironworks Industrial', subtitle: 'Foundry bays, freight yards and spray garages',
     skills: ['crafting', 'hacking'], color: '#6e635a', bounds: { x0: -92, z0: -52, x1: -60, z1: 52 },
   },
+  {
+    id: 'greyreach', name: 'Greyreach Highlands', subtitle: 'Cut stone, cliff wind and the old arch road',
+    skills: ['mining'], color: '#7a6a58', bounds: { x0: -172, z0: -116, x1: 16, z1: -52 },
+  },
+  {
+    id: 'ashwood', name: 'Ashwood', subtitle: 'Dark timber, moss and a rope bridge over the cut',
+    skills: ['woodcutting'], color: '#3e4a32', bounds: { x0: 16, z0: -116, x1: 148, z1: -52 },
+  },
+  {
+    id: 'saltreach', name: 'Saltreach Coast', subtitle: 'Dunes, driftwood and a grey-green sea',
+    skills: ['fishing'], color: '#8a7a58', bounds: { x0: 92, z0: -52, x1: 148, z1: 34 },
+  },
+  {
+    id: 'cinderyard', name: 'Cinder Yard', subtitle: 'Rail spurs, rust and a steel span back to town',
+    skills: ['crafting'], color: '#6a5348', bounds: { x0: -172, z0: -52, x1: -92, z1: 52 },
+  },
+  {
+    id: 'reedwash', name: 'Reedwash', subtitle: 'Slow water, willow banks and a plank bridge',
+    skills: ['fishing', 'woodcutting'], color: '#4a5a40', bounds: { x0: -172, z0: 52, x1: -22, z1: 92 },
+  },
 ];
+
+/** Fog tint, a mild grade, and exposure scale while you stand in a biome. */
+export const BIOME_GRADE = {
+  greyreach: { fog: 0x8a8478, tint: [0.9, 0.88, 0.84], exposure: 0.98 },
+  ashwood: { fog: 0x646e5e, tint: [0.84, 0.92, 0.8], exposure: 0.97 },
+  saltreach: { fog: 0x9a907c, tint: [1.04, 0.96, 0.86], exposure: 1.03 },
+  cinderyard: { fog: 0x7a7068, tint: [0.98, 0.88, 0.82], exposure: 0.96 },
+  reedwash: { fog: 0x627066, tint: [0.82, 0.92, 0.84], exposure: 0.97 },
+};
 
 export const DISTRICT_BY_ID = Object.fromEntries(DISTRICTS.map((d) => [d.id, d]));
 
@@ -71,7 +103,41 @@ export const PIERS = [
   { x0: 71, z0: 41, x1: 85, z1: 45 }, // east cargo pier head
 ];
 export const onPier = (x, z) => PIERS.some((p) => x > p.x0 && x < p.x1 && z > p.z0 && z < p.z1);
-export const isWater = (x, z) => x > WATER.x0 && z > WATER.z0 && !onPier(x, z);
+
+// Water that splits the new land from the city. Bridges punch holes through it.
+export const RAVINE = { x0: -172, z0: -72, x1: 148, z1: -58, y: -1.15 };
+export const CANAL = { x0: -112, z0: -58, x1: -98, z1: 68, y: -0.85 };
+export const RIVER = { x0: -172, z0: 66, x1: -22, z1: 78, y: -0.55 };
+export const COAST = { x0: 134, z0: -48, x1: 160, z1: 34, y: -0.42 };
+
+export const BRIDGES = [
+  { id: 'stone-arch', name: 'Greyreach Arch', kind: 'stone', drive: true, x0: -9, z0: -78, x1: -3, z1: -50 },
+  { id: 'steel-truss', name: 'Yard Span', kind: 'steel', drive: true, x0: -118, z0: -6, x1: -90, z1: 0 },
+  { id: 'wood-foot', name: 'Reedwash Footbridge', kind: 'wood', drive: false, x0: -46, z0: 60, x1: -42, z1: 84 },
+  { id: 'rope-plank', name: 'Ashwood Rope Bridge', kind: 'rope', drive: false, x0: 36, z0: -78, x1: 40, z1: -48 },
+];
+
+const inside = (r, x, z) => x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1;
+
+export function bridgeAt(x, z) {
+  for (const b of BRIDGES) if (inside(b, x, z)) return b;
+  return null;
+}
+export const onBridge = (x, z) => bridgeAt(x, z) !== null;
+export const onFootBridge = (x, z) => {
+  const b = bridgeAt(x, z);
+  return Boolean(b && !b.drive);
+};
+
+export function isWater(x, z) {
+  if (onBridge(x, z) || onPier(x, z)) return false;
+  if (x > WATER.x0 && z > WATER.z0) return true;
+  if (inside(RAVINE, x, z)) return true;
+  if (inside(CANAL, x, z) && !(z > EW_ROAD.z0 && z < EW_ROAD.z1)) return true;
+  if (inside(RIVER, x, z)) return true;
+  if (inside(COAST, x, z)) return true;
+  return false;
+}
 
 /** Places a fishing spot can be: `x, z` is the water tile, `stand` the deck tile beside it. */
 export const FISHING_LOCATIONS = [
@@ -80,6 +146,9 @@ export const FISHING_LOCATIONS = [
   [10.5, 37.5, 9.5, 37.5], [10.5, 42.5, 9.5, 42.5], [0.5, 44.5, 0.5, 45.5], [15.5, 44.5, 15.5, 45.5],
   [7.5, 48.5, 7.5, 47.5], [31.5, 36.5, 30.5, 36.5], [37.5, 43.5, 37.5, 42.5],
   [76.5, 45.5, 76.5, 44.5], [85.5, 42.5, 84.5, 42.5],
+  // Saltreach shoreline, and Reedwash river banks
+  [135.5, 12.5, 132.5, 12.5], [135.5, -18.5, 132.5, -18.5], [135.5, 24.5, 132.5, 24.5],
+  [-70.5, 70.5, -70.5, 63.5], [-108.5, 71.5, -108.5, 80.5], [-50.5, 69.5, -50.5, 80.5],
 ].map(([x, z, sx, sz]) => ({ x, z, stand: { x: sx, z: sz } }));
 
 /**
@@ -89,6 +158,13 @@ export const FISHING_LOCATIONS = [
 export const FISHING_SPOTS = [
   'minnows', 'minnows', 'mackerel', 'mackerel', 'minnows', 'mackerel', 'tuna', 'tuna',
 ].map((type, k) => ({ id: `fish-${k}`, type, district: 'harbor', ...FISHING_LOCATIONS[k] }));
+
+FISHING_SPOTS.push(
+  { id: 'fish-coast-0', type: 'minnows', district: 'saltreach', ...FISHING_LOCATIONS[17] },
+  { id: 'fish-coast-1', type: 'mackerel', district: 'saltreach', ...FISHING_LOCATIONS[18] },
+  { id: 'fish-marsh-0', type: 'minnows', district: 'reedwash', ...FISHING_LOCATIONS[20] },
+  { id: 'fish-marsh-1', type: 'mackerel', district: 'reedwash', ...FISHING_LOCATIONS[21] },
+);
 
 // ------------------------------------------------------------ trees and rocks
 // Names, levels and yields for each type are in gather/nodes.js.
@@ -117,6 +193,19 @@ export const TREE_SPOTS = [
   ]),
   ...spots('park', 'golden', [[56.5, -48.5], [42.5, -48.5], [57.5, -14.5]]),
   ...spots('suburbs', 'oak', [[71.5, 11.5], [84.5, 10.5], [87.5, -10.5], [70.5, -47.5]]),
+  ...spots('ashwood', 'tree', [
+    [28.5, -86.5], [52.5, -94.5], [64.5, -82.5], [88.5, -90.5], [110.5, -84.5], [128.5, -96.5], [24.5, -104.5],
+  ]),
+  ...spots('ashwood', 'oak', [
+    [44.5, -100.5], [76.5, -88.5], [96.5, -104.5], [120.5, -80.5], [140.5, -92.5], [60.5, -108.5],
+  ]),
+  ...spots('ashwood', 'pine', [
+    [32.5, -96.5], [58.5, -80.5], [84.5, -100.5], [104.5, -88.5], [136.5, -80.5], [48.5, -88.5],
+  ]),
+  ...spots('ashwood', 'golden', [[70.5, -108.5], [116.5, -108.5]]),
+  ...spots('reedwash', 'oak', [[-60.5, 84.5], [-90.5, 86.5], [-120.5, 82.5], [-150.5, 86.5], [-80.5, 58.5]]),
+  ...spots('reedwash', 'tree', [[-36.5, 84.5], [-76.5, 88.5], [-104.5, 84.5], [-130.5, 60.5]]),
+  ...spots('saltreach', 'pine', [[114.5, 22.5], [126.5, 10.5], [104.5, -36.5]]),
 ];
 
 /** Downtown and Quarry Yard rocks, at tile centres. */
@@ -128,6 +217,16 @@ export const ROCK_SPOTS = [
   ...spots('quarry', 'copper', [[-43.5, 13.5], [-46.5, 16.5], [-42.5, 19.5], [-49.5, 12.5], [-45.5, 22.5], [-40.5, 10.5]]),
   ...spots('quarry', 'iron', [[-50.5, 28.5], [-53.5, 31.5], [-47.5, 32.5], [-52.5, 36.5], [-44.5, 29.5], [-49.5, 39.5]]),
   ...spots('quarry', 'silver', [[-54.5, 44.5], [-50.5, 46.5], [-55.5, 40.5]]),
+  ...spots('greyreach', 'stone', [
+    [-40.5, -88.5], [-62.5, -96.5], [-88.5, -84.5], [-110.5, -92.5], [-150.5, -90.5], [-24.5, -100.5],
+  ]),
+  ...spots('greyreach', 'iron', [[-48.5, -96.5], [-78.5, -90.5], [-100.5, -100.5], [-140.5, -86.5], [-20.5, -84.5]]),
+  ...spots('greyreach', 'silver', [[-70.5, -104.5], [-120.5, -96.5], [-156.5, -100.5]]),
+  ...spots('greyreach', 'copper', [[-34.5, -92.5], [-92.5, -80.5], [-160.5, -84.5]]),
+  ...spots('cinderyard', 'iron', [[-140.5, 20.5], [-156.5, -20.5], [-128.5, 36.5], [-148.5, -36.5]]),
+  ...spots('cinderyard', 'copper', [[-132.5, 10.5], [-160.5, 28.5], [-124.5, -28.5]]),
+  ...spots('cinderyard', 'stone', [[-150.5, 8.5], [-136.5, -18.5]]),
+  ...spots('saltreach', 'stone', [[108.5, 16.5], [122.5, -22.5], [100.5, -30.5]]),
 ];
 
 // ------------------------------------------------------------- Market Square
@@ -178,10 +277,31 @@ export const TRAILS = {
     trail(1.5, [[31, -12], [38, -15], [41, -12], [43, -6], [43, -3]]),
     trail(1.6, [[22, -9], [31, -9]]),
     trail(1.3, [[22, -30], [27, -36], [38, -33]], true),
+    trail(1.6, [[38, -51], [38, -33]]),
   ],
   quarry: [
     trail(2.6, [[-27, 0], [-28, 6], [-30, 22], [-38, 27], [-46, 25], [-52, 24]]),
     trail(1.8, [[-38, 27], [-40, 36], [-46, 43], [-51, 43]]),
+  ],
+  greyreach: [
+    trail(2.2, [[-6, -78], [-6, -90], [-18, -98], [-40, -96], [-70, -102]]),
+    trail(1.6, [[-6, -90], [2, -94], [8, -100]], true),
+  ],
+  ashwood: [
+    trail(1.7, [[38, -78], [38, -90], [52, -98], [78, -94], [104, -100], [128, -92]], true),
+    trail(1.4, [[52, -98], [48, -108], [64, -110]], true),
+  ],
+  saltreach: [
+    trail(1.8, [[96, 8], [110, 14], [124, 12], [130, 4]]),
+    trail(1.5, [[100, -20], [116, -24], [128, -16]], true),
+  ],
+  reedwash: [
+    trail(1.8, [[-44, 60], [-44, 54], [-60, 56], [-80, 58]]),
+    trail(1.6, [[-44, 84], [-60, 86], [-90, 84], [-120, 86]], true),
+  ],
+  cinderyard: [
+    trail(2.2, [[-120, -8], [-132, -16], [-148, -20], [-160, -12]]),
+    trail(1.8, [[-130, 6], [-140, 18], [-150, 28]]),
   ],
 };
 export const QUARRY_BEDS = [[-33.5, 12, 7, '#9d9690'], [-45, 16, 6.5, '#b07f5e'], [-50, 33, 7, '#77655f'], [-53, 44, 4.6, '#8b8794']];

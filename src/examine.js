@@ -62,6 +62,15 @@ export const GROUND = {
   suburbs: { name: 'Maplecrest lawn', examine: 'Freshly mowed suburban grass with zero tolerance for rogue dandelions.' },
   industrial: { name: 'Foundry concrete', examine: 'Oil-speckled industrial slab. Smells faintly of hot steel and overtime.' },
   westside: { name: 'Westside boulevard', examine: 'Sun-warmed strip concrete beside the showrooms and alley terminals.' },
+  greyreach: { name: 'Highland grit', examine: 'Loose stone and a wind that has never heard of a coat.' },
+  ashwood: { name: 'Forest floor', examine: 'Needles, moss and something that used to be a path.' },
+  saltreach: { name: 'Sand', examine: 'Coarse, grey-tan sand. It will be in your shoes until next week.' },
+  cinderyard: { name: 'Yard gravel', examine: 'Cinders, oil and a rail spike that has given up.' },
+  reedwash: { name: 'Marsh mud', examine: 'Soft, dark and very sure of itself. Your boots disagree.' },
+  'stone-bridge': { name: 'Stone arch', examine: 'A heavy arch over the cut. The road on top has been patched more than paved.' },
+  'steel-bridge': { name: 'Steel truss', examine: 'Rivets, rust and a deck you can actually drive. Mind the girders.' },
+  'wood-bridge': { name: 'Plank bridge', examine: 'Boards over the slow water. They complain, but they hold.' },
+  'rope-bridge': { name: 'Rope bridge', examine: 'Planks on ropes. It sags in the middle on purpose, you hope.' },
   city: { name: 'Ground', examine: 'Solid ground. An underrated feature.' },
 };
 
@@ -80,4 +89,9 @@ export const NPC_EXAMINE = {
   'npc:dealer': 'Vinnie, owner of Motorway Motors. Calls every hatchback "a future classic".',
   'npc:stylist': 'Tessa from Threads & Fits. Can spot mismatched sneakers from two blocks away.',
   'npc:fixer': 'Kira, a sharp-eyed city fixer who routes side hustles and quiet caper contracts.',
+  'npc:surveyor': 'A surveyor with chalk on her cuffs and opinions about cliffs.',
+  'npc:forester': 'A forester who talks to trees and, worse, expects an answer.',
+  'npc:comber': 'A beachcomber. Pockets full of interesting rubbish.',
+  'npc:yardmaster': 'The yardmaster. High-vis, low patience, permanent coal dust.',
+  'npc:reeds': 'Willa knows which bank is mud and which bank is a mistake.',
 };

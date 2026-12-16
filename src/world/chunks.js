@@ -9,12 +9,15 @@ export function createCuller() {
   let lastX = Infinity;
   let lastZ = Infinity;
 
-  /** Toggle `object.visible` by the player's distance to its footprint. */
-  function add(object, scale = 1) {
+  /**
+   * Toggle `object.visible` by the player's distance to its footprint.
+   * `minScale` hides it when the player is closer than `cull * minScale` (distant impostors).
+   */
+  function add(object, scale = 1, minScale = 0) {
     object.updateMatrixWorld(true);
     const box = new THREE.Box3().setFromObject(object);
     if (box.isEmpty()) return;
-    items.push({ object, scale, x0: box.min.x, z0: box.min.z, x1: box.max.x, z1: box.max.z });
+    items.push({ object, scale, minScale, x0: box.min.x, z0: box.min.z, x1: box.max.x, z1: box.max.z });
     lastX = Infinity;
   }
 
@@ -27,8 +30,10 @@ export function createCuller() {
       const it = items[k];
       const dx = Math.max(it.x0 - position.x, 0, position.x - it.x1);
       const dz = Math.max(it.z0 - position.z, 0, position.z - it.z1);
-      const limit = cull * it.scale;
-      it.object.visible = dx * dx + dz * dz <= limit * limit;
+      const far = cull * it.scale;
+      const near = cull * it.minScale;
+      const d2 = dx * dx + dz * dz;
+      it.object.visible = d2 <= far * far && d2 >= near * near;
     }
   }
 
@@ -54,12 +59,12 @@ export function createChunks(size = 26) {
     return batches.get(key);
   }
 
-  function build(material, culler, { scale = 1, ...options } = {}) {
+  function build(material, culler, { scale = 1, minScale = 0, ...options } = {}) {
     const root = new THREE.Group();
     for (const batch of batches.values()) {
       const group = batch.build(material, options);
       root.add(group);
-      culler.add(group, scale);
+      culler.add(group, scale, minScale);
     }
     batches.clear();
     return root;

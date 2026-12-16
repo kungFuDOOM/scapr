@@ -9,7 +9,9 @@ const MAC = /Mac/.test(navigator.platform); // where ctrl+click is a right-click
  * right-click or a long press. `onPress()` runs on every press and returns true
  * if the press was spent dismissing something, so it must not also tap.
  */
-export function createInput(element, { enabled, onPress, onTap, onContext, onRotate, onTwist, onZoom }) {
+export function createInput(element, {
+  enabled, onPress, onTap, onContext, onRotate, onTwist, onZoom, allowLookKeys = () => true,
+}) {
   const pointers = new Map();
   let gestured = false; // true once this press became a drag or multi-touch
   let spent = false; // true if this press must not end in a tap
@@ -127,6 +129,7 @@ export function createInput(element, { enabled, onPress, onTap, onContext, onRot
 
   window.addEventListener('keydown', (e) => {
     if (!enabled()) return; // the menus need the arrow keys
+    if (!allowLookKeys()) return; // arrows steer the car while driving
     if (e.key === 'ArrowLeft') onRotate(24, 0);
     else if (e.key === 'ArrowRight') onRotate(-24, 0);
     else if (e.key === 'ArrowUp') onZoom(0.9);

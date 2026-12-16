@@ -109,51 +109,130 @@ export function createUI(root, {
   const driveHud = el('div', 'drive-hud', root);
   driveHud.hidden = true;
   const driveRow = el('div', 'drive-row', driveHud);
-  const driveBtn = button('glass drive-pill', driveRow, 'Enter Car (E)', () => onDriveToggle?.());
+  const driveBtn = button('glass drive-pill', driveRow, 'Get in (E)', () => onDriveToggle?.());
   driveBtn.dataset.testid = 'drive-toggle';
   const speedChip = el('div', 'glass speed-chip', driveRow);
+  speedChip.dataset.testid = 'speed-readout';
   speedChip.hidden = true;
   const speedVal = el('strong', '', speedChip, '0');
   el('small', '', speedChip, 'km/h');
   const hornBtn = button('glass horn-btn', driveRow, 'Horn', () => onHorn?.());
   hornBtn.hidden = true;
+  hornBtn.setAttribute('aria-label', 'Horn');
 
   const drivePad = el('div', 'drive-pad', driveHud);
   drivePad.hidden = true;
+  const heldButtons = [];
   const bindHold = (btn, key) => {
-    const start = (e) => { e.preventDefault(); onDriveControl?.(key, true); btn.classList.add('held'); };
-    const end = (e) => { e.preventDefault(); onDriveControl?.(key, false); btn.classList.remove('held'); };
+    btn.type = 'button';
+    btn.setAttribute('aria-label', btn.textContent);
+    heldButtons.push(btn);
+    const start = (e) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+      btn.setPointerCapture?.(e.pointerId);
+      onDriveControl?.(key, true);
+      btn.classList.add('held');
+    };
+    const end = (e) => {
+      e.preventDefault();
+      onDriveControl?.(key, false);
+      btn.classList.remove('held');
+    };
     btn.addEventListener('pointerdown', start);
     btn.addEventListener('pointerup', end);
     btn.addEventListener('pointercancel', end);
-    btn.addEventListener('pointerleave', end);
+    btn.addEventListener('contextmenu', (e) => e.preventDefault());
   };
-  const steerGroup = el('div', 'pad-group', drivePad);
-  bindHold(button('glass pad-btn', steerGroup, '◀'), 'left');
-  bindHold(button('glass pad-btn', steerGroup, '▶'), 'right');
+  const holdButton = (className, parent, text, key) => {
+    const btn = el('button', className, parent, text);
+    bindHold(btn, key);
+    return btn;
+  };
+
+  const steerTrack = el('div', 'glass steer-rocker', drivePad);
+  steerTrack.dataset.testid = 'steer-rocker';
+  steerTrack.setAttribute('role', 'slider');
+  steerTrack.setAttribute('aria-label', 'Steer');
+  steerTrack.setAttribute('aria-valuemin', '-1');
+  steerTrack.setAttribute('aria-valuemax', '1');
+  steerTrack.setAttribute('aria-valuenow', '0');
+  const steerKnob = el('span', 'steer-knob', steerTrack);
+  steerKnob.textContent = 'Steer';
+
+  const applySteer = (clientX) => {
+    const rect = steerTrack.getBoundingClientRect();
+    const inset = 22;
+    const span = Math.max(1, rect.width - inset * 2);
+    const along = Math.max(0, Math.min(1, (clientX - rect.left - inset) / span));
+    const steer = 1 - along * 2;
+    onDriveControl?.('steer', steer);
+    steerTrack.setAttribute('aria-valuenow', steer.toFixed(2));
+    steerKnob.style.left = `${(0.5 - steer * 0.3) * 100}%`;
+  };
+  const releaseSteer = () => {
+    onDriveControl?.('steer', 0);
+    steerTrack.setAttribute('aria-valuenow', '0');
+    steerKnob.style.left = '50%';
+    steerTrack.classList.remove('held');
+  };
+  let steerPointer = null;
+  steerTrack.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    steerPointer = e.pointerId;
+    steerTrack.setPointerCapture?.(e.pointerId);
+    steerTrack.classList.add('held');
+    applySteer(e.clientX);
+  });
+  steerTrack.addEventListener('pointermove', (e) => {
+    if (e.pointerId !== steerPointer) return;
+    applySteer(e.clientX);
+  });
+  const endSteer = (e) => {
+    if (e.pointerId !== steerPointer) return;
+    steerPointer = null;
+    releaseSteer();
+  };
+  steerTrack.addEventListener('pointerup', endSteer);
+  steerTrack.addEventListener('pointercancel', endSteer);
+  steerTrack.addEventListener('contextmenu', (e) => e.preventDefault());
+
   const pedalGroup = el('div', 'pad-group', drivePad);
-  bindHold(button('glass pad-btn', pedalGroup, 'Drift'), 'handbrake');
-  bindHold(button('glass pad-btn', pedalGroup, 'Rev'), 'down');
-  bindHold(button('glass pad-btn gas', pedalGroup, 'Gas'), 'up');
+  holdButton('glass pad-btn', pedalGroup, 'Drift', 'handbrake');
+  holdButton('glass pad-btn', pedalGroup, 'Brake', 'down');
+  holdButton('glass pad-btn gas', pedalGroup, 'Gas', 'up');
+
+  function clearDriveHolds() {
+    for (const btn of heldButtons) btn.classList.remove('held');
+    steerPointer = null;
+    releaseSteer();
+  }
 
   let lastDriveState = '';
   function setDriveState({ driving, nearCar, nearCarName = '', speedKmh = 0 }) {
     const showHud = Boolean(driving || nearCar);
     const compactLabel = query.matches;
+    const shortName = nearCarName && nearCarName.length > 16 ? `${nearCarName.slice(0, 15)}…` : nearCarName;
     const label = driving
-      ? (compactLabel ? 'Exit' : 'Exit Car (E)')
+      ? (compactLabel ? 'Get out' : 'Get out (E)')
       : compactLabel
-        ? 'Enter'
-        : nearCarName
-          ? `Enter ${nearCarName} (E)`
-          : 'Enter Car (E)';
+        ? 'Get in'
+        : shortName
+          ? `Get in · ${shortName}`
+          : 'Get in (E)';
     const key = `${driving ? 1 : 0}:${nearCar ? 1 : 0}:${label}:${driving ? speedKmh : 0}`;
     if (key === lastDriveState) return;
+    const wasDriving = lastDriveState.startsWith('1:');
     lastDriveState = key;
     root.classList.toggle('driving', Boolean(driving));
     driveHud.hidden = !showHud;
+    if (!driving && wasDriving) clearDriveHolds();
     if (!showHud) return;
     driveBtn.textContent = label;
+    driveBtn.title = driving ? 'Get out (E or F)' : `Get in${nearCarName ? ` ${nearCarName}` : ''} (E or F)`;
     speedChip.hidden = !driving;
     hornBtn.hidden = !driving;
     drivePad.hidden = !driving;

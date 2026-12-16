@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { VEHICLE_BY_ID } from './catalog.js';
 import { getVehicleSpec, computeEntryEffects, findNearestEnterable, computeExitSpot } from './entry.js';
-import { stepVehicle } from './physics.js';
+import { collisionHalfExtents, stepVehicle } from './physics.js';
 import { buildCarMesh, PARKED_CARS } from '../world/cars.js';
 import { WORLD, isWater } from '../world/districts.js';
 import { heightAt } from '../world/layout.js';
@@ -50,21 +50,96 @@ export function createVehicles({
 
   const keys = { up: false, down: false, left: false, right: false, handbrake: false };
   const touch = { up: false, down: false, left: false, right: false, handbrake: false };
+  let touchSteer = 0;
+  let coasting = null;
+  let collisionCar = null;
+  const idleInput = { throttle: 0, steer: 0, handbrake: false };
 
-  function isDryWalkable(x, z) {
+  function tileFree(x, z) {
     if (!Number.isFinite(x) || !Number.isFinite(z)) return false;
-    if (x < WORLD.x0 + 1.5 || x > WORLD.x1 - 1.5 || z < WORLD.z0 + 1.5 || z > WORLD.z1 - 1.5) return false;
+    if (x < WORLD.x0 + 0.8 || x > WORLD.x1 - 0.8 || z < WORLD.z0 + 0.8 || z > WORLD.z1 - 0.8) return false;
     if (isWater(x, z)) return false;
     return grid.walkableAt(x, z);
   }
 
-  function canOccupy(x, z) {
-    if (!isDryWalkable(x, z)) return false;
-    const m = 0.35;
-    return grid.walkableAt(x - m, z - m)
-      && grid.walkableAt(x + m, z - m)
-      && grid.walkableAt(x - m, z + m)
-      && grid.walkableAt(x + m, z + m);
+  function isDryWalkable(x, z) {
+    if (!Number.isFinite(x) || !Number.isFinite(z)) return false;
+    if (x < WORLD.x0 + 1.2 || x > WORLD.x1 - 1.2 || z < WORLD.z0 + 1.2 || z > WORLD.z1 - 1.2) return false;
+    if (isWater(x, z)) return false;
+    return grid.walkableAt(x, z);
+  }
+
+  function overlap(x, z, heading, kind) {
+    const [halfLength, halfWidth] = collisionHalfExtents(kind);
+    const fx = Math.sin(heading);
+    const fz = Math.cos(heading);
+    const rx = fz;
+    const rz = -fx;
+    const points = [
+      [x, z],
+      [x + fx * halfLength, z + fz * halfLength],
+      [x - fx * halfLength * 0.75, z - fz * halfLength * 0.75],
+      [x + rx * halfWidth, z + rz * halfWidth],
+      [x - rx * halfWidth, z - rz * halfWidth],
+    ];
+    let blocked = 0;
+    for (let i = 0; i < points.length; i++) {
+      if (!tileFree(points[i][0], points[i][1])) blocked += 1;
+    }
+    return blocked;
+  }
+
+  // True when the body fits, or when the move climbs out of an overlap it already has.
+  function carFits(x, z, heading = 0) {
+    const kind = collisionCar?.spec?.kind;
+    const next = overlap(x, z, heading, kind);
+    if (next === 0) return true;
+    if (!collisionCar) return false;
+    const current = overlap(collisionCar.x, collisionCar.z, collisionCar.heading, kind);
+    return next < current || (current > 0 && next === current);
+  }
+
+  function placeCar(car, dt) {
+    const ground = heightAt(car.x, car.z);
+    const mesh = car.mesh;
+    const gap = ground - mesh.position.y;
+    const y = Math.abs(gap) < 0.012 || Math.abs(gap) > 2
+      ? ground
+      : mesh.position.y + gap * Math.min(1, dt * 12);
+    mesh.position.set(car.x, y, car.z);
+    mesh.rotation.y = car.heading;
+  }
+
+  function park(car) {
+    car.speed = 0;
+    car.vx = 0;
+    car.vz = 0;
+    car.steer = 0;
+    car.drifting = false;
+  }
+
+  function simulate(car, input, level, dt) {
+    collisionCar = car;
+    const result = stepVehicle(car, input, car.spec, dt, carFits, level);
+    collisionCar = null;
+    placeCar(car, dt);
+    return result;
+  }
+
+  function driveInput() {
+    const throttle = (keys.up || touch.up ? 1 : 0) - (keys.down || touch.down ? 1 : 0);
+    const digital = (keys.left || touch.left ? 1 : 0) - (keys.right || touch.right ? 1 : 0);
+    const steer = touchSteer !== 0 ? touchSteer : digital;
+    return {
+      throttle: Math.max(-1, Math.min(1, throttle)),
+      steer: Math.max(-1, Math.min(1, steer)),
+      handbrake: keys.handbrake || touch.handbrake,
+    };
+  }
+
+  function releaseTouch() {
+    touch.up = touch.down = touch.left = touch.right = touch.handbrake = false;
+    touchSteer = 0;
   }
 
   function displayName(car) {
@@ -260,14 +335,14 @@ export function createVehicles({
 
   function findOpenSpotNear(px, pz) {
     const candidates = [
-      [px + 2.2, pz], [px - 2.2, pz], [px, pz + 2.2], [px, pz - 2.2],
-      [px + 3.5, pz + 1.5], [px - 3.5, pz - 1.5], [px, -2.2], [3.5, -2.2],
+      [px + 2.4, pz], [px - 2.4, pz], [px, pz + 2.4], [px, pz - 2.4],
+      [px + 3.6, pz + 1.6], [px - 3.6, pz - 1.6], [px + 1.6, pz - 3.2], [px - 1.6, pz + 3.2],
     ];
     for (const [cx, cz] of candidates) {
-      if (canOccupy(cx, cz)) return { x: cx, z: cz };
+      if (carFits(cx, cz, 0)) return { x: cx, z: cz };
     }
     const safe = grid.nearestWalkable(px, pz);
-    return safe ?? { x: 3.5, z: -2.2 };
+    return safe ?? { x: px, z: pz };
   }
 
   function rebuildMesh(car, color) {
@@ -357,10 +432,14 @@ export function createVehicles({
     }
     car.occupied = false;
 
+    if (coasting === car) coasting = null;
     active = car;
-    active.vx = 0;
-    active.vz = 0;
-    active.speed = 0;
+    const carry = Math.max(-3.5, Math.min(car.spec.maxSpeed * 0.7, car.speed || 0));
+    active.speed = carry;
+    active.steer = 0;
+    active.drifting = false;
+    active.vx = Math.sin(car.heading) * carry;
+    active.vz = Math.cos(car.heading) * carry;
     active.mesh.visible = true;
     player.stop();
     player.setVisible(false);
@@ -373,21 +452,39 @@ export function createVehicles({
     return true;
   }
 
+  function exitSpot(car) {
+    return computeExitSpot(car, isDryWalkable, 1.75)
+      ?? computeExitSpot(car, isDryWalkable, 2.45)
+      ?? grid.nearestWalkable(
+        car.x + Math.cos(car.heading || 0) * 2.2,
+        car.z - Math.sin(car.heading || 0) * 2.2,
+      )
+      ?? { x: car.x, z: car.z, dirX: Math.cos(car.heading || 0), dirZ: -Math.sin(car.heading || 0) };
+  }
+
   function exit() {
     if (!active) return false;
     const car = active;
-    car.speed = 0;
-    car.vx = 0;
-    car.vz = 0;
-    car.drifting = false;
     car.aiDriven = false;
     car.available = true;
+    car.steer = 0;
     active = null;
+    releaseTouch();
 
-    const spot = computeExitSpot(car, isDryWalkable, 1.5)
-      ?? grid.nearestWalkable(car.x, car.z)
-      ?? { x: car.x, z: car.z };
+    const moving = Math.abs(car.speed) > 0.35 || Math.hypot(car.vx, car.vz) > 0.35;
+    if (coasting && coasting !== car) park(coasting);
+    if (moving) coasting = car;
+    else {
+      park(car);
+      if (coasting === car) coasting = null;
+    }
+
+    const spot = exitSpot(car);
+    player.stop();
     player.snap(spot.x, spot.z);
+    if (Number.isFinite(spot.dirX) && Number.isFinite(spot.dirZ)) {
+      player.face(spot.x + spot.dirX, spot.z + spot.dirZ);
+    }
     player.setVisible(true);
     onExit?.(car);
     return true;
@@ -405,8 +502,13 @@ export function createVehicles({
     onHorn?.({ x: active.x, z: active.z, isPolice: active.source === 'police' });
   }
 
-  function setControl(key, down) {
-    if (key in touch) touch[key] = Boolean(down);
+  function setControl(key, value) {
+    if (key === 'steer') {
+      const steer = Number(value);
+      touchSteer = Number.isFinite(steer) ? Math.max(-1, Math.min(1, steer)) : 0;
+      return;
+    }
+    if (Object.prototype.hasOwnProperty.call(touch, key)) touch[key] = Boolean(value);
   }
 
   function onKey(e, down) {
@@ -414,6 +516,10 @@ export function createVehicles({
     const tag = e.target?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA') return;
     const k = e.key.toLowerCase();
+    const drivingKey = k === 'w' || k === 'a' || k === 's' || k === 'd'
+      || k === 'arrowup' || k === 'arrowdown' || k === 'arrowleft' || k === 'arrowright'
+      || k === ' ';
+    if (active && drivingKey) e.preventDefault();
     if (down && !e.repeat && (k === 'e' || k === 'f')) {
       enterNearest();
       return;
@@ -432,32 +538,35 @@ export function createVehicles({
   window.addEventListener('keyup', (e) => onKey(e, false));
   window.addEventListener('blur', () => {
     for (const k of Object.keys(keys)) keys[k] = false;
-    for (const k of Object.keys(touch)) touch[k] = false;
+    releaseTouch();
   });
 
   function update(dt) {
     syncAiVehicles();
-    if (bumpCooldown > 0) bumpCooldown -= dt;
-    if (honkPulse > 0) honkPulse = Math.max(0, honkPulse - dt);
+    const stepDt = Math.min(0.1, Math.max(0, dt));
+    if (bumpCooldown > 0) bumpCooldown = Math.max(0, bumpCooldown - stepDt);
+    if (honkPulse > 0) honkPulse = Math.max(0, honkPulse - stepDt);
+
+    if (coasting && coasting !== active && !coasting.aiDriven) {
+      simulate(coasting, idleInput, 1, stepDt);
+      if (Math.abs(coasting.speed) < 0.12 && Math.hypot(coasting.vx, coasting.vz) < 0.12) {
+        park(coasting);
+        coasting = null;
+      }
+    }
+
     if (!active) return { driving: false, speedKmh: 0, honkPulse: 0, car: null };
 
-    const input = {
-      throttle: (keys.up || touch.up ? 1 : 0) - (keys.down || touch.down ? 1 : 0),
-      steer: (keys.left || touch.left ? 1 : 0) - (keys.right || touch.right ? 1 : 0),
-      handbrake: keys.handbrake || touch.handbrake,
-    };
     const focusBonus = getFocusBonus?.() ? 10 : 0;
     const drivingLevel = skills.level('focus') + focusBonus;
-    const { bumped, distance, driftScore } = stepVehicle(active, input, active.spec, dt, canOccupy, drivingLevel);
-    active.mesh.position.set(active.x, heightAt(active.x, active.z), active.z);
-    active.mesh.rotation.y = active.heading;
+    const { bumped, distance, driftScore } = simulate(active, driveInput(), drivingLevel, stepDt);
     player.snap(active.x, active.z);
 
     if (bumped && bumpCooldown <= 0) {
       bumpCooldown = 0.65;
       onBump?.(active);
     }
-    const speedKmh = Math.round(Math.abs(active.speed) * 7.2);
+    const speedKmh = Math.round(Math.hypot(active.vx, active.vz) * 7.2);
     xpDistance += distance;
     if (xpDistance >= 14 || driftScore > 0.35) {
       onDriveProgress?.(xpDistance, driftScore, speedKmh);

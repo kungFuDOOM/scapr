@@ -110,7 +110,9 @@ if (economy.equippedAccessory) {
   player.setAccessory(economy.equippedAccessory, economy.accessoryColor);
 }
 
-const view = createFollowCamera(player.position);
+const view = createFollowCamera(player.position, {
+  blockedAt: (x, z) => !world.grid.walkableAt(x, z),
+});
 let postfx = null;
 let bloomTooSlow = false;
 const membership = createMembershipGate();
@@ -222,7 +224,7 @@ vehicles = createVehicles({
     gathering.stop();
     view.setDriveMode(true);
     audio.play('engine');
-    log(`Entered ${car.name}. WASD/Arrows to drive, Space to drift, E or F to exit.`, 'good');
+    log(`Entered ${car.name}. WASD or the pedals to drive, Space to drift, E or F to get out.`, 'good');
   },
   onExit(car) {
     view.setDriveMode(false);
@@ -433,6 +435,7 @@ const interactions = createInteractions({
 
 createInput(renderer.domElement, {
   enabled: () => screens?.state === 'game',
+  allowLookKeys: () => !vehicles.isDriving(),
   onRotate: view.rotate,
   onTwist: view.twist,
   onZoom: view.zoom,
@@ -634,8 +637,13 @@ function frame(now) {
       nearCarName: near?.name ?? '',
       speedKmh: driveInfo.speedKmh,
     });
+    view.setDriveVelocity(
+      driveInfo.driving ? (driveInfo.car?.vx ?? 0) : 0,
+      driveInfo.driving ? (driveInfo.car?.vz ?? 0) : 0,
+    );
   } else {
     player.update(dt);
+    view.setDriveVelocity(0, 0);
   }
 
   const focus = playing ? player.position : view.plaza;

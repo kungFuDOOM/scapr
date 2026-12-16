@@ -2,6 +2,7 @@
 // bring their own planks because the ground mesh is cut away over the water.
 import { BRIDGES } from './districts.js';
 import { ROAD_Y } from './layout.js';
+import { WATER_Y, surfaceHeight } from './terrain.js';
 
 const STONE = 0x6a655c;
 const STONE_DARK = 0x4a463e;
@@ -95,16 +96,19 @@ function woodFoot(chunks) {
   let n = 0;
   for (let z = bridge.z0 + 0.2; z < bridge.z1 - 0.15; z += 0.46) {
     const b = chunks.at((x0 + x1) / 2, z);
-    b.box(width, 0.1, 0.38, (x0 + x1) / 2, 0.04, z, PLANK[n % PLANK.length], { tex: 'planks', jitter: 0.1, ao: 0.75 });
+    const deck = surfaceHeight((x0 + x1) / 2, z);
+    b.box(width, 0.1, 0.38, (x0 + x1) / 2, deck - 0.02, z, PLANK[n % PLANK.length], { tex: 'planks', jitter: 0.1, ao: 0.75 });
     n += 1;
   }
   const mid = (bridge.z0 + bridge.z1) / 2;
   for (const x of [x0 + 0.08, x1 - 0.08]) {
     const b = chunks.at(x, mid);
-    b.box(0.12, 0.55, bridge.z1 - bridge.z0 - 0.6, x, 0.42, mid, POST, { tex: 'planks', ao: 0.7 });
+    const rail = surfaceHeight(x, mid);
+    b.box(0.12, 0.55, bridge.z1 - bridge.z0 - 0.6, x, rail + 0.32, mid, POST, { tex: 'planks', ao: 0.7 });
     for (let z = bridge.z0 + 1; z < bridge.z1; z += 3.2) {
-      b.box(0.22, 0.9, 0.22, x, 0.4, z, POST, { tex: 'planks' });
-      b.box(0.16, 0.1, 0.16, x, 0.9, z, 0x3a2e24);
+      const py = surfaceHeight(x, z);
+      b.box(0.22, 1.15, 0.22, x, py + 0.15, z, POST, { tex: 'planks' });
+      b.box(0.16, 0.1, 0.16, x, py + 0.78, z, 0x3a2e24);
     }
   }
   // stringers under the planks
@@ -122,7 +126,7 @@ function ropePlank(chunks) {
     for (let i = 0; i < 18; i++) {
       const t = i / 17;
       const z = z0 + span * t;
-      const y = 0.85 - sag(t);
+      const y = surfaceHeight(x, z) + 0.72 - sag(t) * 0.15;
       const nextT = (i + 1) / 17;
       const len = span / 17 + 0.05;
       chunks.at(x, z).box(0.06, 0.06, len, x, y, z + len / 2, ROPE, { tex: 'planks' });
@@ -132,7 +136,7 @@ function ropePlank(chunks) {
   let n = 0;
   for (let z = z0 + 0.15; z < z1; z += 0.55) {
     const t = (z - z0) / span;
-    const y = 0.16 - sag(t) * 0.22;
+    const y = surfaceHeight(38, z) - 0.02;
     const w = 2.5 - (n % 4 === 0 ? 0.35 : 0);
     chunks.at(38, z).box(w, 0.08, 0.32, 38, y, z, PLANK[n % PLANK.length], { tex: 'planks', jitter: 0.14, ao: 0.7 });
     n += 1;
@@ -143,9 +147,39 @@ function ropePlank(chunks) {
   }
 }
 
+function abutments(chunks) {
+  const stone = 0x5c574e;
+  const dirt = 0x5a4636;
+  const pier = (b, x, z, top, hex, tex) => {
+    const h = Math.max(0.6, top - WATER_Y + 0.25);
+    b.box(1.05, h, 1.35, x, top - h / 2 + 0.1, z, hex, { tex, ao: 0.55, jitter: 0.14 });
+  };
+  for (const bridge of BRIDGES) {
+    const alongX = bridge.x1 - bridge.x0 > bridge.z1 - bridge.z0;
+    if (alongX) {
+      for (const x of [-110, -100]) {
+        const b = chunks.at(x, -3);
+        pier(b, x, -6.9, ROAD_Y + 0.15, 0x4a463e, 'stone');
+        pier(b, x, 0.9, ROAD_Y + 0.15, 0x4a463e, 'stone');
+      }
+      continue;
+    }
+    const mx = (bridge.x0 + bridge.x1) / 2;
+    const hex = bridge.kind === 'stone' ? stone : dirt;
+    const tex = bridge.kind === 'stone' ? 'stone' : 'dirt';
+    for (const z of [bridge.z0 + 1.5, bridge.z1 - 1.5]) {
+      const top = bridge.drive ? ROAD_Y + 0.2 : surfaceHeight(mx, z);
+      const b = chunks.at(mx, z);
+      pier(b, bridge.x0 + 0.45, z, top, hex, tex);
+      pier(b, bridge.x1 - 0.45, z, top, hex, tex);
+    }
+  }
+}
+
 export function buildBridges({ grid, chunks }) {
   stoneArch(chunks, grid);
   steelTruss(chunks, grid);
   woodFoot(chunks);
   ropePlank(chunks);
+  abutments(chunks);
 }

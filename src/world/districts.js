@@ -2,6 +2,11 @@
 // and node placement can all read from it. Units are walk-grid tiles; +x is
 // east, +z is south.
 import { TREES, ROCKS, FOUNTAIN, EW_ROAD } from './layout.js';
+import {
+  BRIDGES, bridgeAt, isCoastWater, isCourseWater,
+} from './terrain.js';
+
+export { BRIDGES, bridgeAt };
 
 const CHOPPABLE_SHAPES = 10; // entries in flora.js CHOPPABLE
 
@@ -104,25 +109,12 @@ export const PIERS = [
 ];
 export const onPier = (x, z) => PIERS.some((p) => x > p.x0 && x < p.x1 && z > p.z0 && z < p.z1);
 
-// Water that splits the new land from the city. Bridges punch holes through it.
-export const RAVINE = { x0: -172, z0: -72, x1: 148, z1: -58, y: -1.15 };
-export const CANAL = { x0: -112, z0: -58, x1: -98, z1: 68, y: -0.85 };
-export const RIVER = { x0: -172, z0: 66, x1: -22, z1: 78, y: -0.55 };
-export const COAST = { x0: 134, z0: -48, x1: 160, z1: 34, y: -0.42 };
+// Loose bounds kept for the minimap and ground splits. The real shore wanders.
+export const RAVINE = { x0: -172, z0: -76, x1: 148, z1: -54, y: -1.05 };
+export const CANAL = { x0: -116, z0: -58, x1: -94, z1: 68, y: -0.85 };
+export const RIVER = { x0: -172, z0: 62, x1: -22, z1: 84, y: -0.72 };
+export const COAST = { x0: 132, z0: -48, x1: 160, z1: 34, y: -0.42 };
 
-export const BRIDGES = [
-  { id: 'stone-arch', name: 'Greyreach Arch', kind: 'stone', drive: true, x0: -9, z0: -78, x1: -3, z1: -50 },
-  { id: 'steel-truss', name: 'Yard Span', kind: 'steel', drive: true, x0: -118, z0: -6, x1: -90, z1: 0 },
-  { id: 'wood-foot', name: 'Reedwash Footbridge', kind: 'wood', drive: false, x0: -46, z0: 60, x1: -42, z1: 84 },
-  { id: 'rope-plank', name: 'Ashwood Rope Bridge', kind: 'rope', drive: false, x0: 36, z0: -78, x1: 40, z1: -48 },
-];
-
-const inside = (r, x, z) => x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1;
-
-export function bridgeAt(x, z) {
-  for (const b of BRIDGES) if (inside(b, x, z)) return b;
-  return null;
-}
 export const onBridge = (x, z) => bridgeAt(x, z) !== null;
 export const onFootBridge = (x, z) => {
   const b = bridgeAt(x, z);
@@ -132,10 +124,11 @@ export const onFootBridge = (x, z) => {
 export function isWater(x, z) {
   if (onBridge(x, z) || onPier(x, z)) return false;
   if (x > WATER.x0 && z > WATER.z0) return true;
-  if (inside(RAVINE, x, z)) return true;
-  if (inside(CANAL, x, z) && !(z > EW_ROAD.z0 && z < EW_ROAD.z1)) return true;
-  if (inside(RIVER, x, z)) return true;
-  if (inside(COAST, x, z)) return true;
+  if (isCourseWater(x, z)) {
+    if (z > EW_ROAD.z0 && z < EW_ROAD.z1 && x > -124 && x < -88) return false;
+    return true;
+  }
+  if (isCoastWater(x, z)) return true;
   return false;
 }
 

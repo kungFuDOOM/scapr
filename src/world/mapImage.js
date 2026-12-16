@@ -2,6 +2,7 @@
 // from the district and layout data, with everything else that blocks a tile
 // read off the walk grid.
 import { SIZE_X, SIZE_Z } from './grid.js';
+import { coastShoreX, courseRibbons } from './terrain.js';
 import {
   EW_ROAD, NS_ROAD, WEST_ROAD, EAST_ROAD, SUBURB_LANE, WESTSIDE_LANE, EAST_DOCK_ROAD,
   PLAZA, PARK, ROCK_GARDEN, FOUNTAIN, SHOPS, TOWERS,
@@ -115,10 +116,24 @@ export function createMapImage(grid) {
 
   // ---- water & piers
   rect(WATER.x0, WATER.z0, x1, z1, SEA);
-  rect(RAVINE.x0, RAVINE.z0, RAVINE.x1, RAVINE.z1, '#1a2c2a');
-  rect(CANAL.x0, CANAL.z0, CANAL.x1, CANAL.z1, '#24302e');
-  rect(RIVER.x0, RIVER.z0, RIVER.x1, RIVER.z1, '#1c302c');
-  rect(COAST.x0, COAST.z0, Math.min(COAST.x1, x1), COAST.z1, SEA);
+  g.lineCap = 'round';
+  g.lineJoin = 'round';
+  g.strokeStyle = '#2c564f';
+  for (const course of courseRibbons()) {
+    const { samples } = course;
+    for (let i = 1; i < samples.length; i++) {
+      const a = samples[i - 1];
+      const b = samples[i];
+      g.lineWidth = a.half + b.half;
+      g.beginPath();
+      g.moveTo(a.x, a.z);
+      g.lineTo(b.x, b.z);
+      g.stroke();
+    }
+  }
+  for (let z = -46; z < 34; z += 2) {
+    rect(coastShoreX(z), z, Math.min(160, x1), z + 2, SEA);
+  }
   rect(WATER.x0, WATER.z0 - 0.5, x1, WATER.z0, '#96928a');
   for (const p of PIERS) rect(p.x0 - 0.3, p.z0, p.x1 + 0.3, p.z1 + 0.3, '#2e241a');
   for (const p of PIERS) area(p, TIMBER);

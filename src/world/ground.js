@@ -5,13 +5,57 @@ import { createBatch } from './batch.js';
 import { groundTexture, GROUND_EXTENT as E } from './textures.js';
 import { districtTexture } from './groundPaint.js';
 import {
-  EW_ROAD, NS_ROAD, WEST_ROAD, EAST_ROAD, SUBURB_LANE, WESTSIDE_LANE, EAST_DOCK_ROAD, ROAD_Y, onRoad,
+  EW_ROAD, NS_ROAD, WEST_ROAD, EAST_ROAD, SUBURB_LANE, WESTSIDE_LANE, EAST_DOCK_ROAD, ROAD_Y, onRoad, heightAt,
 } from './layout.js';
 import {
-  DISTRICTS, WATER, WORLD, isWater, onFootBridge, RAVINE, CANAL, RIVER, COAST, BRIDGES,
+  DISTRICTS, WATER, WORLD, isWater, onBridge, onFootBridge, RAVINE, CANAL, RIVER, COAST, BRIDGES,
 } from './districts.js';
 
 const FAR = 220; // how far the streets and floor run past the world
+const BIOME = new Set(['greyreach', 'ashwood', 'saltreach', 'cinderyard', 'reedwash']);
+
+/** Displaced grid so hills, dunes and banks are real geometry, not a flat card. */
+function heightGrid(bounds, uvRect) {
+  const step = 2;
+  const nx = Math.max(1, Math.ceil((bounds.x1 - bounds.x0) / step));
+  const nz = Math.max(1, Math.ceil((bounds.z1 - bounds.z0) / step));
+  const width = nx + 1;
+  const verts = new Float32Array(width * (nz + 1) * 3);
+  const uvs = new Float32Array(width * (nz + 1) * 2);
+  const idx = [];
+  for (let j = 0; j <= nz; j++) {
+    for (let i = 0; i <= nx; i++) {
+      const x = Math.min(bounds.x1, bounds.x0 + i * step);
+      const z = Math.min(bounds.z1, bounds.z0 + j * step);
+      const k = j * width + i;
+      verts[k * 3] = x;
+      verts[k * 3 + 1] = heightAt(x, z);
+      verts[k * 3 + 2] = z;
+      uvs[k * 2] = (x - uvRect.x0) / (uvRect.x1 - uvRect.x0);
+      uvs[k * 2 + 1] = 1 - (z - uvRect.z0) / (uvRect.z1 - uvRect.z0);
+    }
+  }
+  for (let j = 0; j < nz; j++) {
+    for (let i = 0; i < nx; i++) {
+      const a = j * width + i;
+      const b = a + 1;
+      const c = a + width;
+      const d = c + 1;
+      const cx = (verts[a * 3] + verts[d * 3]) * 0.5;
+      const cz = (verts[a * 3 + 2] + verts[d * 3 + 2]) * 0.5;
+      const wet = [a, b, c, d].some((k) => isWater(verts[k * 3], verts[k * 3 + 2]));
+      if ((wet && !onBridge(cx, cz)) || onFootBridge(cx, cz)) continue;
+      idx.push(a, c, b, b, c, d);
+    }
+  }
+  if (!idx.length) return null;
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(verts, 3));
+  geometry.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  geometry.setIndex(idx);
+  geometry.computeVertexNormals();
+  return geometry;
+}
 
 const cuts = (a, b, inner) => [a, ...inner.filter((v) => v > a && v < b), b];
 
@@ -70,11 +114,11 @@ export function createGround(materials, { textureSize, anisotropy }) {
   const pixelsPerUnit = Math.round(textureSize / 128);
   for (const d of DISTRICTS) {
     const span = { x: d.bounds.x1 - d.bounds.x0, z: d.bounds.z1 - d.bounds.z0 };
-    if (d.id === 'downtown') {
-      painted(surface(d.bounds, { x0: -E, z0: -E, x1: E, z1: E }), groundTexture(pixelsPerUnit, anisotropy), { x: E * 2, z: E * 2 });
-    } else {
-      painted(surface(d.bounds, d.bounds), districtTexture(d.id, pixelsPerUnit, anisotropy), span);
-    }
+    const uv = d.id === 'downtown' ? { x0: -E, z0: -E, x1: E, z1: E } : d.bounds;
+    const geometry = BIOME.has(d.id) ? heightGrid(d.bounds, uv) : surface(d.bounds, uv);
+    if (!geometry) continue;
+    const map = d.id === 'downtown' ? groundTexture(pixelsPerUnit, anisotropy) : districtTexture(d.id, pixelsPerUnit, anisotropy);
+    painted(geometry, map, d.id === 'downtown' ? { x: E * 2, z: E * 2 } : span);
   }
 
   const b = createBatch();

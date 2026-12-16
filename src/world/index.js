@@ -100,9 +100,11 @@ export function createWorld({ renderer, shadowSize = 2048, textureSize = 2048, p
     raycaster.setFromCamera(ndc, camera);
     entities.sync();
     const wall = raycaster.intersectObjects(occluders.solid(), false)[0];
+    const groundRay = raycaster.intersectObject(ground, true)[0];
     let groundHit = null;
-    if (wall) point.copy(wall.point);
-    if (wall || raycaster.ray.intersectPlane(plane, point)) {
+    if (groundRay && (!wall || groundRay.distance < wall.distance)) point.copy(groundRay.point);
+    else if (wall) point.copy(wall.point);
+    if (groundRay || wall || raycaster.ray.intersectPlane(plane, point)) {
       groundHit = {
         x: THREE.MathUtils.clamp(point.x, WORLD.x0 + 0.5, WORLD.x1 - 0.5),
         z: THREE.MathUtils.clamp(point.z, WORLD.z0 + 0.5, WORLD.z1 - 0.5),

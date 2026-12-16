@@ -110,7 +110,9 @@ if (economy.equippedAccessory) {
   player.setAccessory(economy.equippedAccessory, economy.accessoryColor);
 }
 
-const view = createFollowCamera(player.position);
+const view = createFollowCamera(player.position, {
+  blockedAt: (x, z) => !world.grid.walkableAt(x, z),
+});
 let postfx = null;
 let bloomTooSlow = false;
 const membership = createMembershipGate();
@@ -219,16 +221,22 @@ vehicles = createVehicles({
   pedestrians,
   getFocusBonus: () => jobs?.hasBuff?.('steady_wheel'),
   onEnter(car) {
+    hud.classList.add('driving');
     gathering.stop();
     view.setDriveMode(true);
     audio.play('engine');
-    log(`Entered ${car.name}. WASD/Arrows to drive, Space to drift, E or F to exit.`, 'good');
+    const touchPlay = window.matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
+    log(touchPlay
+      ? `Entered ${car.name}. Pedals to drive, Drift to slide, Get out when you stop.`
+      : `Entered ${car.name}. WASD or the pedals to drive, Space to drift, E or F to get out.`, 'good');
   },
   onExit(car) {
+    hud.classList.remove('driving');
     view.setDriveMode(false);
     log(`Stepped out of ${car.name}.`);
   },
   onSteal({ car, heatDelta, message }) {
+    hud.classList.add('driving');
     police.addHeat(heatDelta, `Took ${car.name}`);
     audio.play('siren');
     if (message) {
@@ -365,7 +373,13 @@ cityPanel = createCityPanel(hud, {
     log(msg, tone);
     ui.toast(msg, tone);
   },
-  onOpen: clearScreen,
+  onOpen() {
+    ui.setCityOpen(true);
+    clearScreen();
+  },
+  onClose() {
+    ui.setCityOpen(false);
+  },
 });
 
 membersPanel = createMembersPanel(hud, {
@@ -433,6 +447,7 @@ const interactions = createInteractions({
 
 createInput(renderer.domElement, {
   enabled: () => screens?.state === 'game',
+  allowLookKeys: () => !vehicles.isDriving(),
   onRotate: view.rotate,
   onTwist: view.twist,
   onZoom: view.zoom,
@@ -634,12 +649,19 @@ function frame(now) {
       nearCarName: near?.name ?? '',
       speedKmh: driveInfo.speedKmh,
     });
+    view.setDriveVelocity(
+      driveInfo.driving ? (driveInfo.car?.vx ?? 0) : 0,
+      driveInfo.driving ? (driveInfo.car?.vz ?? 0) : 0,
+      driveInfo.driving ? (driveInfo.car?.heading ?? 0) : 0,
+    );
   } else {
     player.update(dt);
+    view.setDriveVelocity(0, 0);
   }
 
   const focus = playing ? player.position : view.plaza;
   world.update(dt, player.position, focus);
+  if (playing) vehicles.resolveContacts();
   pedestrians.update(dt, focus, {
     carPos: driveInfo.driving ? driveInfo.car : null,
     carSpeed: driveInfo.car?.speed ?? 0,
@@ -656,6 +678,7 @@ function frame(now) {
     marker.update(dt);
     zones.update(player.position);
     view.update(dt);
+    vehicles.revealDriver(view.camera);
     minimap.update(dt);
   } else {
     view.orbit(dt);

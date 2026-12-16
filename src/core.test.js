@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { stepVehicle } from './vehicles/physics.js';
+import { resolveCityTraffic } from './vehicles/avoid.js';
 import {
   getVehicleSpec, computeEntryEffects, findNearestEnterable, computeExitSpot,
 } from './vehicles/entry.js';
@@ -350,6 +351,79 @@ test('findNearestEnterable picks closest available car across all types and skip
   assert.equal(findNearestEnterable(list, { x: 0, z: 0 }, 4.8)?.id, 'near-parked');
   assert.equal(findNearestEnterable(list.filter((c) => c.id !== 'near-parked'), { x: 0, z: 0 }, 4.8)?.id, 'moving-traffic');
   assert.equal(findNearestEnterable([list[0], list[1]], { x: 0, z: 0 }, 4.8), null);
+});
+
+test('vehicle step stays stable across frame sizes, slides on walls, and does not tunnel', () => {
+  const spec = { maxSpeed: 14, accel: 12, brake: 18, turnRate: 2.5, grip: 8 };
+  const fresh = () => ({ x: 0, z: 0, heading: 0, speed: 0, steer: 0, vx: 0, vz: 0, drifting: false });
+  function roll(dt, steps) {
+    const state = fresh();
+    for (let i = 0; i < steps; i++) {
+      stepVehicle(state, { throttle: 1, steer: 0, handbrake: false }, spec, dt, () => true, 1);
+    }
+    return state;
+  }
+  const fine = roll(1 / 60, 120);
+  const coarse = roll(1 / 30, 60);
+  assert.ok(Math.abs(fine.speed - coarse.speed) < 0.4, 'one second of throttle agrees at 60fps and 30fps');
+  assert.ok(Math.abs(fine.z - coarse.z) < 1, 'distance agrees across those frame sizes');
+
+  const parked = fresh();
+  for (let i = 0; i < 40; i++) {
+    stepVehicle(parked, { throttle: 0, steer: 1, handbrake: true }, spec, 1 / 60, () => true, 1);
+  }
+  assert.ok(Math.abs(parked.heading) < 0.15, 'a stopped car does not spin in place');
+
+  const turning = { x: 0, z: 0, heading: 0, speed: 8, steer: 0, vx: 0, vz: 8, drifting: false };
+  for (let i = 0; i < 40; i++) {
+    stepVehicle(turning, { throttle: 1, steer: 1, handbrake: false }, spec, 1 / 60, () => true, 1);
+  }
+  assert.ok(turning.x > 0.4, 'steer left swings the nose toward the driver left');
+
+  const angled = {
+    x: 0, z: 0, heading: 0.55, speed: 9, steer: 0,
+    vx: Math.sin(0.55) * 9, vz: Math.cos(0.55) * 9, drifting: false,
+  };
+  const wall = (_x, z) => z < 2;
+  for (let i = 0; i < 90; i++) {
+    stepVehicle(angled, { throttle: 1, steer: 0, handbrake: false }, spec, 1 / 60, wall, 1);
+  }
+  assert.ok(angled.z < 2.2, 'car stays on the near side of the wall');
+  assert.ok(angled.x > 1, 'car slides along the wall instead of stopping dead');
+
+  const fast = { x: 0, z: 0, heading: 0, speed: 24, steer: 0, vx: 0, vz: 24, drifting: false };
+  const thin = (_x, z) => z < 1 || z > 1.45;
+  stepVehicle(fast, { throttle: 1, steer: 0, handbrake: false }, spec, 0.1, thin, 1);
+  assert.ok(fast.z < 1.2, 'a long frame does not tunnel a thin wall');
+});
+
+test('traffic and police stay out of the player car and do not stack on each other', () => {
+  const player = { x: 0, z: 0, heading: 0, spec: { kind: 'hatch' } };
+  const traffic = {
+    x: 0, z: -0.8, heading: 0, speed: 4.2, cruise: 4.2,
+    axis: 'z', dir: 1, pos: -0.8, lane: 0, half: 1.3, kind: 'sedan',
+  };
+  const cop = { x: 0.15, z: 0.1, heading: 0, speed: 6, active: true, hijacked: false, kind: 'police' };
+  resolveCityTraffic({ blockers: [player], traffic: [traffic], police: [cop] });
+  assert.ok(Math.hypot(traffic.x - player.x, traffic.z - player.z) > 2.2, 'traffic is pushed clear of the player');
+  assert.equal(traffic.speed, 0, 'traffic stops instead of driving through');
+  const copAhead = cop.z - player.z;
+  const copSide = player.x - cop.x;
+  const clearLong = Math.abs(copAhead) >= 1.32 + 1.05 + 0.2;
+  const clearSide = Math.abs(copSide) >= 0.66 + 0.62 + 0.2;
+  assert.ok(clearLong || clearSide, 'police cruiser is pushed clear of the player');
+
+  const lead = {
+    x: 0, z: 6, heading: 0, speed: 3, cruise: 3.4,
+    axis: 'z', dir: 1, pos: 6, lane: 0, half: 1.3, kind: 'sedan',
+  };
+  const rear = {
+    x: 0, z: 4.1, heading: 0, speed: 4.5, cruise: 4.5,
+    axis: 'z', dir: 1, pos: 4.1, lane: 0, half: 1.3, kind: 'hatch',
+  };
+  resolveCityTraffic({ blockers: [], traffic: [lead, rear], police: [] });
+  assert.ok(lead.z - rear.z > 2.4, 'the follower drops back instead of stacking');
+  assert.ok(rear.speed <= lead.speed + 0.01, 'the follower does not keep a faster closing speed');
 });
 
 test('computeExitSpot picks driver door first and falls back to open side when blocked', () => {

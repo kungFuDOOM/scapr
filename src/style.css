@@ -777,6 +777,22 @@ button:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
   .cash { height: 44px; padding: 0 10px; font-size: 13px; }
   .heat { height: 44px; padding: 4px 8px; }
   .driving .feed { visibility: hidden; }
+  .driving .brand,
+  .topbar:has(.heat:not([hidden])) .brand { gap: 4px; padding: 0 8px 0 4px; }
+  .driving .brand .logo,
+  .topbar:has(.heat:not([hidden])) .brand .logo { width: 24px; height: 24px; }
+  .driving .brand span,
+  .topbar:has(.heat:not([hidden])) .brand span { display: none; }
+  .driving .brand strong,
+  .topbar:has(.heat:not([hidden])) .brand strong { font-size: 12px; letter-spacing: 0.03em; }
+  .driving .cash,
+  .topbar:has(.heat:not([hidden])) .cash { height: 40px; padding: 0 8px; font-size: 12px; }
+  .driving .heat,
+  .topbar:has(.heat:not([hidden])) .heat { height: 40px; padding: 2px 6px; }
+  .driving .heat-bar,
+  .topbar:has(.heat:not([hidden])) .heat-bar { display: none; }
+  .driving .h-star,
+  .topbar:has(.heat:not([hidden])) .h-star { width: 13px; height: 13px; }
   .status { top: calc(70px + var(--safe-t)); }
   .toast { top: calc(134px + var(--safe-t)); width: calc(100% - 24px); }
   .skills-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
@@ -788,6 +804,36 @@ button:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
   .slots { grid-template-columns: repeat(7, 1fr); gap: 4px; }
   .slot { padding: 3px; border-radius: 10px; }
   .banner { top: calc(178px + var(--safe-t)); }
+  .driving .banner {
+    top: calc(56px + var(--safe-t));
+    justify-content: flex-start;
+    padding-left: calc(10px + var(--safe-l));
+    padding-right: calc(124px + var(--safe-r));
+  }
+  .driving .banner.show { animation-duration: 1.8s; }
+  .driving .banner-card {
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: 2px 8px;
+    min-width: 0;
+    padding: 4px 10px;
+    border-radius: 12px;
+  }
+  .driving .banner strong { font-size: 12px; letter-spacing: 0.06em; text-indent: 0.06em; }
+  .driving .banner i { display: none; }
+  .driving .banner span { font-size: 10.5px; }
+  .driving .toast {
+    top: calc(92px + var(--safe-t));
+    left: calc(10px + var(--safe-l));
+    width: max-content;
+    max-width: calc(100% - 136px - var(--safe-r));
+    padding: 4px 10px;
+    font-size: 11px;
+    text-align: left;
+    transform: none;
+  }
+  .driving .toast.show { transform: none; }
   .panel-open .feed { visibility: hidden; } /* the sheet covers that corner */
   .feed li { font-size: 11.5px; }
   .banner-card { padding: 11px 18px 12px; }
@@ -828,6 +874,19 @@ button:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
   .banner i { margin: 5px 0 4px; }
   .banner span { font-size: 11.5px; }
   .feed { width: min(300px, calc(100% - 380px)); gap: 2px; }
+  .driving .feed { width: min(210px, 36vw); bottom: calc(var(--dock-h) + 52px + var(--safe-b)); }
+  .driving .feed li { padding: 1px 7px; font-size: 10.5px; animation-duration: 2.4s; }
+  .driving .feed li:nth-last-child(n+3) { visibility: hidden; position: absolute; }
+  .driving .toast {
+    top: calc(52px + var(--safe-t));
+    left: calc(8px + var(--safe-l));
+    max-width: min(230px, 42vw);
+    padding: 4px 8px;
+    font-size: 11px;
+    text-align: left;
+    transform: none;
+  }
+  .driving .toast.show { transform: none; }
   .feed li { padding: 2px 8px; font-size: 11px; }
   /* three lines are enough here; the fourth keeps fading, out of sight */
   .feed li:nth-last-child(4) { position: absolute; visibility: hidden; }
@@ -1197,16 +1256,17 @@ button:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
 .drive-hud {
   position: absolute;
   left: 50%;
-  bottom: calc(var(--dock-h) + var(--gap) * 2 + var(--safe-b));
+  bottom: calc(var(--dock-h) + var(--gap) + var(--safe-b));
   transform: translateX(-50%);
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 8px;
-  max-width: calc(100% - 24px);
-  z-index: 2;
+  width: min(420px, calc(100% - 24px - var(--safe-l) - var(--safe-r)));
+  z-index: 4;
+  pointer-events: none;
 }
-.drive-row { display: flex; align-items: center; gap: 8px; }
+.drive-row { display: flex; align-items: center; gap: 8px; pointer-events: auto; }
 .drive-pill {
   height: 38px;
   padding: 0 14px;
@@ -1230,11 +1290,40 @@ button:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
 .speed-chip strong { font-size: 15px; font-weight: 850; color: var(--amber); }
 .speed-chip small { font-size: 10.5px; color: var(--muted); }
 .horn-btn { height: 38px; padding: 0 12px; border-radius: 99px; font-weight: 700; font-size: 12px; }
-.drive-pad { display: flex; align-items: center; justify-content: space-between; gap: 14px; width: min(340px, calc(100vw - 24px)); }
-.pad-group { display: flex; gap: 6px; }
+.drive-pad { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; pointer-events: none; }
+.pad-group { display: flex; gap: 6px; pointer-events: auto; }
+.steer-rocker {
+  position: relative;
+  flex: 1;
+  min-width: 132px;
+  height: 48px;
+  border-radius: 16px;
+  touch-action: none;
+  pointer-events: auto;
+  user-select: none;
+}
+.steer-knob {
+  position: absolute;
+  top: 5px;
+  left: 50%;
+  width: 64px;
+  height: 38px;
+  margin-left: -32px;
+  border-radius: 12px;
+  background: linear-gradient(145deg, #d7fff4, #7ee0cf);
+  color: #162428;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+.steer-rocker.held { filter: brightness(1.08); }
 .pad-btn {
-  min-width: 48px;
-  height: 44px;
+  min-width: 52px;
+  height: 48px;
   padding: 0 12px;
   border-radius: 14px;
   font-weight: 800;
@@ -1244,7 +1333,63 @@ button:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
 }
 .pad-btn.gas { color: #162428; background: linear-gradient(145deg, #ffe29a, #ff9d5c); border-color: transparent; }
 .pad-btn.held { transform: scale(0.94); filter: brightness(1.15); }
-.driving .feed { bottom: calc(var(--dock-h) + 128px + var(--safe-b)); }
+@media (min-width: 861px) and (min-height: 521px) {
+  .driving .feed { bottom: calc(var(--dock-h) + 124px + var(--safe-b)); }
+}
+.panel-open .drive-hud { visibility: hidden; pointer-events: none; }
+
+@media (max-width: 860px), (max-height: 520px) {
+  .drive-hud {
+    left: calc(8px + var(--safe-l));
+    right: calc(8px + var(--safe-r));
+    width: auto;
+    transform: none;
+    display: grid;
+    grid-template-columns: minmax(120px, 1fr) auto minmax(150px, 1fr);
+    grid-template-areas: "steer pill pedals";
+    align-items: end;
+    column-gap: 8px;
+    row-gap: 0;
+  }
+  .drive-row { grid-area: pill; justify-self: center; }
+  .drive-pad { display: contents; }
+  .steer-rocker { grid-area: steer; justify-self: start; width: min(168px, 100%); min-width: 0; }
+  .pad-group { grid-area: pedals; justify-self: end; }
+}
+@media (max-width: 600px) and (orientation: portrait) {
+  .drive-hud {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    bottom: calc(var(--dock-h) + var(--gap) + var(--safe-b));
+  }
+  .drive-row { grid-area: auto; justify-content: center; max-width: 100%; }
+  .drive-pad {
+    display: flex;
+    width: 100%;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+  }
+  .steer-rocker {
+    grid-area: auto;
+    justify-self: auto;
+    flex: none;
+    width: min(148px, 40vw);
+    height: 48px;
+  }
+  .steer-knob { height: 38px; top: 5px; }
+  .pad-group { grid-area: auto; justify-self: auto; gap: 5px; }
+  .pad-btn { min-width: 46px; height: 48px; padding: 0 8px; font-size: 12px; }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  .drive-hud { bottom: calc(var(--dock-h) + var(--gap) + var(--safe-b)); }
+  .pad-btn { min-width: 48px; height: 42px; padding: 0 8px; font-size: 12px; }
+  .steer-rocker { height: 42px; width: min(150px, 28vw); }
+  .steer-knob { height: 32px; width: 56px; margin-left: -28px; top: 5px; font-size: 10px; }
+  .drive-pill, .horn-btn, .speed-chip { height: 34px; }
+}
 
 /* City Hub window */
 .city-window { width: min(760px, 100%); height: min(620px, 100%); }

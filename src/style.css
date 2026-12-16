@@ -1149,7 +1149,15 @@ button:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
 .name-field input:focus-visible { outline: 2px solid var(--teal); outline-offset: 1px; }
 .name-field input[aria-invalid="true"] { border-color: var(--coral); }
 .creator-body .field-error { min-height: 16px; margin: -8px 2px 0; color: #ffc2b2; font-size: 12px; font-weight: 600; }
-.creator-actions { display: grid; grid-template-columns: 1fr 2fr; gap: 8px; flex: none; margin-top: 12px; }
+.creator-actions {
+  display: grid;
+  grid-template-columns: 1fr 2fr;
+  gap: 8px;
+  flex: none;
+  position: relative;
+  z-index: 1;
+  margin-top: 12px;
+}
 
 /* portrait: preview on top, controls scrolling below */
 @media (max-width: 760px) and (orientation: portrait) {
@@ -1188,13 +1196,40 @@ button:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
   .home-screen .credit { bottom: calc(6px + var(--safe-b)); }
   .dialog { gap: 8px; padding: 14px; }
   .creator { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
-  .creator-panel { align-self: stretch; padding: 10px 12px; }
+  .creator-panel { align-self: stretch; overflow: hidden; padding: 10px 12px; }
   .creator-panel h2 { margin-bottom: 6px; font-size: 15px; }
-  .creator-body { gap: 9px; }
-  .swatches { gap: 8px; }
-  .swatch { width: 30px; height: 30px; }
+  .creator-body { gap: 8px; }
+  .swatches { gap: 6px; }
+  .swatch { width: 26px; height: 26px; }
   .creator-actions { margin-top: 8px; }
   .creator-actions .cta { min-height: 40px; }
+}
+
+/* short phones: the list scrolls, with a fade and a real scrollbar, and the
+   Back / Save & Play bar stays put underneath instead of covering a swatch */
+@media (max-width: 420px) and (orientation: portrait), (max-height: 520px) and (orientation: landscape) {
+  .creator-panel { overflow: hidden; }
+  .creator-body {
+    overflow-y: scroll;
+    scrollbar-color: #ffe1b0 rgba(255, 255, 255, 0.16);
+    padding-bottom: 22px; /* last swatch can scroll clear of the fade */
+    -webkit-mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - 18px), transparent 100%);
+    mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - 18px), transparent 100%);
+  }
+  .creator-body::-webkit-scrollbar { width: 10px; }
+  .creator-body::-webkit-scrollbar-track { background: rgba(255, 255, 255, 0.16); border-radius: 99px; }
+  .creator-body::-webkit-scrollbar-thumb { background: #ffe1b0; border-radius: 99px; }
+  .creator-actions {
+    background: rgba(19, 22, 46, 0.96);
+    margin-top: 0;
+    padding-top: 8px;
+  }
+}
+
+@media (max-width: 420px) and (orientation: portrait) {
+  .creator-body { gap: 8px; }
+  .swatches { gap: 6px; }
+  .swatch { width: 28px; height: 28px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

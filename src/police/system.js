@@ -205,7 +205,7 @@ export function createPolice({ world, economy, player, vehicles, onChange, onEva
       const fine = economy.payFine(fineForStars(prevStars));
       if (vehicles.isDriving()) vehicles.exit();
       player.warp(SPAWN.x, SPAWN.z);
-      hideCruisers();
+      clearHeat('busted');
       onBusted?.(fine, prevStars);
     }
   }

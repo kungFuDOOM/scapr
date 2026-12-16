@@ -65,8 +65,13 @@ const COURSES = [
     y: WATER_Y - 0.22,
     at(t) {
       const x = -170 + t * 316;
-      const z = -65.2 + Math.sin(t * Math.PI * 2) * 3.3 + Math.sin(t * 13.0) * 0.7;
-      return { x, z, half: 5.15 + Math.sin(t * 9.0) * 0.85 };
+      // Several bends per view (~55 units), pinned flat where the bridges cross.
+      let z = -65 + Math.sin(t * Math.PI * 11) * 5.4 + Math.sin(t * Math.PI * 3.2) * 1.3;
+      const pin = Math.exp(-((x + 6) ** 2) / 160) + Math.exp(-((x - 38) ** 2) / 160);
+      const hold = Math.min(1, pin);
+      z = z * (1 - hold) + -65 * hold;
+      const half = Math.max(4.6, (4.4 + Math.sin(t * 9) * 1.15) * (1 - hold) + 5.4 * hold);
+      return { x, z, half };
     },
     length: 316,
   },
@@ -75,8 +80,11 @@ const COURSES = [
     y: WATER_Y - 0.08,
     at(t) {
       const z = -56 + t * 122;
-      const x = -105.2 + Math.sin(t * Math.PI * 2.4) * 2.3 + Math.sin(t * 10.0) * 0.6;
-      return { x, z, half: 5.3 + Math.sin(t * 7.0) * 0.7 };
+      let x = -106 + Math.sin(t * Math.PI * 7.5) * 4.6 + Math.sin(t * Math.PI * 2.2) * 1.1;
+      const hold = Math.exp(-((z + 3) ** 2) / 70);
+      x = x * (1 - hold) + -105 * hold;
+      const half = (4.4 + Math.sin(t * 8) * 1.1) * (1 - hold) + 5.4 * hold;
+      return { x, z, half };
     },
     length: 122,
   },
@@ -85,8 +93,12 @@ const COURSES = [
     y: WATER_Y,
     at(t) {
       const x = -170 + t * 146;
-      const z = 73.1 + Math.sin(t * Math.PI * 2) * 3.2 + Math.sin(t * 9.5) * 0.85;
-      return { x, z, half: 4.7 + Math.sin(t * 6.5) * 0.75 };
+      // Wavelength ~48 units, so one camera frame holds a real bend.
+      let z = 72.2 + Math.sin(t * Math.PI * 6) * 8.2 + Math.sin(t * Math.PI * 2.1 + 0.7) * 2.2;
+      const hold = Math.max(Math.exp(-((x + 44) ** 2) / 140), Math.exp(-((x + 108.5) ** 2) / 90));
+      z = z * (1 - hold) + 72 * hold;
+      const half = Math.max(3.9, (4.0 + Math.sin(t * 10) * 1.35) * (1 - hold) + 4.6 * hold);
+      return { x, z, half };
     },
     length: 146,
   },
@@ -155,26 +167,36 @@ function bankGap(x, z) {
   return { outside: Math.max(0, outside), y: hit.y, id: hit.id };
 }
 
+/** Flat shelves with a steep riser, so a ridge reads as steps from the high camera. */
+function terrace(h) {
+  const step = 2.4;
+  const base = Math.floor(h / step) * step;
+  const f = (h - base) / step;
+  if (f < 0.58) return base + f * 0.22 * step;
+  return base + 0.13 * step + smooth((f - 0.58) / 0.42) * 0.87 * step;
+}
+
 function shapeHeight(x, z) {
   let h = 0;
-  if (z < -74) {
-    const rise = smooth((-74 - z) / 16);
-    const tall = x < 20 ? 1.45 : 0.95;
-    const ridge = 1.6 + wave(x, z) * 1.7 + Math.sin(x * 0.045) * 0.9;
-    h = rise * ridge * tall;
+  if (z < -72) {
+    const rise = smooth((-72 - z) / 10);
+    const grey = x < 18;
+    const tall = grey ? 2.15 : 1.65;
+    const ridge = (grey ? 3.4 : 2.9) + wave(x, z) * (grey ? 1.6 : 1.45) + Math.sin(x * 0.055) * (grey ? 1.5 : 1.15);
+    h = terrace(rise * ridge * tall);
   } else if (z < -52) {
-    h = 0.22 + Math.max(0, wave(x, z)) * 0.35;
+    h = 0.35 + Math.max(0, wave(x, z)) * 0.7;
   }
   if (x > 96 && z < 32 && z > -50) {
-    const inland = smooth((coastShoreX(z) - 1.5 - x) / 16);
-    const dune = 0.45 + Math.abs(Math.sin(x * 0.21 + z * 0.16)) * 1.25 + Math.sin(z * 0.28) * 0.2;
-    h = Math.max(h, dune * inland);
+    const inland = smooth((coastShoreX(z) - 1.2 - x) / 18);
+    const dune = 2.0 + Math.abs(Math.sin(x * 0.17 + z * 0.13)) * 3.8 + Math.sin(z * 0.22 + x * 0.05) * 1.0;
+    h = Math.max(h, terrace(dune * inland));
   }
   if (x < -96 && z > -50 && z < 50) {
-    h = Math.max(h, 0.08 + Math.max(0, wave(x * 0.5, z)) * 0.22);
+    h = Math.max(h, 0.1 + Math.max(0, wave(x * 0.5, z)) * 0.28);
   }
   if (z > 54 && x < -24) {
-    h = Math.max(h, 0.18 + Math.max(0, wave(x, z)) * 0.55);
+    h = Math.max(h, 0.28 + Math.max(0, wave(x, z)) * 0.85);
   }
   return h;
 }

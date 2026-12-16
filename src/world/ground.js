@@ -49,9 +49,24 @@ function heightGrid(bounds, uvRect) {
     }
   }
   if (!idx.length) return null;
+  const colors = new Float32Array(verts.length);
+  for (let j = 0; j <= nz; j++) {
+    for (let i = 0; i <= nx; i++) {
+      const k = j * width + i;
+      const y = verts[k * 3 + 1];
+      let slope = 0;
+      if (i > 0) slope = Math.max(slope, Math.abs(y - verts[(k - 1) * 3 + 1]));
+      if (i < nx) slope = Math.max(slope, Math.abs(y - verts[(k + 1) * 3 + 1]));
+      if (j > 0) slope = Math.max(slope, Math.abs(y - verts[(k - width) * 3 + 1]));
+      if (j < nz) slope = Math.max(slope, Math.abs(y - verts[(k + width) * 3 + 1]));
+      const shade = 1 - Math.min(0.55, slope * 0.22);
+      colors[k * 3] = colors[k * 3 + 1] = colors[k * 3 + 2] = shade;
+    }
+  }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(verts, 3));
   geometry.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   geometry.setIndex(idx);
   geometry.computeVertexNormals();
   return geometry;
@@ -102,7 +117,9 @@ function surface(rect, uvRect) {
 export function createGround(materials, { textureSize, anisotropy }) {
   const group = new THREE.Group();
   const painted = (geometry, map, span) => {
-    const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ map, roughness: 0.96, metalness: 0 }));
+    const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({
+      map, roughness: 0.96, metalness: 0, vertexColors: geometry.getAttribute('color') != null,
+    }));
     materials.tune(mesh.material, {
       ground: true,
       shift: new THREE.Vector2(2 / Math.max(span.x, 1), 2 / Math.max(span.z, 1)),

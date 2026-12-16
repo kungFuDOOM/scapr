@@ -136,6 +136,38 @@ function yard(chunks, grid, kit) {
     chunks.at(-124, -24).box(6.4, 3.4, 5.4, -124, y + 1.7, -24, 0x4a4642, { tex: 'concrete', ao: 0.55 });
     chunks.at(-124, -24).box(1.4, 1.6, 0.12, -124, y + 1.3, -21.2, 0x6a5a40, { tex: 'planks' });
   }
+  const mill = (x, z, w, d, h, hex) => {
+    const y = gy(x, z);
+    chunks.at(x, z).box(w, h, d, x, y + h / 2, z, hex, { tex: 'corrugated', ao: 0.52, jitter: 0.06 });
+    chunks.at(x, z).box(w + 0.5, 0.32, d + 0.5, x, y + h + 0.12, z, 0x4a4038, { tex: 'corrugated', ao: 0.4 });
+    blockBox(grid, x - w / 2 + 0.2, z - d / 2 + 0.2, x + w / 2 - 0.2, z + d / 2 - 0.2);
+  };
+  mill(-166, 24, 8, 12, 5.2, 0x5a4a3c);
+  mill(-166, 40, 7, 8, 4.4, 0x4e463c);
+  mill(-122, 20, 9, 10, 5.6, 0x6a5344);
+  mill(-148, -22, 11, 7, 4.8, 0x534840);
+  mill(-164, -34, 8, 6, 4.2, 0x5c5046);
+  chunks.at(-164, 30).cyl(0.85, 0.85, 7.5, 6, -164, gy(-164, 30) + 7.2, 30, 0x3e3a36, { tex: 'stone', ao: 0.38 });
+  chunks.at(-120, 26).cyl(0.7, 0.7, 6.2, 6, -120, gy(-120, 26) + 6.4, 26, 0x4a4038, { tex: 'stone', ao: 0.4 });
+  const cans = [0x6a4034, 0x4a5044, 0x5a5340, 0x6a5848, 0x3e4448];
+  for (let i = 0; i < 14; i++) {
+    const x = -168 + (i % 7) * 3.6;
+    const z = i < 7 ? 10 : -15;
+    const y = gy(x, z);
+    const b = chunks.at(x, z);
+    b.box(3.2, 2.05, 2.15, x, y + 1.05, z, cans[i % cans.length], { tex: 'corrugated', ao: 0.58 });
+    if (i % 2 === 0) b.box(3.0, 1.9, 2.0, x, y + 3.05, z, cans[(i + 2) % cans.length], { tex: 'corrugated', ao: 0.52 });
+    if (i % 3 === 0) grid.blockTile(x, z);
+  }
+  for (let x = -168; x <= -120; x += 3.4) {
+    const y = gy(x, 5);
+    chunks.at(x, 5).box(0.18, 1.45, 0.18, x, y + 0.75, 5, 0x5a4634, { tex: 'planks', ao: 0.5 });
+    chunks.at(x, 5).box(3.2, 0.1, 0.08, x + 1.6, y + 1.15, 5, 0x6a5644, { tex: 'planks' });
+    chunks.at(x, 5).box(3.2, 0.1, 0.08, x + 1.6, y + 0.55, 5, 0x6a5644, { tex: 'planks' });
+  }
+  chunks.at(-150, 14).box(22, 0.38, 0.38, -150, gy(-150, 14) + 2.2, 14, 0x5a5648, { tex: 'corrugated', ao: 0.48 });
+  chunks.at(-150, 14).box(0.38, 0.38, 12, -161, gy(-161, 14) + 2.2, 18, 0x5a5648, { tex: 'corrugated', ao: 0.48 });
+  chunks.at(-140, -16).box(0.32, 0.32, 16, -140, gy(-140, -16) + 1.6, -16, 0x4a4440, { tex: 'corrugated', ao: 0.5 });
   kit.lamp(-138.5, 8.5, 0, 'curve');
   const rng = rngFor('yard-clutter');
   const piles = [[-150, 8], [-144, -8], [-158, 6], [-132, 12], [-126, -12], [-152, -18], [-140, 44], [-160, 36]];
@@ -198,18 +230,40 @@ export function buildBiomes({ grid, chunks, kit, materials, culler }) {
     plant('pine', x, z, rng.range(0.7, 1.15), rng);
   });
 
+  const clearings = [[-46, -98, 8], [-118, -94, 7], [-8, -92, 6], [70, -96, 8], [110, 6, 6]];
+  const inClearing = (x, z) => clearings.some(([cx, cz, r]) => (x - cx) ** 2 + (z - cz) ** 2 < r * r);
   cluster('grey-outcrop', [
-    [-30, -96], [-55, -108], [-78, -88], [-105, -102], [-132, -90], [-155, -104], [-18, -84], [2, -96],
-  ], 6.5, 7, (x, z, rng) => {
-    if (!open(x, z) || districtAt(x, z)?.id !== 'greyreach') return;
+    [-28, -104], [-62, -108], [-90, -84], [-108, -110], [-142, -88], [-158, -106], [-16, -86],
+  ], 8, 9, (x, z, rng) => {
+    if (!open(x, z) || inClearing(x, z) || districtAt(x, z)?.id !== 'greyreach') return;
     const y = heightAt(x, z);
-    const r = rng.range(0.55, 1.35);
-    const hex = rng.pick([0x6a655c, 0x514e48, 0x7a7068, 0x5c4638]);
+    const roll = rng();
+    const scale = roll < 0.3 ? [1.5, 0.32, 1.15] : roll < 0.55 ? [0.65, 1.45, 0.7] : [rng.range(0.8, 1.4), rng.range(0.5, 1.1), rng.range(0.7, 1.3)];
+    const r = rng.range(0.45, 2.05);
+    const hex = rng.pick([0x6a655c, 0x4e4a44, 0x7a6e62, 0x5c4638, 0x3e3c38]);
     const b = chunks.at(x, z);
-    b.rock(r, x, y + r * 0.42, z, hex, { scale: [1, rng.range(0.55, 0.95), 1], ry: rng() * 6, ao: 0.58, jitter: 0.16 });
-    if (rng() > 0.45) b.rock(r * 0.55, x + 0.2, y + r * 0.95, z, hex, { ry: rng() * 4, ao: 0.65 });
-    if (r > 0.9) grid.blockTile(x, z);
+    b.rock(r, x, y + r * scale[1] * 0.35, z, hex, { scale, ry: rng() * 6, rx: rng.range(-0.2, 0.2), ao: 0.5, jitter: 0.18 });
+    if (rng() > 0.6) b.rock(r * 0.45, x + rng.range(-0.4, 0.4), y + r * 0.9, z, hex, { scale: [1, 0.7, 1], ry: rng() * 5, ao: 0.6 });
+    if (r > 1.15 && scale[1] > 0.5) grid.blockTile(x, z);
   });
+  // broken cliff steps, staggered so they read as outcrops rather than a wall
+  for (const band of [-80, -96]) {
+    for (let x = -160; x < 6; x += 11) {
+      if (x > -22 && x < 10) continue;
+      if (Math.round(x / 11) % 3 === 0) continue;
+      const z = band + (Math.abs(x * 3) % 7) - 3;
+      const y = heightAt(x, z);
+      const h = 1.8 + (Math.abs(x + band) % 5) * 0.45;
+      const w = 3.6 + (Math.abs(x) % 4) * 0.7;
+      chunks.at(x, z).box(w, h, 1.4, x, y + h * 0.22, z, 0x4a463f, {
+        tex: 'stone', ao: 0.34, jitter: 0.28, ry: ((Math.abs(x) % 5) - 2) * 0.12,
+      });
+      if (h > 2.6) {
+        chunks.at(x, z).box(w * 0.62, h * 0.45, 1.1, x + 0.4, y + h * 0.7, z + 0.3, 0x3e3c38, { tex: 'stone', ao: 0.3, jitter: 0.2 });
+      }
+      blockBox(grid, x - 0.8, z - 0.3, x + 0.8, z + 0.3);
+    }
+  }
 
   cluster('coast-wood', [[104, 18], [112, -8], [122, 14], [108, -24], [126, -16]], 4.5, 4, (x, z, rng) => {
     if (!open(x, z) || districtAt(x, z)?.id !== 'saltreach' || Math.abs(z + 3) < 3.2) return;
@@ -246,13 +300,15 @@ export function buildBiomes({ grid, chunks, kit, materials, culler }) {
       }
     }
   };
-  tuft(20, -112, 144, -74, 1.7, 0.82, grass, [0x3a4a30, 0x4a5834, 0x2e3c28, 0x556038, 0x314428], 'ashwood');
-  tuft(-168, -112, 12, -74, 2.1, 0.55, grass, [0x5a5840, 0x4a4838, 0x6a6848], 'greyreach');
-  tuft(-168, -112, 12, -74, 1.85, 0.78, pebbles, [0x6a655c, 0x514e48, 0x7a756c, 0x5c4638], 'greyreach');
-  tuft(96, -44, 132, 30, 1.65, 0.8, grass, [0x6a6840, 0x5a5c38, 0x7a7048, 0x4e5834], 'saltreach');
-  tuft(96, -40, 132, 28, 2.2, 0.5, pebbles, [0x8a7e6c, 0x6a6254, 0x5a5248], 'saltreach');
-  tuft(-168, 54, -26, 90, 1.9, 0.62, grass, [0x4a5438, 0x5a6840, 0x3e4a30], 'reedwash');
-  tuft(-168, -46, -118, 48, 2.4, 0.4, pebbles, [0x5a564e, 0x4a4038, 0x6a5344], 'cinderyard');
+  const heather = [0x5c5840, 0x6a5844, 0x4a5434, 0x7a6850, 0x3e4a30];
+  for (const [cx, cz] of [[-34, -104], [-72, -92], [-96, -84], [-112, -108], [-148, -90], [-18, -86]]) {
+    tuft(cx - 6, cz - 5, cx + 6, cz + 5, 1.55, 0.8, grass, heather, 'greyreach');
+  }
+  for (const [cx, cz] of [[32, -98], [68, -104], [104, -102], [86, -88], [124, -90]]) {
+    tuft(cx - 8, cz - 7, cx + 8, cz + 7, 1.7, 0.72, grass, [0x3a4a30, 0x4a5834, 0x2e3c28, 0x556038], 'ashwood');
+  }
+  tuft(98, -36, 130, 26, 1.8, 0.62, grass, [0x6a6840, 0x5a5c38, 0x7a7048, 0x4e5834], 'saltreach');
+  tuft(-168, 56, -28, 90, 2.05, 0.5, grass, [0x4a5438, 0x5a6840, 0x3e4a30], 'reedwash');
 
   // reeds hug the river, both banks
   const river = courseRibbons().find((c) => c.id === 'river');
@@ -269,6 +325,12 @@ export function buildBiomes({ grid, chunks, kit, materials, culler }) {
           color: reedRng.pick([0x5a6840, 0x4a5838, 0x6a7048, 0x3e4c30]),
         });
       }
+    }
+    if (reedRng() < 0.08 && !onBridge(s.x, s.z)) {
+      const y = river.y + 0.07;
+      chunks.at(s.x, s.z).box(3.4, 0.14, 1.15, s.x, y, s.z + (reedRng() - 0.5) * 2.2, 0x8a7858, {
+        tex: 'dirt', ao: 0.75, ry: reedRng() * 1.4 - 0.4,
+      });
     }
     if (reedRng() < 0.22 && !onBridge(s.x, s.z)) {
       pads.push({

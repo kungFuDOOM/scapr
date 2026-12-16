@@ -1,5 +1,6 @@
 // City plan. One world unit is one walk-grid tile; edges sit on whole numbers.
 // +x is east, +z is south. The default camera looks north-west.
+import { surfaceHeight } from './terrain.js';
 
 // Main arteries run across the expanded 8-district city.
 export const EW_ROAD = { z0: -6, z1: 0 };
@@ -20,7 +21,7 @@ export const onRoad = (x, z) =>
   || (x > WESTSIDE_LANE.x0 && x < WESTSIDE_LANE.x1 && z > WESTSIDE_LANE.z0 && z < WESTSIDE_LANE.z1)
   || (x > EAST_DOCK_ROAD.x0 && x < EAST_DOCK_ROAD.x1 && z > EAST_DOCK_ROAD.z0 && z < EAST_DOCK_ROAD.z1);
 
-export const heightAt = (x, z) => (onRoad(x, z) ? ROAD_Y : 0);
+export const heightAt = (x, z) => (onRoad(x, z) ? ROAD_Y : surfaceHeight(x, z));
 
 export const PLAZA = { x0: -1, z0: 2, x1: 10, z1: 10, cx: 3.5, cz: 5.5 };
 export const PARK = { x0: -1, z0: 10, x1: 20, z1: 20 };

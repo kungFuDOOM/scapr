@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { GROUND } from './examine.js';
 import { log } from './messages.js';
-import { districtAt, isWater } from './world/districts.js';
+import { districtAt, isWater, bridgeAt } from './world/districts.js';
 import { onRoad } from './world/layout.js';
 
 export function createInteractions({
@@ -61,6 +61,11 @@ export function createInteractions({
 
   function groundAt({ x, z }) {
     if (isWater(x, z)) return GROUND.water;
+    const bridge = bridgeAt(x, z);
+    if (bridge?.kind === 'stone') return GROUND['stone-bridge'];
+    if (bridge?.kind === 'steel') return GROUND['steel-bridge'];
+    if (bridge?.kind === 'wood') return GROUND['wood-bridge'];
+    if (bridge?.kind === 'rope') return GROUND['rope-bridge'];
     if (onRoad(x, z)) return GROUND.road;
     return GROUND[districtAt(x, z)?.id ?? 'city'];
   }

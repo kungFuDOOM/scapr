@@ -74,16 +74,16 @@ function createRenderer() {
   }
 }
 
+const params = new URLSearchParams(location.search);
+const touchDevice = window.matchMedia('(pointer: coarse)').matches;
+
 const renderer = createRenderer();
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = EXPOSURE;
 renderer.shadowMap.enabled = !isSoftwareGl;
-renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.shadowMap.type = touchDevice || isSoftwareGl ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
 container.append(renderer.domElement);
-
-const params = new URLSearchParams(location.search);
-const touchDevice = window.matchMedia('(pointer: coarse)').matches;
 const bloomParam = params.get('bloom');
 const wantBloom = bloomParam === '1' && !isSoftwareGl;
 const maxPixelRatio = isSoftwareGl ? 0.65 : touchDevice ? 1.75 : 2;

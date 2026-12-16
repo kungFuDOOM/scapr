@@ -10,6 +10,7 @@ import {
   APRON, BANK, EXCHANGE, DISTRICT_BY_ID, FITNESS_TRACK, MARKET_ROUNDELS,
   QUARRY_BEDS, QUAY_DECKING, TRAILS, WATER,
 } from './districts.js';
+import { BIOME_PAINTERS } from './biomePaint.js';
 
 function brush(g, rng, tile) {
   const pick = (list) => list[Math.floor(rng() * list.length)];
@@ -290,7 +291,7 @@ function industrial(g, p, b) {
   roads(p, b, { crossX: [-76] });
 }
 
-const PAINTERS = { harbor, park, suburbs, quarry, market: marketSquare, westside, industrial };
+const PAINTERS = { harbor, park, suburbs, quarry, market: marketSquare, westside, industrial, ...BIOME_PAINTERS };
 
 export function districtTexture(id, ppu, anisotropy) {
   const b = DISTRICT_BY_ID[id].bounds;

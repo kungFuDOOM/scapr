@@ -155,4 +155,65 @@ export const DIALOGS = {
       },
     },
   },
+  'npc:surveyor': {
+    start: 'hello',
+    nodes: {
+      hello: {
+        text: 'Greyreach. The arch still holds, which is more than I can say for the road. Iron and silver are up the slope if you brought a pick.',
+        choices: [{ label: 'What is the cut?', to: 'chat0' }, bye],
+      },
+      ...chat([
+        'A ravine. The city calls it a drainage feature. The ravine has not been informed.',
+        'Stay on the arch if you are driving. The rope bridge to the east is for people who like regrets.',
+      ]),
+    },
+  },
+  'npc:forester': {
+    start: 'hello',
+    nodes: {
+      hello: {
+        text: 'Ashwood. Ordinary trees, oaks, tall pines, and two goldleaf show-offs. Chop what you can carry.',
+        choices: [{ label: 'How do I get back?', to: 'chat0' }, bye],
+      },
+      ...chat([
+        'The rope bridge, if you trust knots. The stone arch, if you trust masons. I trust neither, so I live here.',
+      ]),
+    },
+  },
+  'npc:comber': {
+    start: 'hello',
+    nodes: {
+      hello: {
+        text: 'Saltreach. The sea starts where the sand turns dark. Fish off the last dry step, and do not drive into it.',
+        choices: [{ label: 'Find anything good?', to: 'chat0' }, bye],
+      },
+      ...chat([
+        'A boot, a bottle, and a opinion about tourists. The bottle was the best of the three.',
+      ]),
+    },
+  },
+  'npc:yardmaster': {
+    start: 'hello',
+    nodes: {
+      hello: {
+        text: 'Cinder Yard. The steel span is the way back to Ironworks. The boxcars are not a shortcut.',
+        choices: [{ label: 'Do the trains run?', to: 'chat0' }, bye],
+      },
+      ...chat([
+        'Not since the timetable rusted. We kept the tracks. They make a better argument than I do.',
+      ]),
+    },
+  },
+  'npc:reeds': {
+    start: 'hello',
+    nodes: {
+      hello: {
+        text: 'Reedwash. The plank bridge is the dry way over. The river is the wet way, and it is not a suggestion.',
+        choices: [{ label: 'Any fish?', to: 'chat0' }, bye],
+      },
+      ...chat([
+        'Minnows on the banks, if you stand where the mud is only mostly a trap.',
+      ]),
+    },
+  },
 };

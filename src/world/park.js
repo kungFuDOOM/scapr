@@ -21,6 +21,7 @@ const PATHS = [
   [[31, -12], [38, -15], [41, -12], [43, -3]],
   [[22, -9], [31, -9]],
   [[22, -30], [27, -36], [38, -33]],
+  [[38, -51], [38, -33]],
 ];
 
 function pathDistance(x, z) {
@@ -211,7 +212,10 @@ export function buildPark({ grid, chunks, kit }) {
     wood(59.5, z);
     if (rng() < 0.4) wood(57.5, z + 1);
   }
-  for (let x = 23.5; x < 58; x += 2) wood(x, -51.5);
+  for (let x = 23.5; x < 58; x += 2) {
+    if (x > 34 && x < 42) continue; // gap for the Ashwood rope bridge
+    wood(x, -51.5);
+  }
 
   // ---- grass, flowers, ferns and shrubs (walk-through)
   for (let k = 0; k < 1500; k++) {

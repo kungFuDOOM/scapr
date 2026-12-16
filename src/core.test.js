@@ -29,6 +29,75 @@ test('vehicle physics accelerates forward, turns, and stops on blocked tiles', (
   assert.equal(blocked.bumped, true, 'car reports bump when tile is blocked');
 });
 
+test('bust and paid citation clear wanted heat and update the meter', async () => {
+  const store = new Map();
+  const storage = {
+    getItem: (key) => (store.has(key) ? store.get(key) : null),
+    setItem: (key, value) => store.set(key, String(value)),
+    removeItem: (key) => store.delete(key),
+    key: (index) => [...store.keys()][index] ?? null,
+    get length() { return store.size; },
+  };
+  globalThis.localStorage = storage;
+  globalThis.window = {
+    matchMedia: () => ({ matches: false }),
+    localStorage: storage,
+    addEventListener() {},
+    removeEventListener() {},
+  };
+  if (!globalThis.navigator) globalThis.navigator = { hardwareConcurrency: 8, deviceMemory: 8 };
+
+  const THREE = await import('three');
+  const { createPolice } = await import('./police/system.js');
+  const { SPAWN } = await import('./world/layout.js');
+  const economy = createEconomy({ persist: false });
+  const meter = [];
+  let busted = null;
+  let warped = null;
+  const police = createPolice({
+    world: {
+      grid: { walkableAt: () => true },
+      materials: { shared: () => new THREE.MeshStandardMaterial() },
+    },
+    economy,
+    player: { warp(x, z) { warped = { x, z }; } },
+    vehicles: { isDriving: () => false, exit() {} },
+    onChange(state) { meter.push(state.stars); },
+    onBusted(fine) { busted = fine; },
+  });
+
+  police.addHeat(1, 'joyride');
+  assert.equal(police.state.stars, 1);
+  assert.equal(meter.at(-1), 1);
+  const paid = police.payFine();
+  assert.equal(paid.ok, true);
+  assert.equal(paid.cost, 60);
+  assert.equal(economy.cash, 190);
+  assert.equal(police.state.stars, 0, 'paying a citation clears heat');
+  assert.equal(meter.at(-1), 0, 'the wanted meter hears the cleared citation');
+
+  police.addHeat(1, 'cornered');
+  const playerPos = { x: SPAWN.x, z: SPAWN.z };
+  police.update(0.05, playerPos, false, 0, 1);
+  const cruiser = police.getCruisers()[0];
+  assert.ok(cruiser, 'a cruiser is on the street while wanted');
+  cruiser.x = playerPos.x + 1;
+  cruiser.z = playerPos.z;
+  police.state.bustProgress = 0.99;
+  police.update(0.16, playerPos, false, 0, 1);
+
+  assert.equal(busted, 60);
+  assert.deepEqual(warped, { x: SPAWN.x, z: SPAWN.z });
+  assert.equal(police.state.stars, 0, 'a bust clears heat');
+  assert.equal(police.state.bustProgress, 0);
+  assert.equal(meter.at(-1), 0, 'the wanted meter drops the star after the citation');
+  assert.equal(economy.cash, 130);
+
+  police.update(0.2, playerPos, false, 0, 1);
+  assert.equal(economy.cash, 130, 'a cleared bust is not charged again');
+  assert.equal(police.state.stars, 0);
+});
+
 test('heat state machine raises stars, cools down when unseen, and triggers bust when cornered', () => {
   const heat = createHeatState();
   addHeat(heat, 1, 'Test');

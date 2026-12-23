@@ -2,6 +2,7 @@
 // has invisible pick volumes [x0, y0, z0, x1, y1, z1] over what builders draw.
 import { FOUNTAIN, SHOPS } from './layout.js';
 import { BANK, EXCHANGE, FITNESS_TRACK, PIERS } from './districts.js';
+import { WILD_LANDMARKS } from './wildPlans.js';
 
 const on = ({ x0, z0, w, d }, y1, y0 = 0) => [x0, y0, z0, x0 + w, y1, z0 + d];
 const deck = ({ x0, z0, x1, z1 }) => [x0, -0.2, z0, x1, 0.06, z1];
@@ -102,4 +103,7 @@ export const LANDMARKS = [
   prop('foundry-workbench', 'Foundry Workbench', [[-71.2, 0, -18.2, -69.2, 1.8, -13.8]], {
     approach: { x: -68.2, z: -16 }, actions: [{ id: 'craft', verb: 'Craft Gear' }],
   }),
+
+  // ---- Greyreach and Cinder Yard
+  ...WILD_LANDMARKS,
 ];

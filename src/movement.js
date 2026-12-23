@@ -75,12 +75,18 @@ const PROBES = [
 ];
 const STRIDE = 0.12; // a sweep never skips more ground than this between checks
 
+/** How hard a body at (x, z) presses on solid ground, and which way that lies. */
 function crowding(x, z, open) {
   let hits = 0;
+  let px = 0;
+  let pz = 0;
   for (let i = 0; i < PROBES.length; i++) {
-    if (!open(x + PROBES[i][0], z + PROBES[i][1])) hits += i === 0 ? 20 : 1;
+    if (open(x + PROBES[i][0], z + PROBES[i][1])) continue;
+    hits += i === 0 ? 20 : 1;
+    px += PROBES[i][0];
+    pz += PROBES[i][1];
   }
-  return hits;
+  return { hits, px, pz };
 }
 
 /**
@@ -99,7 +105,10 @@ export function slideMove(x, z, dx, dz, open) {
   let here = crowding(x, z, open);
   const attempt = (nx, nz) => {
     const there = crowding(nx, nz, open);
-    if (there > 0 && there >= here) return false;
+    if (there.hits > here.hits && there.hits > 0) return false;
+    // One small step back may touch as much wall as before: it only has to lead
+    // away from (or along) what is being pressed on.
+    if (there.hits > 0 && there.hits === here.hits && (nx - x) * here.px + (nz - z) * here.pz > 1e-9) return false;
     x = nx;
     z = nz;
     here = there;

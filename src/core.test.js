@@ -1,9 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { stepVehicle } from './vehicles/physics.js';
+import {
+  MAX_ROLL_AWAY, MAX_STOP_TIME, STEP_OUT_SPEED, brakeToStop, clampRollAway, groundSpeed, stepVehicle,
+} from './vehicles/physics.js';
+import {
+  BODY_RADIUS, hasModifier, isTypingTarget, keysToStick, slideMove, stickToWorld, thumbToStick, walkKey,
+} from './movement.js';
 import { resolveCityTraffic } from './vehicles/avoid.js';
 import {
-  getVehicleSpec, computeEntryEffects, findNearestEnterable, computeExitSpot,
+  ALL_VEHICLE_SPECS, getVehicleSpec, computeEntryEffects, findNearestEnterable, computeExitSpot,
 } from './vehicles/entry.js';
 import { createHeatState, addHeat, stepHeat } from './police/heat.js';
 import { createEconomy, OUTFITS } from './economy.js';
@@ -507,4 +512,142 @@ test('computeExitSpot picks driver door first and falls back to open side when b
   assert.ok(Math.abs(leftBlocked.x - 8.5) < 0.01);
 
   assert.equal(computeExitSpot(car, () => false, 1.5), null);
+});
+
+// ---------------------------------------------------------------- walking
+
+const near = (a, b, message) => assert.ok(Math.abs(a - b) < 1e-9, `${message}: ${a} vs ${b}`);
+const HELD = { up: false, down: false, left: false, right: false };
+
+test('WASD and the arrow keys steer the same way, by physical key', () => {
+  const pairs = [['KeyW', 'ArrowUp', 'up'], ['KeyS', 'ArrowDown', 'down'], ['KeyA', 'ArrowLeft', 'left'], ['KeyD', 'ArrowRight', 'right']];
+  for (const [letter, arrow, way] of pairs) {
+    assert.equal(walkKey({ code: letter }), way);
+    assert.equal(walkKey({ code: arrow }), way);
+  }
+  assert.equal(walkKey({ code: 'KeyW', key: 'z' }), 'up', 'AZERTY keeps the diamond');
+  assert.equal(walkKey({ key: 'W' }), 'up', 'caps lock, and browsers without codes');
+  assert.equal(walkKey({ code: 'KeyE', key: 'e' }), null);
+  assert.deepEqual(keysToStick({ ...HELD, up: true, down: true }), { x: 0, y: 0 }, 'opposites cancel');
+  const { x, y } = keysToStick({ ...HELD, up: true, right: true });
+  near(Math.hypot(x, y), 1, 'a diagonal is no faster');
+});
+
+test('walking follows the camera whichever way it is turned', () => {
+  for (const yaw of [0, Math.PI / 4, 1.9, Math.PI, -2.4]) {
+    const camera = { x: Math.sin(yaw), z: Math.cos(yaw) }; // from the walker toward the camera
+    const go = (keys) => stickToWorld(keysToStick({ ...HELD, ...keys }), yaw);
+    const up = go({ up: true });
+    const down = go({ down: true });
+    const right = go({ right: true });
+    const left = go({ left: true });
+    near(up.x * camera.x + up.z * camera.z, -1, `up walks away from the camera at ${yaw}`);
+    near(down.x * camera.x + down.z * camera.z, 1, `down walks toward it at ${yaw}`);
+    near(right.x * camera.x + right.z * camera.z, 0, `right goes across the view at ${yaw}`);
+    near(right.x * -up.z + right.z * up.x, 1, `right is the right-hand side at ${yaw}`);
+    near(left.x, -right.x, 'left mirrors right');
+    near(left.z, -right.z, 'left mirrors right');
+  }
+  const home = stickToWorld({ x: 0, y: 1 }, Math.PI / 4);
+  assert.ok(home.x < -0.7 && home.z < -0.7, 'at the default camera, up is north-west');
+});
+
+test('the thumb stick has a dead zone and never exceeds full speed', () => {
+  assert.deepEqual(thumbToStick(3, 3), { x: 0, y: 0 });
+  assert.deepEqual(thumbToStick(0, 0), { x: 0, y: 0 });
+  const push = thumbToStick(0, -400);
+  near(push.y, 1, 'pushing up the screen is forward');
+  near(push.x, 0, 'and straight');
+});
+
+test('a walker slides along walls, never through them, and can back out', () => {
+  const wall = (x) => x < 5; // open to the west of x = 5
+  const along = slideMove(4, 0, 2, 2, wall);
+  assert.ok(along.x <= 5 - BODY_RADIUS + 0.13 && along.x < 5, 'stops at the wall');
+  assert.ok(along.z > 1.9, 'keeps the other half of the step');
+  const head = slideMove(4, 0, 3, 0, wall);
+  assert.ok(head.x < 5 && head.z === 0, 'straight on just stops');
+  const thin = (x) => x < 5 || x > 5.4;
+  assert.ok(slideMove(4, 0, 6, 0, thin).x < 5, 'a long step cannot jump a thin wall');
+  const corner = slideMove(4, 4, 3, 3, (x, z) => x < 5 && z < 5);
+  assert.ok(corner.x < 5 && corner.z < 5, 'held in a corner');
+  const out = slideMove(4.95, 0, -1, 0, wall);
+  assert.ok(out.x < 4.1, 'pressed against the wall, it can still walk away');
+  // One frame at a time: a click can end a path anywhere on the last free tile.
+  for (const from of [4.75, 4.8, 4.9, 4.95, 4.99]) {
+    const step = (dx, dz) => {
+      let at = { x: from, z: 0 };
+      for (let k = 0; k < 40; k++) at = slideMove(at.x, at.z, dx, dz, wall);
+      return at;
+    };
+    assert.ok(step(-0.07, 0).x < 2.5, `walks straight off the wall from ${from}`);
+    assert.ok(step(0, 0.07).z > 2.5, `walks along the wall from ${from}`);
+    assert.ok(step(0.07, 0).x <= Math.max(from, 5 - BODY_RADIUS + 0.13), `is not pushed further in from ${from}`);
+  }
+  assert.deepEqual(slideMove(1, 2, 0, 0, wall), { x: 1, z: 2, moved: 0 });
+  assert.deepEqual(slideMove(1, 2, NaN, 0, wall), { x: 1, z: 2, moved: 0 });
+});
+
+test('typing in a field or pressing a browser shortcut never walks', () => {
+  for (const tagName of ['INPUT', 'TEXTAREA', 'SELECT']) assert.equal(isTypingTarget({ tagName }), true, tagName);
+  assert.equal(isTypingTarget({ tagName: 'DIV', isContentEditable: true }), true);
+  assert.equal(isTypingTarget({ tagName: 'CANVAS' }), false);
+  assert.equal(isTypingTarget({ tagName: 'BUTTON' }), false);
+  assert.equal(isTypingTarget(null), false);
+  assert.equal(hasModifier({ ctrlKey: true }), true);
+  assert.equal(hasModifier({ metaKey: true }), true);
+  assert.equal(hasModifier({ altKey: true }), true);
+  assert.equal(hasModifier({ shiftKey: true }), false);
+});
+
+// ---------------------------------------------------------------- getting out of a moving car
+
+const rolling = (speed, heading = 0, drift = 0) => ({
+  x: 0, z: 0, heading, speed, steer: 0, drifting: false,
+  vx: Math.sin(heading) * speed + Math.cos(heading) * drift, vz: Math.cos(heading) * speed - Math.sin(heading) * drift,
+});
+
+test('getting out brakes every car to a stop, quickly and without reversing', () => {
+  const specs = Object.entries(ALL_VEHICLE_SPECS);
+  assert.ok(specs.length >= 11);
+  for (const [id, spec] of specs) {
+    for (const sign of [1, -0.42]) {
+      const car = rolling(spec.maxSpeed * sign, 0.6);
+      const start = Math.sign(sign);
+      let time = 0;
+      let pace = groundSpeed(car);
+      while (!brakeToStop(car, spec, 1 / 60, () => true)) {
+        time += 1 / 60;
+        assert.ok(car.speed * start >= 0, `${id} does not swing past zero`);
+        assert.ok(groundSpeed(car) <= pace + 1e-6, `${id} only ever slows down`);
+        pace = groundSpeed(car);
+        assert.ok(time < MAX_STOP_TIME, `${id} stops before the driver gives up`);
+      }
+      assert.ok(groundSpeed(car) <= STEP_OUT_SPEED, id);
+    }
+  }
+});
+
+test('an exit stop also kills a slide, and stays stopped', () => {
+  const spec = getVehicleSpec('coupe');
+  const car = rolling(9, 0.3, 5);
+  let frames = 0;
+  while (!brakeToStop(car, spec, 1 / 60, () => true) && frames < 200) frames++;
+  assert.ok(frames / 60 < MAX_STOP_TIME, 'sideways speed bleeds off too');
+  for (let k = 0; k < 60; k++) brakeToStop(car, spec, 1 / 60, () => true);
+  const { x, z } = car;
+  for (let k = 0; k < 60; k++) brakeToStop(car, spec, 1 / 60, () => true);
+  assert.ok(Math.hypot(car.x - x, car.z - z) < 0.01, 'an empty car does not creep');
+});
+
+test('a car nobody is driving can only roll gently', () => {
+  const car = { ...rolling(12, 1.1, 3), steer: 0.8, drifting: true };
+  const before = Math.atan2(car.vx, car.vz);
+  clampRollAway(car);
+  assert.ok(groundSpeed(car) <= MAX_ROLL_AWAY + 1e-9);
+  assert.ok(Math.abs(Math.atan2(car.vx, car.vz) - before) < 1e-9, 'it keeps its direction');
+  assert.equal(car.steer, 0);
+  assert.equal(car.drifting, false);
+  const slow = rolling(MAX_ROLL_AWAY * 0.5);
+  assert.deepEqual(clampRollAway({ ...slow }), slow, 'already slow enough: left alone');
 });

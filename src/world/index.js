@@ -84,7 +84,7 @@ export function createWorld({ renderer, shadowSize = 2048, textureSize = 2048, p
   const skyline = createSkyline(materials, culler);
   const traffic = createTraffic(materials);
   scene.add(
-    ground, downtown, landmarks, scenery, wild.detail, wild.impostors, wild.cover,
+    ground, downtown, landmarks, scenery, wild.sheds, wild.detail, wild.impostors, wild.cover,
     spots.group, sea.mesh, inland.group, fishing.group, skyline, traffic.group,
   );
 

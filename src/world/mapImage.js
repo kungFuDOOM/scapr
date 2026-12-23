@@ -15,6 +15,9 @@ import {
 import { SKYLINE_LATTICE, skylinePlot } from './skyline.js';
 import { SUBURB_HOUSES } from './suburbs.js';
 import { EXTRA_STRUCTURES } from './industrial.js';
+import {
+  BOTHY, RAILS, SHEDS, STANDING_STONES, TANKS, WATCHTOWER, WATER_TOWER, WEIGH_OFFICE, YARD_CONTAINERS, shedBounds, wallRuns,
+} from './wildPlans.js';
 
 const MARGIN = 60;
 const SCALE = 4;
@@ -105,6 +108,10 @@ export function createMapImage(grid) {
   for (const t of TRAILS.saltreach) path(t.points, t.width, '#a08b6c');
   for (const t of TRAILS.reedwash) path(t.points, t.width, '#6a6048');
   for (const t of TRAILS.cinderyard) path(t.points, t.width, '#6a5a4c');
+  for (const r of RAILS) {
+    path([[r.x, r.z0], [r.x, r.z1]], 1.5, '#3b3732');
+    path([[r.x, r.z0], [r.x, r.z1]], 0.5, '#8b8272');
+  }
   g.save();
   g.strokeStyle = '#9c4c3a';
   g.lineWidth = 1.6;
@@ -198,6 +205,25 @@ export function createMapImage(grid) {
   for (const h of SUBURB_HOUSES) roof(h.x0, h.z0, h.w, h.d, `#${h.roof.toString(16).padStart(6, '0')}`);
   const CRATES = ['#8a4a38', '#3d5e5c', '#96763a', '#45546a'];
   CONTAINER_STACKS.forEach(([x, z], k) => roof(x - 2.5, z - 1, 5, 2, CRATES[k % CRATES.length]));
+  for (const spec of SHEDS) {
+    const s = shedBounds(spec);
+    roof(s.x0, s.z0, s.x1 - s.x0, s.z1 - s.z0, `#${spec.roof.toString(16).padStart(6, '0')}`);
+  }
+  YARD_CONTAINERS.forEach(([x, z, , along], k) => (along === 'x' ? roof(x - 2.5, z - 1, 5, 2, CRATES[k % 4]) : roof(x - 1, z - 2.5, 2, 5, CRATES[k % 4])));
+  roof(WEIGH_OFFICE.x - 1.7, WEIGH_OFFICE.z - 1.5, 3.4, 3, '#7f5646');
+  for (const [x, z, r] of [...TANKS, [WATER_TOWER.x, WATER_TOWER.z, WATER_TOWER.r]]) {
+    disc(x, z, r, EDGE);
+    disc(x, z, r - 0.5, '#7d6c58');
+  }
+  for (const run of wallRuns()) if (run.length > 1) path(run.map((p) => [p.x, p.z]), 0.8, '#a39b89');
+  roof(BOTHY.x - BOTHY.w / 2, BOTHY.z - BOTHY.d / 2, BOTHY.w, BOTHY.d, '#6e6552');
+  disc(WATCHTOWER.x, WATCHTOWER.z, WATCHTOWER.r, '#a39b89');
+  disc(WATCHTOWER.x, WATCHTOWER.z, WATCHTOWER.r - 0.8, '#57503f');
+  g.strokeStyle = '#a39b89';
+  g.lineWidth = 0.6;
+  g.beginPath();
+  g.arc(STANDING_STONES.x, STANDING_STONES.z, STANDING_STONES.r, 0, Math.PI * 2);
+  g.stroke();
   const CLOTH = ['#7e5240', '#50665e', '#8e7a42', '#6c675c', '#99896a'];
   STALLS.forEach(([x, z], k) => roof(x - 1.5, z - 0.75, 3, 1.5, CLOTH[k % CLOTH.length]));
   disc(BANDSTAND.x, BANDSTAND.z, 2.4, EDGE);

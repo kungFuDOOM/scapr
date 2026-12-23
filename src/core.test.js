@@ -142,7 +142,7 @@ test('economy handles cash, vehicle purchases, outfits, and stock trading', () =
   assert.equal(eco.portfolio.LUMN, undefined);
 });
 
-// ---- 24-skill OSRS XP curve, total level, migration & gating tests ----
+// ---- 24-skill XP curve, total level, migration & gating tests ----
 
 test('24 skills structure has 15 free skills, 9 members skills, and max total level 2376', () => {
   assert.equal(SKILLS.length, 24);
@@ -153,7 +153,7 @@ test('24 skills structure has 15 free skills, 9 members skills, and max total le
   assert.equal(MAX_TOTAL_LEVEL, 2376);
 });
 
-test('OSRS XP curve matches classic landmarks and continues XP past 99 up to 200M', () => {
+test('XP curve matches its landmarks and continues XP past 99 up to 200M', () => {
   assert.equal(xpForLevel(1), 0);
   assert.equal(xpForLevel(2), 83);
   assert.equal(xpForLevel(10), 1154);

@@ -14,6 +14,24 @@ export function createMarker() {
   group.add(ring, dot, arrow);
   group.visible = false;
 
+  // A soft ring under whatever the mouse is over that can be acted on.
+  const halo = new THREE.Mesh(
+    new THREE.RingGeometry(0.78, 0.92, 28),
+    new THREE.MeshBasicMaterial({ color: 0xe8c878, transparent: true, opacity: 0.55, depthWrite: false, toneMapped: false }),
+  );
+  halo.rotation.x = -Math.PI / 2;
+  halo.visible = false;
+  let haloAge = 0;
+
+  /** Ring `entity` ({ position, size }), or nothing. */
+  function hover(entity) {
+    halo.visible = Boolean(entity);
+    if (!entity) return;
+    const { x, z } = entity.position;
+    halo.position.set(x, heightAt(x, z) + 0.06, z);
+    halo.userData.size = Math.min(2.4, Math.max(0.9, (entity.size?.[0] ?? 1.6) * 0.62));
+  }
+
   let age = 0;
 
   /** kind: 'move' (on the ground) or 'act' (over an object). */
@@ -28,6 +46,10 @@ export function createMarker() {
   }
 
   function update(dt) {
+    if (halo.visible) {
+      haloAge += dt;
+      halo.scale.setScalar(halo.userData.size * (1 + Math.sin(haloAge * 5) * 0.04));
+    }
     if (!group.visible) return;
     age += dt;
     ring.scale.setScalar(1 + 0.9 * Math.max(0, 1 - age * 4) + 0.08 * Math.sin(age * 9));
@@ -39,5 +61,7 @@ export function createMarker() {
 
   const hide = () => { group.visible = false; };
 
-  return { object: group, show, hide, update };
+  const root = new THREE.Group();
+  root.add(group, halo);
+  return { object: root, show, hide, hover, update };
 }

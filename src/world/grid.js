@@ -229,6 +229,6 @@ export function createGrid() {
   }
 
   return {
-    walkable, walkableAt, nearestWalkable, blockWhere, blockTile, blockRect, penalizeWhere, findPath, findPathAdjacent,
+    walkable, walkableAt, lineClear, nearestWalkable, blockWhere, blockTile, blockRect, penalizeWhere, findPath, findPathAdjacent,
   };
 }

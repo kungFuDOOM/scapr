@@ -14,6 +14,7 @@ import { defaultDrawDistance, getDrawDistance, setDrawDistance } from './setting
 const PERF_SPOTS = [
   ['plaza', 4, 5], ['junction', -6, -3], ['harbor', 12, 31], ['pier', 8, 46], ['park', 36, 6],
   ['suburbs', 74, -22], ['westside', -46, -36], ['industrial', -68, 8], ['quarry', -40, 15], ['market', -6, -33],
+  ['greyreach', -36, -84], ['cinderyard', -146, 20],
 ];
 
 export function installTestHook({
@@ -21,7 +22,7 @@ export function installTestHook({
   gather, gathering, lifecycle, skills, inventory, bank, menu, interactions, view, minimap,
   npcs, dialog, talk, quests, bankPanel, openBank, exchangePanel, openExchange,
   economy, vehicles, police, jobs, pedestrians, cityPanel, openCity,
-  membership, membersPanel, openMembers,
+  membership, membersPanel, openMembers, input, effects,
   fps, setShowFps, settings, resetSave, hasBloom,
 }) {
   const point = new THREE.Vector3();
@@ -144,6 +145,11 @@ export function installTestHook({
     get fleeingNpcs() { return pedestrians.getFleeing(); },
     enterNearestCar: () => vehicles.enterNearest(),
     exitCar: () => vehicles.exit(),
+    requestExitCar: () => vehicles.requestExit(),
+    get stopping() { return vehicles.isStopping(); },
+    /** Is the floating thumb stick up, and which way is the player being steered? */
+    get stick() { return { visible: input.stickVisible, value: input.stick && { ...input.stick } }; },
+    get particles() { return effects.live; },
 
     // ---- minimap and compass
     minimapPoint: (x, z) => minimap.pointOf(x, z),

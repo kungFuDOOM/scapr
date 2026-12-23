@@ -25,10 +25,10 @@ const MARKUP = `
 <svg viewBox="0 0 520 238" aria-hidden="true" focusable="false">
   <defs>
     <linearGradient id="logo-fill" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="100">
-      <stop offset="0" stop-color="#fffaf2"/>
-      <stop offset="0.3" stop-color="#ffe4c4"/>
-      <stop offset="0.66" stop-color="#ff8f73"/>
-      <stop offset="1" stop-color="#e0479e"/>
+      <stop offset="0" stop-color="#fbf2dd"/>
+      <stop offset="0.3" stop-color="#f3dcb0"/>
+      <stop offset="0.66" stop-color="#d1813f"/>
+      <stop offset="1" stop-color="#8f4526"/>
     </linearGradient>
     <linearGradient id="logo-shine" x1="0" y1="0" x2="1" y2="0">
       <stop offset="0" stop-color="#fff" stop-opacity="0"/>
@@ -36,28 +36,28 @@ const MARKUP = `
       <stop offset="1" stop-color="#fff" stop-opacity="0"/>
     </linearGradient>
     <linearGradient id="logo-rule" gradientUnits="userSpaceOnUse" x1="40" y1="0" x2="600" y2="0">
-      <stop offset="0" stop-color="#5fe0d0" stop-opacity="0"/>
-      <stop offset="0.3" stop-color="#5fe0d0"/>
-      <stop offset="0.7" stop-color="#ff8f73"/>
-      <stop offset="1" stop-color="#ff8f73" stop-opacity="0"/>
+      <stop offset="0" stop-color="#a9b98a" stop-opacity="0"/>
+      <stop offset="0.3" stop-color="#a9b98a"/>
+      <stop offset="0.7" stop-color="#d1813f"/>
+      <stop offset="1" stop-color="#d1813f" stop-opacity="0"/>
     </linearGradient>
     <clipPath id="logo-clip">${word('')}</clipPath>
   </defs>
 
   <g class="logo-emblem" transform="translate(260 0) scale(0.86) translate(-320 0)">
-    <path d="M320 4 362 27v46l-42 23-42-23V27Z" fill="#1d2150"/>
-    <path d="M320 4 362 27 320 38 278 27Z" fill="#ffd2a6"/>
-    <path d="M278 27 320 38v58l-42-23Z" fill="#8a4a9c" opacity="0.75"/>
-    <path d="M362 27 320 38v58l42-23Z" fill="#e8618f" opacity="0.8"/>
-    <path d="M291 74V52h11v-9h12v33h2V34h13v42h2V50h13v9h5v15l-29 15Z" fill="#171a3d"/>
-    <path d="M296 58h2m-2 7h2m11-14h2m-2 8h2m-2 8h2m11-25h2m-2 9h2m-2 9h2m13-2h2m-2 8h2" stroke="#8df0dc" stroke-width="2.4" stroke-linecap="square"/>
-    <path d="M320 4 362 27v46l-42 23-42-23V27Z" fill="none" stroke="#ffe9d6" stroke-width="2.5" stroke-linejoin="round"/>
+    <path d="M320 4 362 27v46l-42 23-42-23V27Z" fill="#2a2118"/>
+    <path d="M320 4 362 27 320 38 278 27Z" fill="#e8c083"/>
+    <path d="M278 27 320 38v58l-42-23Z" fill="#7a5230" opacity="0.75"/>
+    <path d="M362 27 320 38v58l42-23Z" fill="#b8683a" opacity="0.8"/>
+    <path d="M291 74V52h11v-9h12v33h2V34h13v42h2V50h13v9h5v15l-29 15Z" fill="#1f1912"/>
+    <path d="M296 58h2m-2 7h2m11-14h2m-2 8h2m-2 8h2m11-25h2m-2 9h2m-2 9h2m13-2h2m-2 8h2" stroke="#d9c894" stroke-width="2.4" stroke-linecap="square"/>
+    <path d="M320 4 362 27v46l-42 23-42-23V27Z" fill="none" stroke="#f3e2c4" stroke-width="2.5" stroke-linejoin="round"/>
     <path d="M150 51h106m128 0h106" stroke="url(#logo-rule)" stroke-width="2"/>
   </g>
 
   <g class="logo-word">
-    ${word(`fill="#7a2680" ${outline('#2a1258')}`, 5)}
-    ${word(`fill="url(#logo-fill)" ${outline('#1d1750')}`)}
+    ${word(`fill="#5a3218" ${outline('#2c1d10')}`, 5)}
+    ${word(`fill="url(#logo-fill)" ${outline('#241b12')}`)}
     <g clip-path="url(#logo-clip)">
       <g transform="skewX(-20)"><rect class="logo-shimmer" x="0" y="90" width="80" height="130" fill="url(#logo-shine)"/></g>
     </g>
@@ -65,7 +65,7 @@ const MARKUP = `
 
   <g transform="translate(-60 0)">
     <path d="M80 226h222m36 0h222" stroke="url(#logo-rule)" stroke-width="2.5"/>
-    <path d="m320 217 9 9-9 9-9-9Z" fill="#ffe0bd"/>
+    <path d="m320 217 9 9-9 9-9-9Z" fill="#f0d5a4"/>
   </g>
 </svg>`;
 

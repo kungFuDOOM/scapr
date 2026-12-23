@@ -9,7 +9,11 @@ import { QUESTS } from './data.js';
 const KEY = 'scaper.quests';
 const STATES = ['new', 'active', 'done'];
 
-export function createQuests({ inventory, skills }) {
+/**
+ * `onXp(skill, xp)` and `onCash(amount)` pay the reward; they default to the
+ * bare skill sheet, so the rules can be tested without the rest of the game.
+ */
+export function createQuests({ inventory, skills, onXp = skills.addXp, onCash = () => {} }) {
   const saved = read(KEY);
   const playable = QUESTS.filter((q) => !q.locked);
   const states = Object.fromEntries(playable.map((q) => [q.id, STATES.includes(saved?.[q.id]) ? saved[q.id] : 'new']));
@@ -49,17 +53,16 @@ export function createQuests({ inventory, skills }) {
     if (!ready(id)) return false;
     const q = find(id);
     const { item, qty } = q.need;
-    const { skill, xp, coins } = q.reward;
-    inventory.take(item, qty); // frees slots, so the coins always fit
+    const { skill, xp, cash } = q.reward;
+    if (inventory.take(item, qty) < qty) return false;
     set(id, 'done');
-    inventory.add('coins', coins);
-    const level = skills.addXp(skill, xp);
+    onCash(cash);
+    onXp(skill, xp);
     const name = SKILLS.find((s) => s.id === skill).name;
     log(`You hand over ${qty} ${ITEMS[item].name}.`);
     log(`Quest complete: ${q.name}!`, 'good');
-    log(`Reward: ${xp} ${name} XP and ${coins} coins.`, 'good');
-    if (level) log(`Level up! ${name} is now level ${level}.`, 'good');
-    announcers.forEach((fn) => fn('Quest complete!', q.name, `+${xp} ${name} XP · +${coins} coins`));
+    log(`Reward: ${xp} ${name} XP and $${cash}.`, 'good');
+    announcers.forEach((fn) => fn('Quest complete!', q.name, `+${xp} ${name} XP · +$${cash}`));
     return true;
   }
 

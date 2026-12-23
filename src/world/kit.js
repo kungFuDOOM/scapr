@@ -2,6 +2,7 @@
 // it and blocks its own tiles.
 import { LIGHTS, BENCHES, PLANTERS, BINS } from './furniture.js';
 import { rngFor } from './batch.js';
+import { heightAt } from './layout.js';
 
 const DARK = 0x292a27;
 const WOOD = 0x80654a;
@@ -19,10 +20,12 @@ export function trafficLightModel(b, green) {
 }
 
 export function createKit(grid, chunks) {
-  const shadow = (x, z, w, d, y = 0.014) => chunks.at(x, z).decal(w, d, x, y, z, 0x120d22, 'ao:round');
-  const pool = (x, z, size, hex, y = 0.026) => chunks.at(x, z).decal(size, size, x, y, z, hex, 'pool');
-  /** Draw `fn(b)` at (x, z) turned by `ry`. */
-  const place = (x, z, ry, fn, y = 0) => {
+  // City ground is level; out in the biomes a prop has to stand on the hill.
+  const ground = (x, z) => Math.max(0, heightAt(x, z));
+  const shadow = (x, z, w, d, y = 0.014) => chunks.at(x, z).decal(w, d, x, y + ground(x, z), z, 0x120d22, 'ao:round');
+  const pool = (x, z, size, hex, y = 0.026) => chunks.at(x, z).decal(size, size, x, y + ground(x, z), z, hex, 'pool');
+  /** Draw `fn(b)` at (x, z) turned by `ry`, standing on the ground. */
+  const place = (x, z, ry, fn, y = ground(x, z)) => {
     const b = chunks.at(x, z);
     b.at(x, y, z, ry, () => fn(b));
   };
@@ -56,7 +59,7 @@ export function createKit(grid, chunks) {
   const planter = (x, z, style, hex = 0x948f82) => solid(x, z, 0, (b) => PLANTERS[style](b, rngFor('planter', x, z), hex), 1.5);
   const bin = (x, z, style) => solid(x, z, 0, (b) => BINS[style](b), 0.8);
 
-  function bollard(x, z, y = 0) {
+  function bollard(x, z, y = ground(x, z)) {
     const b = chunks.at(x, z);
     b.cyl(0.09, 0.12, 0.45, 8, x, y + 0.22, z, DARK, { bucket: 'metal' });
     b.cyl(0.13, 0.13, 0.09, 8, x, y + 0.47, z, DARK, { bucket: 'metal' });

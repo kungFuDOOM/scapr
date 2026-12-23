@@ -6,6 +6,7 @@ import { createCharacterModel, findNode, gaitPace, trace, MODELS } from './chara
 import { DEFAULT_APPEARANCE } from './character.js';
 import { createBatch } from './world/batch.js';
 import { heightAt, SPAWN } from './world/layout.js';
+import { slideMove } from './movement.js';
 
 const SPEED = 4.2;
 const FADE = 0.2;
@@ -198,6 +199,9 @@ export function createPlayer(grid, materials, start = SPAWN, appearance = DEFAUL
   let walkListener = null;
   let accessory = null;
   let currentHat = { hat: null, color: null };
+  const steer = { x: 0, z: 0, active: false }; // a held key or thumb stick, in world space
+  let solidAt = null; // extra obstacles (parked cars) that the grid does not hold
+  const open = (x, z) => grid.walkableAt(x, z) && !solidAt?.(x, z);
   root.rotation.y = heading;
 
   function attachAccessory() {
@@ -268,13 +272,26 @@ export function createPlayer(grid, materials, start = SPAWN, appearance = DEFAUL
   }
 
   function stop() {
+    steer.active = false;
     follow([]);
+  }
+
+  /**
+   * Walk by hand along (x, z), whose length up to 1 is the pace, until called
+   * with zeroes. The first step drops any click-to-move path and its errand.
+   */
+  function steerBy(x, z) {
+    const active = Boolean(x || z);
+    if (active && (path.length || onArrive || action)) follow([]);
+    steer.x = x;
+    steer.z = z;
+    steer.active = active;
   }
 
   const face = (x, z) => { heading = Math.atan2(x - root.position.x, z - root.position.z); };
 
   function warp(x, z) {
-    follow([]);
+    stop();
     root.position.set(x, heightAt(x, z), z);
   }
 
@@ -296,8 +313,21 @@ export function createPlayer(grid, materials, start = SPAWN, appearance = DEFAUL
 
   function update(dt) {
     let step = SPEED * speedScale * dt;
-    const moving = path.length > 0;
+    let moving = path.length > 0;
     let moved = 0;
+    let pace = 1;
+    if (steer.active) {
+      const { x, z } = root.position;
+      pace = Math.min(1, Math.hypot(steer.x, steer.z));
+      const next = slideMove(x, z, steer.x * step, steer.z * step, open);
+      root.position.x = next.x;
+      root.position.z = next.z;
+      moved = next.moved;
+      // Face where the feet go along a wall, or the wall itself when stuck.
+      if (moved > step * 0.2) face(next.x + (next.x - x), next.z + (next.z - z));
+      else face(next.x + steer.x, next.z + steer.z);
+      moving = moved > step * 0.08;
+    }
     while (path.length && step > 0) {
       const next = path[0];
       const dx = next.x - root.position.x;
@@ -330,7 +360,7 @@ export function createPlayer(grid, materials, start = SPAWN, appearance = DEFAUL
 
     clock += dt;
     slip *= Math.exp(-dt * 10);
-    animate?.(dt, moving, action, clock + slip, speedScale);
+    animate?.(dt, moving, action, clock + slip, speedScale * Math.max(0.6, pace));
   }
 
   return {
@@ -338,6 +368,8 @@ export function createPlayer(grid, materials, start = SPAWN, appearance = DEFAUL
     position: root.position,
     follow,
     stop,
+    steerBy,
+    setObstacles(test) { solidAt = test; },
     warp,
     snap,
     face,
@@ -350,7 +382,8 @@ export function createPlayer(grid, materials, start = SPAWN, appearance = DEFAUL
     update,
     get heading() { return heading; },
     get height() { return (character ?? MODELS[appearance.gender]).height; },
-    get moving() { return path.length > 0; },
+    get moving() { return path.length > 0 || steer.active; },
+    get steering() { return steer.active; },
     get action() { return action; },
   };
 }

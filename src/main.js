@@ -30,6 +30,9 @@ import { createGathering } from './gather/system.js';
 import { createLifecycle } from './gather/lifecycle.js';
 import { log } from './messages.js';
 import { createMarker } from './marker.js';
+import { createEffects } from './effects.js';
+import { createQuestMarks } from './questMarks.js';
+import { stickToWorld } from './movement.js';
 import { createUI } from './ui.js';
 import { createMinimap } from './minimap.js';
 import { createScreens } from './screens.js';
@@ -41,12 +44,16 @@ import { SPAWN } from './world/layout.js';
 import { createZones } from './zones.js';
 import { installTestHook } from './testhook.js';
 
+const OFF_ROAD = new Set(['greyreach', 'cinderyard', 'saltreach', 'quarry']); // where feet and tyres raise dust
+
 const container = document.getElementById('game');
 const hud = document.getElementById('hud');
 
 // Probe software WebGL (e.g. SwiftShader/headless) BEFORE creating the main context
 // so we disable MSAA & heavy shadows and keep frame budgets smooth everywhere.
 function detectSoftwareGl() {
+  // ?hq=1 forces the full look, for screenshots on machines without a GPU.
+  if (new URLSearchParams(location.search).get('hq') === '1') return false;
   if (navigator.webdriver) return true;
   try {
     const probe = document.createElement('canvas');
@@ -103,7 +110,8 @@ const world = createWorld({
 const player = createPlayer(world.grid, world.materials, SPAWN, appearance);
 const marker = createMarker();
 const pedestrians = createPedestrians();
-world.scene.add(player.object, marker.object, pedestrians.group);
+const effects = createEffects();
+world.scene.add(player.object, marker.object, pedestrians.group, effects.object);
 
 // Restore equipped streetwear accessory if owned
 if (economy.equippedAccessory) {
@@ -119,7 +127,12 @@ const membership = createMembershipGate();
 const skills = createSkills({ isMember: () => membership.isMember });
 const inventory = createInventory();
 const bank = createBank(inventory);
-const quests = createQuests({ inventory, skills });
+const quests = createQuests({
+  inventory, skills, onXp: (skill, xp) => grantSkillXp(skill, xp), onCash: economy.addCash,
+});
+// Quests used to pay in coins that nothing took; turn any left over into cash.
+const oldCoins = inventory.countOf('coins');
+if (oldCoins) economy.addCash(inventory.take('coins', oldCoins));
 
 let ui;
 let vehicles;
@@ -146,24 +159,59 @@ function floatAt(spot, text, kind, skillIcon) {
   ui.floatText(text, x, y, kind, skillIcon);
 }
 
-function grantSkillXp(rawSkillId, amount) {
+/**
+ * The one way XP is earned: floating text at `spot` (the player by default), and
+ * on a new level the fanfare, the banner and the burst.
+ */
+function grantSkillXp(rawSkillId, amount, spot = player.position) {
   const skillId = resolveSkillId(rawSkillId);
   if (!skillId || !(amount > 0)) return;
   if (skills.isLocked(skillId)) return;
   const newLevel = skills.addXp(skillId, amount);
   const meta = SKILL_BY_ID[skillId];
-  floatAt(player.position, `+${amount} ${meta?.name ?? skillId}`, '', skillId);
+  floatAt(spot, `+${amount} ${meta?.name ?? skillId}`, '', skillId);
   if (newLevel) {
     audio.play('level');
+    const { x, y, z } = player.position;
+    effects.burst('level', x, y + 1.5, z);
     floatAt(player.position, `${meta?.name ?? skillId} Lv.${newLevel}!`, 'level', skillId);
     ui.showBanner('Level Up!', `${meta?.name ?? skillId} reached level ${newLevel}`);
     log(`Level up! Your ${meta?.name ?? skillId} is now level ${newLevel}.`, 'good');
   }
 }
 
+const STRIKE_FX = { tree: ['wood', 'chop'], rock: ['stone', 'mine'], fishing: ['splash', 'splash'] };
+/** Chips, sparks or ripples at a node as each swing lands; `gained` on a success. */
+function strikeFx(node, gained) {
+  const [burst, sound] = STRIKE_FX[node.def.group];
+  if (gained) {
+    audio.play('gain');
+    return;
+  }
+  const { x, z } = node;
+  const fishing = node.def.group === 'fishing';
+  const reach = fishing ? 0 : 0.45;
+  const away = Math.hypot(player.position.x - x, player.position.z - z) || 1;
+  effects.burst(
+    burst,
+    x + ((player.position.x - x) / away) * reach,
+    fishing ? 0.02 : player.position.y + 0.95,
+    z + ((player.position.z - z) / away) * reach,
+    { strength: fishing ? 0.5 : 1 },
+  );
+  audio.play(sound);
+}
+
 // Passive Strength & Hitpoints XP while jogging across the city
 let walkDistAccum = 0;
+let dustAccum = 0;
 player.onWalkDistance((dist) => {
+  dustAccum += dist;
+  if (dustAccum > 1.5) {
+    dustAccum = 0;
+    const { x, y, z } = player.position;
+    if (OFF_ROAD.has(zones.current?.id)) effects.burst('dust', x, y + 0.06, z, { strength: 0.6 });
+  }
   walkDistAccum += dist;
   if (walkDistAccum >= 18) {
     walkDistAccum = 0;
@@ -210,7 +258,9 @@ function placeNameplate() {
 }
 
 const lifecycle = createLifecycle(world.spots);
-const gathering = createGathering({ player, grid: world.grid, skills, inventory, lifecycle, ui, floatAt });
+const gathering = createGathering({
+  player, grid: world.grid, skills, inventory, lifecycle, ui, onXp: grantSkillXp, onStrike: strikeFx,
+});
 const zones = createZones((district) => ui.showBanner(district.name, district.subtitle));
 
 vehicles = createVehicles({
@@ -220,6 +270,7 @@ vehicles = createVehicles({
   skills,
   pedestrians,
   getFocusBonus: () => jobs?.hasBuff?.('steady_wheel'),
+  isBlocked: () => modalOpen(),
   onEnter(car) {
     hud.classList.add('driving');
     gathering.stop();
@@ -227,12 +278,17 @@ vehicles = createVehicles({
     audio.play('engine');
     const touchPlay = window.matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
     log(touchPlay
-      ? `Entered ${car.name}. Pedals to drive, Drift to slide, Get out when you stop.`
+      ? `Entered ${car.name}. Pedals to drive, Drift to slide. Get out brakes to a stop first.`
       : `Entered ${car.name}. WASD or the pedals to drive, Space to drift, E or F to get out.`, 'good');
+  },
+  onStopping() {
+    audio.play('brake');
   },
   onExit(car) {
     hud.classList.remove('driving');
     view.setDriveMode(false);
+    audio.motor(null);
+    audio.play('door');
     log(`Stepped out of ${car.name}.`);
   },
   onSteal({ car, heatDelta, message }) {
@@ -244,8 +300,8 @@ vehicles = createVehicles({
       ui.toast(message, 'warn');
     }
   },
-  onDriveProgress(_dist, driftScore) {
-    grantSkillXp('focus', driftScore > 0.35 ? 18 : 10);
+  onDriveProgress(_dist, drifted) {
+    grantSkillXp('focus', drifted ? 18 : 10);
   },
   onHorn({ isPolice } = {}) {
     audio.play(isPolice ? 'siren' : 'horn');
@@ -255,6 +311,7 @@ vehicles = createVehicles({
   },
 });
 world.scene.add(vehicles.group);
+player.setObstacles(vehicles.blocksWalker);
 
 police = createPolice({
   world,
@@ -306,6 +363,8 @@ jobs = createJobs({
   onRequireMember(reason) {
     openMembers(reason);
   },
+  onWork: (text, progress, skill) => ui.setStatus(text, progress, skill),
+  storeItem: (id, qty) => bank.adjust(id, qty),
 });
 world.scene.add(jobs.group);
 
@@ -337,9 +396,12 @@ const dialog = createDialog(hud, {
     get player() { return appearance.name; },
     openBank: () => openBank(),
     openCity: (tab) => openCity(tab),
+    openExchange: () => openExchange(),
   },
   onOpen: clearScreen,
 });
+const questMarks = createQuestMarks({ quests, npcs });
+world.scene.add(questMarks.object);
 const bankPanel = createBankPanel(hud, { bank, inventory, onOpen: clearScreen });
 exchangePanel = createExchangePanel(hud, {
   market: ui.market,
@@ -408,9 +470,14 @@ function closeOverlays() {
   membersPanel.close();
 }
 
+/** Is a window over the game? Then the walk and drive keys belong to it. */
+function modalOpen() {
+  return bankPanel.isOpen || exchangePanel.isOpen || cityPanel.isOpen || membersPanel.isOpen;
+}
+
 function openBank() {
   closeOverlays();
-  player.follow([]);
+  player.stop();
   bankPanel.open();
 }
 
@@ -445,9 +512,10 @@ const interactions = createInteractions({
   openBank, openExchange, openCity, vehicles, jobs, police, isDriving: vehicles.isDriving,
 });
 
-createInput(renderer.domElement, {
+const input = createInput(renderer.domElement, {
   enabled: () => screens?.state === 'game',
-  allowLookKeys: () => !vehicles.isDriving(),
+  canWalk: () => !vehicles.isDriving() && !modalOpen(),
+  root: hud,
   onRotate: view.rotate,
   onTwist: view.twist,
   onZoom: view.zoom,
@@ -459,7 +527,27 @@ createInput(renderer.domElement, {
     dialog.close();
     interactions.context(x, y, touch);
   },
+  onHover(at) {
+    pointer = at;
+    if (!at) showHover(null);
+  },
 });
+
+// What the mouse is over: a line of text by the pointer and a ring on the ground.
+let pointer = null;
+let hoverWait = 0;
+function showHover(hit) {
+  ui.setHover(hit, pointer);
+  marker.hover(hit?.entity ?? null);
+  renderer.domElement.style.cursor = hit ? 'pointer' : '';
+}
+function updateHover(dt) {
+  if (!pointer) return;
+  hoverWait -= dt;
+  if (hoverWait > 0) return;
+  hoverWait = 0.1;
+  showHover(menu.state.open || modalOpen() ? null : interactions.hover(pointer.x, pointer.y));
+}
 
 const minimap = createMinimap(ui.corner, {
   world,
@@ -580,8 +668,11 @@ function onScreenChange(state, previous) {
     menu.close();
     closeOverlays();
     gathering.stop();
-    player.follow([]);
+    player.stop();
+    input.reset();
+    audio.motor(null);
     marker.hide();
+    showHover(null);
     ui.closePanels();
     ui.hideBanner();
     ui.placeNameplate(null);
@@ -591,8 +682,12 @@ function onScreenChange(state, previous) {
   if (welcomed) return;
   welcomed = true;
   log('Welcome to Scaper! Explore all 8 city districts, level 24 skills & build your empire.', 'good');
-  log('Press E or F near any car (parked, traffic, police, or dealership) to drive, or open City on the dock.');
-  log(touchDevice ? 'Press and hold anything for more options.' : 'Right-click anything for more options.');
+  log(touchDevice
+    ? 'Drag on the left to walk, on the right to look around, or tap where you want to go.'
+    : 'Walk with WASD or the arrow keys, or click where you want to go. Q and R turn the camera.');
+  log(touchDevice
+    ? 'Get in a car when the button appears. Press and hold anything for more options.'
+    : 'Press E near any car to drive. Right-click anything for more options.');
 }
 
 screens = createScreens({
@@ -618,9 +713,41 @@ installTestHook({
   gather, gathering, lifecycle, skills, inventory, bank, menu, interactions, view, minimap,
   npcs, dialog, talk, quests, bankPanel, openBank, exchangePanel, openExchange,
   economy, vehicles, police, jobs, pedestrians, cityPanel, openCity,
-  membership, membersPanel, openMembers,
+  membership, membersPanel, openMembers, input, effects, audio,
   fps, setShowFps, settings, resetSave, hasBloom: () => Boolean(postfx),
 });
+
+/** WASD, the arrows or the thumb stick, turned to face away from the camera. */
+function walkByHand() {
+  const { stick } = input;
+  if (!stick) {
+    if (player.steering) player.steerBy(0, 0);
+    return;
+  }
+  if (!player.steering) {
+    menu.close();
+    gathering.stop();
+    marker.hide();
+  }
+  const { x, z } = stickToWorld(stick, view.yaw);
+  player.steerBy(x, z);
+}
+
+let tyreAccum = 0;
+/** Engine note, dust off the road and smoke from sliding tyres. */
+function driveFx(dt, car) {
+  if (!car) return;
+  const speed = Math.hypot(car.vx, car.vz);
+  audio.motor(Math.min(1, speed / car.spec.maxSpeed));
+  tyreAccum += dt * (car.drifting ? 14 : OFF_ROAD.has(zones.current?.id) && speed > 3 ? 7 : 0);
+  if (tyreAccum < 1) return;
+  tyreAccum = 0;
+  const back = 0.95;
+  const x = car.x - Math.sin(car.heading) * back;
+  const z = car.z - Math.cos(car.heading) * back;
+  effects.burst(car.drifting ? 'smoke' : 'dust', x, car.mesh.position.y + 0.12, z, { spread: 0.4 });
+  if (car.drifting && Math.random() < 0.35) audio.play('skid');
+}
 
 let last = performance.now();
 function frame(now) {
@@ -635,8 +762,13 @@ function frame(now) {
 
   let driveInfo = { driving: false, speedKmh: 0, honkPulse: 0, car: null };
   if (playing) {
+    input.update(dt);
     driveInfo = vehicles.update(dt);
-    if (!driveInfo.driving) player.update(dt);
+    if (driveInfo.driving) driveFx(dt, driveInfo.car);
+    else {
+      walkByHand();
+      player.update(dt);
+    }
     const evadeMult = jobs.hasBuff('ghost_signal') ? 1.35 : 1;
     police.update(dt, player.position, driveInfo.driving, driveInfo.car?.speed ?? 0, evadeMult);
     jobs.update(dt, player.position, driveInfo.driving);
@@ -645,6 +777,7 @@ function frame(now) {
     const near = !driveInfo.driving ? vehicles.getNearest(player.position, 4.8) : null;
     ui.setDriveState({
       driving: driveInfo.driving,
+      stopping: Boolean(driveInfo.stopping),
       nearCar: Boolean(near),
       nearCarName: near?.name ?? '',
       speedKmh: driveInfo.speedKmh,
@@ -668,6 +801,8 @@ function frame(now) {
     honkPulse: driveInfo.honkPulse,
     canWalk: (x, z) => world.grid.walkableAt(x, z),
   });
+  effects.update(dt);
+  questMarks.update(dt, focus);
   lifecycle.update(dt);
   npcs.update(dt, focus, view.camera);
 
@@ -675,6 +810,7 @@ function frame(now) {
     dialog.update();
     if (player.moving) bankPanel.close();
     gathering.update(dt);
+    updateHover(dt);
     marker.update(dt);
     zones.update(player.position);
     view.update(dt);

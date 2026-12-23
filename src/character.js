@@ -16,7 +16,7 @@ const swatches = (list) => list.map(([hex, label]) => ({ hex, label }));
 /** Colour choices, keyed by the appearance field they set. */
 export const SWATCHES = {
   skin: swatches([
-    ['#f3cfb3', 'Fair'], ['#e8b796', 'Light'], ['#d49a74', 'Medium'],
+    ['#f6cbaa', 'Light peach'], ['#e8b796', 'Light'], ['#d49a74', 'Medium'],
     ['#b97a55', 'Tan'], ['#8a5636', 'Brown'], ['#5c3a24', 'Deep'],
   ]),
   hair: swatches([
@@ -33,9 +33,12 @@ export const SWATCHES = {
   ]),
 };
 
+/** Swatches that have been replaced, for characters saved with them. */
+const RENAMED_SKIN = { '#f3cfb3': '#f6cbaa' };
+
 export const DEFAULT_APPEARANCE = Object.freeze({
   gender: 'guy',
-  skin: '#e8b796',
+  skin: '#f6cbaa',
   hair: '#3a261c',
   shirt: '#2c8f86',
   pants: '#4b6a9b',
@@ -65,7 +68,8 @@ function isAppearance(data) {
 /** The saved character, or null if there is none (or it is not valid). */
 export function loadCharacter() {
   const data = read(CHARACTER_KEY);
-  return isAppearance(data) ? { ...data } : null;
+  if (!isAppearance(data)) return null;
+  return { ...data, skin: RENAMED_SKIN[data.skin.toLowerCase()] ?? data.skin };
 }
 
 export function saveCharacter(appearance) {

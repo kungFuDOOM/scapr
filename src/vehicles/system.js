@@ -4,11 +4,15 @@
 import * as THREE from 'three';
 import { VEHICLE_BY_ID } from './catalog.js';
 import { getVehicleSpec, computeEntryEffects, findNearestEnterable, computeExitSpot } from './entry.js';
-import { collisionHalfExtents, stepVehicle } from './physics.js';
+import {
+  MAX_STOP_TIME, bodyOverlap, brakeToStop, clampRollAway, collisionHalfExtents, groundSpeed, insideBody, stepVehicle,
+  STEP_OUT_SPEED,
+} from './physics.js';
 import { resolveCityTraffic } from './avoid.js';
 import { buildCarMesh, PARKED_CARS } from '../world/cars.js';
 import { WORLD, isWater } from '../world/districts.js';
 import { heightAt } from '../world/layout.js';
+import { hasModifier, isTypingTarget } from '../movement.js';
 
 export const DEALERSHIP_DISPLAY_CARS = [
   { id: 'car:dealership-roadster', kind: 'roadster', x: -53.5, z: -37.0, heading: 0.35, color: '#ff6b57', source: 'dealership' },
@@ -33,11 +37,15 @@ const EXTRA_PARKED_SPAWNS = [
   { id: 'car:industrial-coupe', kind: 'coupe', x: -66.2, z: -24, heading: Math.PI, color: '#8f5ea8', source: 'parked' },
 ];
 
+const RELEASE_RANGE = 70; // an abandoned traffic car goes back to work beyond this
+const DRIFT_AWARD = 2.4; // metres of sideways slide that earn a drift bonus
+const STEADY_WHEEL = 1.18; // the Steady Wheel buff on grip and acceleration
+
 const HIDDEN_POS = { x: 0, y: -999, z: 0 };
 
 export function createVehicles({
-  world, player, economy, skills, pedestrians, getFocusBonus,
-  onEnter, onExit, onSteal, onDriveProgress, onHorn, onBump,
+  world, player, economy, skills, pedestrians, getFocusBonus, isBlocked,
+  onEnter, onExit, onStopping, onSteal, onDriveProgress, onHorn, onBump,
 }) {
   const { grid, materials, entities, traffic } = world;
   const group = new THREE.Group();
@@ -47,6 +55,8 @@ export function createVehicles({
   let policeApi = null;
   let bumpCooldown = 0;
   let xpDistance = 0;
+  let driftDistance = 0;
+  let stopping = 0; // seconds spent braking to let the driver out, 0 when not
   let honkPulse = 0;
 
   const keys = { up: false, down: false, left: false, right: false, handbrake: false };
@@ -54,7 +64,6 @@ export function createVehicles({
   let touchSteer = 0;
   let coasting = null;
   let collisionCar = null;
-  const idleInput = { throttle: 0, steer: 0, handbrake: false };
 
   function tileFree(x, z) {
     if (!Number.isFinite(x) || !Number.isFinite(z)) return false;
@@ -90,14 +99,38 @@ export function createVehicles({
     return blocked;
   }
 
+  // Cars standing still are solid. Moving traffic is not: it gives way to us instead.
+  const standing = (car) => car !== active && car !== coasting && !car.aiDriven && car.available !== false;
+
+  function parkedOverlap(x, z, heading) {
+    let depth = 0;
+    const body = { x, z, heading, kind: collisionCar?.spec?.kind };
+    for (let i = 0; i < vehicles.length; i++) {
+      const other = vehicles[i];
+      if (other === collisionCar || !standing(other)) continue;
+      if (Math.abs(other.x - x) > 4 || Math.abs(other.z - z) > 4) continue;
+      depth += bodyOverlap(body, { x: other.x, z: other.z, heading: other.heading, kind: other.spec.kind });
+    }
+    return depth;
+  }
+
+  /** Is this point inside a standing car? Walkers steered by hand go around. */
+  function blocksWalker(x, z) {
+    for (let i = 0; i < vehicles.length; i++) {
+      if (standing(vehicles[i]) && insideBody(vehicles[i], x, z, 0.1)) return true;
+    }
+    return false;
+  }
+
   // True when the body fits, or when the move climbs out of an overlap it already has.
   function carFits(x, z, heading = 0) {
     const kind = collisionCar?.spec?.kind;
-    const next = overlap(x, z, heading, kind);
+    const next = overlap(x, z, heading, kind) + parkedOverlap(x, z, heading);
     if (next === 0) return true;
     if (!collisionCar) return false;
-    const current = overlap(collisionCar.x, collisionCar.z, collisionCar.heading, kind);
-    return next < current || (current > 0 && next === current);
+    const current = overlap(collisionCar.x, collisionCar.z, collisionCar.heading, kind)
+      + parkedOverlap(collisionCar.x, collisionCar.z, collisionCar.heading);
+    return next < current || (current > 0 && Math.abs(next - current) < 1e-6);
   }
 
   function placeCar(car, dt) {
@@ -119,9 +152,9 @@ export function createVehicles({
     car.drifting = false;
   }
 
-  function simulate(car, input, level, dt) {
+  function simulate(car, input, level, dt, spec = car.spec) {
     collisionCar = car;
-    const result = stepVehicle(car, input, car.spec, dt, carFits, level);
+    const result = stepVehicle(car, input, spec, dt, carFits, level);
     collisionCar = null;
     placeCar(car, dt);
     return result;
@@ -322,6 +355,7 @@ export function createVehicles({
         car.speed = car.trafficRef.speed;
         car.aiDriven = true;
         car.available = true;
+        car.occupied = true;
       } else if (car.policeRef && !car.policeRef.hijacked) {
         car.x = car.policeRef.x;
         car.z = car.policeRef.z;
@@ -352,6 +386,7 @@ export function createVehicles({
     fresh.position.copy(oldMesh.position);
     fresh.rotation.copy(oldMesh.rotation);
     group.remove(oldMesh);
+    oldMesh.traverse((node) => node.geometry?.dispose()); // the materials are shared
     group.add(fresh);
     car.mesh = fresh;
     car.color = color;
@@ -405,6 +440,7 @@ export function createVehicles({
     syncAiVehicles();
     if (!car || active === car || car.available === false) return false;
     if (active) exit();
+    stopping = 0;
 
     const ownsModel = Boolean(car.owned || economy.ownsVehicle(car.vehicleId));
     const effects = computeEntryEffects(car, ownsModel);
@@ -463,9 +499,27 @@ export function createVehicles({
       ?? { x: car.x, z: car.z, dirX: Math.cos(car.heading || 0), dirZ: -Math.sin(car.heading || 0) };
   }
 
+  /**
+   * Get out as soon as the car has stopped. At speed it brakes hard first, so
+   * nobody bails out of a rolling car; asking again while it brakes changes nothing.
+   */
+  function requestExit() {
+    if (!active) return false;
+    if (groundSpeed(active) <= STEP_OUT_SPEED) return exit();
+    if (!stopping) {
+      stopping = 1e-6;
+      releaseTouch();
+      onStopping?.(active);
+    }
+    return true;
+  }
+
+  /** Get out this instant. Whatever speed is left is cut to a harmless roll. */
   function exit() {
     if (!active) return false;
     const car = active;
+    stopping = 0;
+    clampRollAway(car);
     car.aiDriven = false;
     car.available = true;
     car.steer = 0;
@@ -492,7 +546,7 @@ export function createVehicles({
   }
 
   function enterNearest() {
-    if (active) return exit();
+    if (active) return requestExit();
     const near = getNearest(player.position, 4.8);
     return near ? enter(near) : false;
   }
@@ -514,14 +568,14 @@ export function createVehicles({
 
   function onKey(e, down) {
     if (document.body.dataset.state !== 'play') return;
-    const tag = e.target?.tagName;
-    if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+    if (down && (isTypingTarget(e.target) || hasModifier(e))) return;
     const k = e.key.toLowerCase();
     const drivingKey = k === 'w' || k === 'a' || k === 's' || k === 'd'
       || k === 'arrowup' || k === 'arrowdown' || k === 'arrowleft' || k === 'arrowright'
       || k === ' ';
     if (active && drivingKey) e.preventDefault();
     if (down && !e.repeat && (k === 'e' || k === 'f')) {
+      if (isBlocked?.()) return;
       enterNearest();
       return;
     }
@@ -548,8 +602,13 @@ export function createVehicles({
     if (bumpCooldown > 0) bumpCooldown = Math.max(0, bumpCooldown - stepDt);
     if (honkPulse > 0) honkPulse = Math.max(0, honkPulse - stepDt);
 
+    releaseAbandoned();
+
     if (coasting && coasting !== active && !coasting.aiDriven) {
-      simulate(coasting, idleInput, 1, stepDt);
+      collisionCar = coasting;
+      brakeToStop(coasting, coasting.spec, stepDt, carFits);
+      collisionCar = null;
+      placeCar(coasting, stepDt);
       if (Math.abs(coasting.speed) < 0.12 && Math.hypot(coasting.vx, coasting.vz) < 0.12) {
         park(coasting);
         coasting = null;
@@ -558,9 +617,26 @@ export function createVehicles({
 
     if (!active) return { driving: false, speedKmh: 0, honkPulse: 0, car: null };
 
-    const focusBonus = getFocusBonus?.() ? 10 : 0;
-    const drivingLevel = skills.level('focus') + focusBonus;
-    const { bumped, distance, driftScore } = simulate(active, driveInput(), drivingLevel, stepDt);
+    if (stopping) {
+      const car = active;
+      stopping += stepDt;
+      collisionCar = car;
+      const halted = brakeToStop(car, car.spec, stepDt, carFits);
+      collisionCar = null;
+      placeCar(car, stepDt);
+      player.snap(car.x, car.z);
+      if (halted || stopping > MAX_STOP_TIME) {
+        exit();
+        return { driving: false, speedKmh: 0, honkPulse: 0, car: null };
+      }
+      return { driving: true, stopping: true, speedKmh: Math.round(groundSpeed(car) * 7.2), honkPulse, car };
+    }
+
+    const { spec } = active;
+    const tuned = getFocusBonus?.()
+      ? { ...spec, grip: spec.grip * STEADY_WHEEL, accel: spec.accel * STEADY_WHEEL }
+      : spec;
+    const { bumped, distance, driftScore } = simulate(active, driveInput(), skills.level('focus'), stepDt, tuned);
     player.snap(active.x, active.z);
 
     if (bumped && bumpCooldown <= 0) {
@@ -568,12 +644,28 @@ export function createVehicles({
       onBump?.(active);
     }
     const speedKmh = Math.round(Math.hypot(active.vx, active.vz) * 7.2);
+    // Both build up over distance, so the rate does not depend on the frame rate.
     xpDistance += distance;
-    if (xpDistance >= 14 || driftScore > 0.35) {
-      onDriveProgress?.(xpDistance, driftScore, speedKmh);
+    driftDistance += driftScore;
+    if (xpDistance >= 14) {
+      onDriveProgress?.(xpDistance, driftDistance >= DRIFT_AWARD);
       xpDistance = 0;
+      driftDistance = 0;
     }
     return { driving: true, speedKmh, honkPulse, car: active };
+  }
+
+  // Traffic and patrol cars the player left behind go back to their rounds once
+  // nobody can see it happen; otherwise a few joyrides would empty the streets.
+  function releaseAbandoned() {
+    for (let i = 0; i < vehicles.length; i++) {
+      const car = vehicles[i];
+      if (car === active || car === coasting) continue;
+      const away = Math.hypot(car.x - player.position.x, car.z - player.position.z) > RELEASE_RANGE;
+      if (!away) continue;
+      if (car.trafficRef?.hijacked) traffic.release(car.trafficRef, player.position);
+      else if (car.policeRef?.hijacked) policeApi?.releaseCruiser(car.policeRef);
+    }
   }
 
   // Cars between the chase camera and the driven car hide it at a stop.
@@ -635,7 +727,9 @@ export function createVehicles({
     update,
     enter,
     exit,
+    requestExit,
     enterNearest,
+    blocksWalker,
     summonOwned,
     repaintOwned,
     setControl,
@@ -643,6 +737,7 @@ export function createVehicles({
     resolveContacts,
     revealDriver,
     isDriving: () => Boolean(active),
+    isStopping: () => stopping > 0,
     getActive: () => active,
     getNearest,
     getVehicles: () => vehicles.filter((c) => c.available && !(c.source === 'police' && c.aiDriven)),

@@ -1,5 +1,4 @@
-// 24-skill Old School RuneScape-structured modern city progression system.
-// Uses the exact OSRS XP formula, level cap 99, XP cap 200,000,000,
+// The 24-skill progression system: an exponential XP curve, level cap 99, XP cap 200,000,000,
 // starting Hitpoints level 10, max total level 2,376, and safe save migration.
 import { read, write } from './storage.js';
 
@@ -7,7 +6,7 @@ const KEY = 'scaper.skills';
 export const MAX_LEVEL = 99;
 export const MAX_XP = 200_000_000;
 
-// Ordered in the classic 3-column × 8-row OSRS skills grid:
+// Ordered for a 3-column by 8-row skills grid:
 // Row 1: Attack | Hitpoints | Mining
 // Row 2: Strength | Parkour* | Smithing
 // Row 3: Defence | Pharmacy* | Fishing
@@ -57,7 +56,7 @@ export const FREE_SKILLS = SKILLS.filter((s) => !s.members);
 export const MEMBER_SKILLS = SKILLS.filter((s) => s.members);
 export const MAX_TOTAL_LEVEL = SKILLS.length * MAX_LEVEL; // 24 * 99 = 2376
 
-// Exact Old School RuneScape XP table:
+// The XP table. Saves depend on it, so it must not change:
 // points(L) = sum_{i=1}^{L-1} floor(i + 300 * 2^(i / 7))
 // xpForLevel(L) = floor(points(L) / 4)
 const XP_TABLE = [0, 0];
@@ -88,7 +87,7 @@ export function levelForXp(xp) {
 
 /**
  * Pure migration from legacy Scaper saves (3-skill or 9-skill formats) into the
- * 24-skill OSRS structure without losing any earned XP.
+ * 24-skill set without losing any earned XP.
  */
 export function migrateSavedSkills(saved) {
   const xp = {};

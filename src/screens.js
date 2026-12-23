@@ -223,7 +223,8 @@ export function createScreens({ parent, hud, settings, getAppearance, onSave, on
     if (e.key === 'Escape') {
       if (state === 'creator') show('home');
       else if (state === 'home') setModal(false);
-    } else if (state === 'home' && modal.hidden && (e.key === 'Enter' || e.key === ' ')) {
+    } else if (state === 'home' && modal.hidden && (e.key === 'Enter' || e.key === ' ')
+      && e.target.tagName !== 'BUTTON') { // a focused button keeps its own meaning
       e.preventDefault();
       startGame();
     }

@@ -44,8 +44,81 @@ export function createAudio(config = true) {
     osc.stop(now + duration + 0.02);
   }
 
+  // The engine note: one oscillator that follows the speed for as long as you drive.
+  let motor = null;
+  function stopMotor() {
+    if (!motor || !ctx) return;
+    const { osc, gain } = motor;
+    motor = null;
+    gain.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.08);
+    osc.stop(ctx.currentTime + 0.5);
+  }
+
+  /** Short filtered noise: the crunch in a chop, a chip of stone, a splash. */
+  let noise = null;
+  function hiss(duration, { gain = 0.05, freq = 1200, q = 0.8, delay = 0 } = {}) {
+    const c = ensure();
+    if (!c) return;
+    if (!noise) {
+      noise = c.createBuffer(1, c.sampleRate * 0.5, c.sampleRate);
+      const data = noise.getChannelData(0);
+      for (let k = 0; k < data.length; k++) data[k] = Math.random() * 2 - 1;
+    }
+    const now = c.currentTime + delay;
+    const source = c.createBufferSource();
+    source.buffer = noise;
+    const filter = c.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = freq;
+    filter.Q.value = q;
+    const g = c.createGain();
+    g.gain.setValueAtTime(gain, now);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+    source.connect(filter).connect(g).connect(c.destination);
+    source.start(now);
+    source.stop(now + duration);
+  }
+
   const api = {
-    setEnabled(next) { enabled = Boolean(next); },
+    /** Call every frame while driving with speed 0 to 1, or null to switch off. */
+    motor(speed) {
+      if (speed === null || !checkEnabled()) return stopMotor();
+      const c = ensure();
+      if (!c || c.state !== 'running') return undefined;
+      if (!motor) {
+        const osc = c.createOscillator();
+        const filter = c.createBiquadFilter();
+        const gain = c.createGain();
+        osc.type = 'sawtooth';
+        filter.type = 'lowpass';
+        filter.frequency.value = 320;
+        gain.gain.value = 0.0001;
+        osc.connect(filter).connect(gain).connect(c.destination);
+        osc.start();
+        motor = { osc, filter, gain };
+      }
+      const now = c.currentTime;
+      motor.osc.frequency.setTargetAtTime(38 + speed * 74, now, 0.09);
+      motor.filter.frequency.setTargetAtTime(220 + speed * 520, now, 0.12);
+      motor.gain.gain.setTargetAtTime(0.012 + speed * 0.016, now, 0.1);
+      return undefined;
+    },
+    chop() {
+      hiss(0.09, { gain: 0.09, freq: 700 });
+      tone(150, 0.08, { type: 'triangle', gain: 0.07, endFreq: 85 });
+    },
+    mine() {
+      hiss(0.05, { gain: 0.05, freq: 3200, q: 2 });
+      tone(1480, 0.09, { type: 'triangle', gain: 0.03, endFreq: 1180 });
+    },
+    splash() { hiss(0.22, { gain: 0.045, freq: 900, q: 0.5 }); },
+    gain() { tone(660, 0.09, { type: 'triangle', gain: 0.045, endFreq: 780 }); },
+    skid() { hiss(0.18, { gain: 0.03, freq: 1700, q: 3 }); },
+    brake() { hiss(0.32, { gain: 0.035, freq: 1300, q: 2.4 }); },
+    setEnabled(next) {
+      enabled = Boolean(next);
+      if (!enabled) stopMotor();
+    },
     isEnabled: () => checkEnabled(),
     tap() { tone(520, 0.06, { type: 'sine', gain: 0.04, endFreq: 680 }); },
     xp() {

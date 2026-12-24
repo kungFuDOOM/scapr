@@ -9,10 +9,20 @@ import {
   MEMBERS_ACTIVITIES,
 } from './data.js';
 import { ITEMS } from '../items.js';
+import { ITEM_PRICES } from '../economy.js';
+import { SKILL_BY_ID } from '../skills.js';
+import { heightAt } from '../world/layout.js';
+
+const MEMBER_WORK = 3.6; // seconds of work at a Members activity
+const PICKS_SPEED = 0.75; // a Bypass Kit in the bag shortens caper and terminal work
+const PLATE_BONUS = 1.2; // an Alloy Plate in the bag improves Defence drills
+const HOT_FOOD = ['tuna_bowl', 'street_taco', 'grilled_fish', 'espresso_cup'];
+const FOOD_MARKUP = 1.35; // over the Mart's price, at a vending stand
+const skillName = (id) => SKILL_BY_ID[id]?.name ?? id;
 
 export function createJobs({
   economy, skills, inventory, police, pedestrians, player, vehicles, audio, membership,
-  onXp, onNotify, onJobChange, onFocusChange, onRequireMember,
+  onXp, onNotify, onJobChange, onFocusChange, onRequireMember, onWork = () => {}, storeItem = (id, n) => inventory.add(id, n),
 }) {
   // ---- 3D golden pulsing waypoint beacon
   const group = new THREE.Group();
@@ -33,6 +43,9 @@ export function createJobs({
   let active = null;
   let beaconClock = 0;
   let activityCooldown = 0;
+  let working = 0; // seconds of on-site work done, 0 while travelling
+  let warned = false; // the "wrong way to do this" hint was given for this stop
+  const hackCooldowns = new Map(); // spell id -> seconds left
   let boostTimer = 0;
 
   // ---- Focus state (Prayer reskin: temporary buffs drained over time)
@@ -104,7 +117,13 @@ export function createJobs({
       onNotify?.(`Need ${spell.charges}× Hack Charge (synthesize in Chemistry or buy at Mart).`, 'warn');
       return { ok: false, reason: 'Not enough Hack Charges' };
     }
+    const wait = hackCooldowns.get(spell.id) ?? 0;
+    if (wait > 0) {
+      onNotify?.(`${spell.name} is cooling off: ${Math.ceil(wait)}s.`, 'warn');
+      return { ok: false, reason: 'Cooling off' };
+    }
     inventory.take('hack_charge', spell.charges);
+    if (spell.cooldown) hackCooldowns.set(spell.id, spell.cooldown);
     onXp?.('hacking', spell.xp);
     audio?.play('hack');
 
@@ -129,13 +148,18 @@ export function createJobs({
   // ---- Combat Drills (light stylized training)
   function runCombatDrill(drillId) {
     const drill = COMBAT_DRILLS.find((d) => d.id === drillId) ?? COMBAT_DRILLS[0];
-    if (activityCooldown > 0) return false;
+    if (activityCooldown > 0) {
+      onNotify?.('Catch your breath for a second first.', 'warn');
+      return false;
+    }
     activityCooldown = 1.6;
-    onXp?.(drill.skill, drill.xp);
+    const plated = drill.skill === 'defence' && inventory.countOf('steel_plate') > 0;
+    const xp = Math.round(drill.xp * (plated ? PLATE_BONUS : 1));
+    onXp?.(drill.skill, xp);
     onXp?.('hitpoints', drill.hpXp);
     boostTimer = Math.max(boostTimer, 18);
     audio?.play('success');
-    onNotify?.(`${drill.name}: +${drill.xp} ${drill.skill} XP & +${drill.hpXp} Hitpoints XP!`, 'good');
+    onNotify?.(`${drill.name}: +${xp} ${skillName(drill.skill)} XP & +${drill.hpXp} Hitpoints XP!${plated ? ' (Alloy Plate bonus)' : ''}`, 'good');
     return true;
   }
 
@@ -143,7 +167,7 @@ export function createJobs({
   function requireMember(label = 'Members content') {
     if (membership?.isMember) return true;
     audio?.play('warn');
-    onNotify?.(`${label} requires Scaper Membership. Connect a Solana wallet to unlock.`, 'warn');
+    onNotify?.(`${label} requires Scaper Membership. See the Members screen.`, 'warn');
     onRequireMember?.(label);
     return false;
   }
@@ -164,6 +188,8 @@ export function createJobs({
       rewardItem: act.rewardItem || null,
       xpMap: { [act.skill]: act.xp },
       heat: act.heat || 0,
+      verb: `${act.name}...`,
+      duration: MEMBER_WORK,
       timer: 0,
       maxTimer: 0,
     });
@@ -174,14 +200,63 @@ export function createJobs({
 
   function setActive(job) {
     active = job;
+    warned = false;
+    stopWork();
     if (job?.target) {
       group.visible = true;
-      group.position.set(job.target.x, 0, job.target.z);
+      placeBeacon();
     } else {
       group.visible = false;
     }
     if (!job || job.kind !== 'vending') pedestrians.setAttractTarget(null);
     onJobChange?.(active);
+  }
+
+  const placeBeacon = () => group.position.set(active.target.x, heightAt(active.target.x, active.target.z), active.target.z);
+
+  function stopWork() {
+    if (!working) return;
+    working = 0;
+    onWork(null);
+  }
+
+  /** On-site work: stand by the beacon until the bar fills. True once it has. */
+  function workAt(dt, near, isDriving) {
+    if (!near) {
+      if (working) onNotify?.('You walked off the job. Head back to the beacon to start over.', 'warn');
+      stopWork();
+      warned = false;
+      return false;
+    }
+    if (isDriving) {
+      if (!warned) onNotify?.('Park up and step out to get to work.', 'warn');
+      warned = true;
+      stopWork();
+      return false;
+    }
+    const picks = (active.kind === 'caper' || active.skill === 'hacking') && inventory.countOf('lockpick_set') > 0;
+    const needed = (active.duration || 3) * (picks ? PICKS_SPEED : 1);
+    working += dt;
+    onWork(active.verb ?? 'Working...', Math.min(1, working / needed), active.skill ?? 'hacking');
+    if (working < needed) return false;
+    stopWork();
+    return true;
+  }
+
+  /** Hot food in the bag goes first at a vending stand, up to one per customer. */
+  function sellHotFood(customers) {
+    let left = customers;
+    let earned = 0;
+    let sold = 0;
+    for (const id of HOT_FOOD) {
+      if (left <= 0) break;
+      const count = inventory.take(id, left);
+      left -= count;
+      sold += count;
+      earned += Math.round(count * ITEM_PRICES[id].sell * FOOD_MARKUP);
+    }
+    if (sold) onNotify?.(`Customers bought ${sold} hot ${sold === 1 ? 'dish' : 'dishes'} from your bag for $${earned}.`, 'good');
+    return earned;
   }
 
   function cancelJob() {
@@ -237,11 +312,14 @@ export function createJobs({
       kind: 'odd',
       id: j.id,
       title: j.title,
-      hint: `Head to ${j.spot.label} — ${j.verb}`,
+      hint: `Head to ${j.spot.label} on foot or by car`,
       stage: 'work',
       target: { x: j.spot.x, z: j.spot.z },
       reward: j.cash,
       xpMap: { [j.skill]: j.xp },
+      skill: j.skill,
+      verb: j.verb,
+      duration: j.duration,
       timer: 0,
       maxTimer: 0,
     });
@@ -288,6 +366,8 @@ export function createJobs({
       reward: c.cash,
       xpMap: c.xp,
       heat: c.stars ?? 1,
+      verb: 'Copying the payload...',
+      duration: c.hackTime,
       timer: 0,
       maxTimer: 0,
     });
@@ -305,7 +385,10 @@ export function createJobs({
     const totalCash = Math.round(active.reward * mult) + bonus;
     const isCaper = active.kind === 'caper';
     economy.addCash(totalCash);
-    if (active.rewardItem) inventory.add(active.rewardItem, 1);
+    if (active.rewardItem && !inventory.add(active.rewardItem, 1)) {
+      storeItem(active.rewardItem, 1);
+      onNotify?.(`Your bag is full, so the ${ITEMS[active.rewardItem].name} went to your bank.`, 'info');
+    }
     if (active.kind === 'member' && active.heat > 0) {
       police.addHeat(active.heat, active.title);
       audio?.play('siren');
@@ -314,7 +397,7 @@ export function createJobs({
     else economy.recordJob();
     const xpEntries = Object.entries(active.xpMap ?? {});
     for (const [skillId, amount] of xpEntries) onXp?.(skillId, amount);
-    const xpSummary = xpEntries.map(([s, a]) => `+${a} ${s}`).join(', ');
+    const xpSummary = xpEntries.map(([s, a]) => `+${a} ${skillName(s)}`).join(', ');
     audio?.play(isCaper ? 'level' : 'cash');
     onNotify?.(`Completed ${active.title}! Earned $${totalCash} (${xpSummary} XP).`, 'good');
     setActive(null);
@@ -323,7 +406,7 @@ export function createJobs({
   function runRecipe(recipe, skillId) {
     if (!recipe) return { ok: false, reason: 'Unknown recipe.' };
     if (skills.level(skillId) < recipe.level) {
-      onNotify?.(`Needs ${skillId} level ${recipe.level}.`, 'warn');
+      onNotify?.(`Needs ${skillName(skillId)} level ${recipe.level}.`, 'warn');
       return { ok: false, reason: `Needs ${skillId} Lv.${recipe.level}` };
     }
     for (const inp of recipe.inputs) {
@@ -344,7 +427,7 @@ export function createJobs({
     onXp?.(skillId, recipe.xp);
     audio?.play('success');
     const outName = ITEMS[recipe.output]?.name ?? recipe.name;
-    onNotify?.(`${outName}${qty > 1 ? ` ×${qty}` : ''} ready! (+${recipe.xp} ${skillId} XP)`, 'good');
+    onNotify?.(`${outName}${qty > 1 ? ` ×${qty}` : ''} ready! (+${recipe.xp} ${skillName(skillId)} XP)`, 'good');
     return { ok: true };
   }
 
@@ -378,7 +461,10 @@ export function createJobs({
   }
 
   function practiceHack() {
-    if (activityCooldown > 0) return;
+    if (activityCooldown > 0) {
+      onNotify?.('The terminal is still rebooting. Give it a second.', 'warn');
+      return;
+    }
     activityCooldown = 2.0;
     onXp?.('hacking', 42);
     if (police.state.stars > 0 && skills.level('hacking') >= 5) {
@@ -424,7 +510,19 @@ export function createJobs({
   }
 
   function update(dt, playerPos, isDriving) {
-    if (activityCooldown > 0) activityCooldown = Math.max(0, activityCooldown - dt);
+    let settled = false; // something the City panel greys out is ready again
+    if (activityCooldown > 0) {
+      activityCooldown = Math.max(0, activityCooldown - dt);
+      settled = activityCooldown === 0;
+    }
+    for (const [id, left] of hackCooldowns) {
+      if (left > dt) hackCooldowns.set(id, left - dt);
+      else {
+        hackCooldowns.delete(id);
+        settled = true;
+      }
+    }
+    if (settled) emitFocus();
     if (boostTimer > 0) boostTimer = Math.max(0, boostTimer - dt);
 
     // Drain Focus points while buffs are active
@@ -465,7 +563,7 @@ export function createJobs({
       if (active.timer <= 0) {
         if (active.kind === 'vending' && active.stage === 'selling') {
           const crowd = pedestrians.countNear(playerPos, 10);
-          completeJob(crowd * 12);
+          completeJob(crowd * 12 + sellHotFood(crowd + 3));
           return;
         }
         const failed = active.title;
@@ -484,30 +582,37 @@ export function createJobs({
         active.stage = 'dropoff';
         active.target = { ...active.dropoff };
         active.hint = `Deliver parcel to ${active.dropoffLabel}`;
-        group.position.set(active.target.x, 0, active.target.z);
+        placeBeacon();
         audio?.play('success');
         onNotify?.(`Parcel picked up! Deliver to ${active.dropoffLabel}.`, 'good');
         onJobChange?.(active);
       } else if (active.stage === 'dropoff' && dist < arriveRadius) {
         completeJob(active.timer > active.maxTimer * 0.4 ? 20 : 0);
       }
-    } else if ((active.kind === 'odd' || active.kind === 'member') && dist < arriveRadius) {
-      completeJob();
+    } else if (active.kind === 'odd' || active.kind === 'member') {
+      if (workAt(dt, dist < arriveRadius, isDriving)) completeJob();
     } else if (active.kind === 'taxi') {
       if (active.stage === 'pickup' && dist < arriveRadius) {
         if (!isDriving) {
-          onNotify?.('Hop in a car to pick up your taxi rider!', 'warn');
+          if (!warned) onNotify?.('Hop in a car to pick up your taxi rider!', 'warn');
+          warned = true;
           return;
         }
         active.stage = 'dropoff';
         active.target = { ...active.dropoff };
         active.hint = `Drop off rider at ${active.dropoffLabel}`;
-        group.position.set(active.target.x, 0, active.target.z);
+        placeBeacon();
         audio?.play('success');
         onNotify?.(`Rider aboard! Drive to ${active.dropoffLabel}.`, 'good');
         onJobChange?.(active);
       } else if (active.stage === 'dropoff' && dist < arriveRadius) {
-        completeJob(active.timer > 25 ? 25 : 0);
+        if (isDriving) completeJob(active.timer > 25 ? 25 : 0);
+        else if (!warned) {
+          warned = true;
+          onNotify?.('Your rider is still waiting in the car.', 'warn');
+        }
+      } else if (dist > arriveRadius + 2) {
+        warned = false;
       }
     } else if (active.kind === 'vending') {
       if (active.stage === 'goto' && dist < arriveRadius) {
@@ -522,11 +627,12 @@ export function createJobs({
         setActive(null);
       }
     } else if (active.kind === 'caper') {
-      if (active.stage === 'infiltrate' && dist < arriveRadius) {
+      if (active.stage === 'infiltrate') {
+        if (!workAt(dt, dist < arriveRadius, isDriving)) return;
         active.stage = 'escape';
         active.target = { ...active.escape };
         active.hint = `Package secured! Deliver to ${active.escapeLabel}.`;
-        group.position.set(active.target.x, 0, active.target.z);
+        placeBeacon();
         police.addHeat(active.heat, active.title);
         audio?.play('siren');
         onNotify?.(`Got the payload — Metro Patrol alerted! Reach ${active.escapeLabel}!`, 'warn');
@@ -543,6 +649,9 @@ export function createJobs({
     getObjectivePos: () => (active?.target ? { ...active.target } : null),
     getFocusState,
     hasBuff: (id) => activeBuffs.has(id),
+    get resting() { return activityCooldown > 0; },
+    hackCooldown: (id) => Math.ceil(hackCooldowns.get(id) ?? 0),
+    get working() { return working > 0; },
     rechargeFocus,
     toggleFocusBuff,
     castHack,

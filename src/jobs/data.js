@@ -86,6 +86,66 @@ export const ODD_JOBS = [
     skill: 'strength',
     xp: 48,
   },
+  {
+    id: 'checkout-hotfix',
+    title: 'Ship a Checkout Hotfix',
+    spot: { x: -12, z: -10, label: 'Tech Lab Help Desk' },
+    verb: 'Fixing a one-character bug...',
+    duration: 4.2,
+    cash: 78,
+    skill: 'hacking',
+    xp: 62,
+  },
+  {
+    id: 'market-notes',
+    title: 'Write Up the Closing Bell',
+    spot: { x: -19.5, z: -38.5, label: 'The Exchange Steps' },
+    verb: 'Making numbers sound intentional...',
+    duration: 3.6,
+    cash: 64,
+    skill: 'focus',
+    xp: 54,
+  },
+  {
+    id: 'skate-clip',
+    title: 'Film a Streetwear Clip',
+    spot: { x: -44, z: -34, label: 'Westside Strip' },
+    verb: 'Take nine. This is the one...',
+    duration: 3.8,
+    cash: 70,
+    skill: 'crafting',
+    xp: 56,
+  },
+  {
+    id: 'loft-viewing',
+    title: 'Stage a Loft Viewing',
+    spot: { x: 74, z: -20, label: 'Maplecrest Loft' },
+    verb: 'Moving the same sofa twice...',
+    duration: 4,
+    cash: 72,
+    skill: 'strength',
+    xp: 58,
+  },
+  {
+    id: 'ridge-readings',
+    title: 'Read the Ridge Instruments',
+    spot: { x: -60, z: -88, label: 'Greyreach Standing Stones' },
+    verb: 'Holding on to the clipboard...',
+    duration: 4.4,
+    cash: 96,
+    skill: 'focus',
+    xp: 74,
+  },
+  {
+    id: 'crane-service',
+    title: 'Grease the Yard Crane',
+    spot: { x: -136, z: 24, label: 'Cinder Yard Crane' },
+    verb: 'Persuading a rusted bearing...',
+    duration: 4.4,
+    cash: 98,
+    skill: 'smithing',
+    xp: 76,
+  },
 ];
 
 export const VENDING_SPOTS = [
@@ -150,9 +210,9 @@ export const FOCUS_BUFFS = [
 
 // ---- Hacking Spells (replaces Magic — consume Chemistry Hack Charges)
 export const HACK_SPELLS = [
-  { id: 'door_bypass', name: 'Door Bypass', level: 1, charges: 1, xp: 54, desc: 'Crack nearby kiosk doors & relays for +$35 and +54 Hacking XP.' },
-  { id: 'camera_loop', name: 'Camera Loop', level: 5, charges: 2, xp: 82, desc: 'Loop street CCTV feeds to drop Wanted Heat by 1★ (clears all at Lv 15+).' },
-  { id: 'emp_surge', name: 'EMP Pulse', level: 10, charges: 3, xp: 118, desc: 'Harmless stylized EMP burst that stalls pursuing cruisers for 6 seconds.' },
+  { id: 'door_bypass', name: 'Door Bypass', level: 1, charges: 1, xp: 54, desc: 'Crack a kiosk relay for +$35 and +54 Hacking XP. Needs 20 seconds to cool off.', cooldown: 20 },
+  { id: 'camera_loop', name: 'Camera Loop', level: 5, charges: 2, xp: 82, desc: 'Loop street CCTV feeds to drop Wanted Heat by 1★ (clears all at Lv 15+).', cooldown: 8 },
+  { id: 'emp_surge', name: 'EMP Pulse', level: 10, charges: 3, xp: 118, desc: 'Harmless stylized EMP burst that stalls pursuing cruisers for 6 seconds.', cooldown: 10 },
 ];
 
 // ---- Free Artisan Recipes: Cooking, Crafting, Smithing, Firemaking, Chemistry

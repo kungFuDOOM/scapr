@@ -10,7 +10,8 @@ const REACH = 2.5; // a node farther than this on arrival has moved away
 const GONE = 'There is nothing left to gather here right now.';
 const FULL = 'Your bag is full.';
 
-export function createGathering({ player, grid, skills, inventory, lifecycle, ui, floatAt }) {
+/** `onXp(skill, xp, spot)` pays out; `onStrike(node, final)` runs as each swing lands. */
+export function createGathering({ player, grid, skills, inventory, lifecycle, ui, onXp, onStrike }) {
   let job = null; // { node, elapsed, swung }
 
   const skillName = (id) => SKILLS.find((s) => s.id === id).name;
@@ -74,20 +75,15 @@ export function createGathering({ player, grid, skills, inventory, lifecycle, ui
   function succeed(node) {
     const { def } = node;
     if (!inventory.add(def.item)) return bagFull();
-    const level = skills.addXp(def.skill, def.xp);
-    const name = skillName(def.skill);
-    floatAt(node, `+${def.xp} ${name} XP`, '', def.skill);
     log(def.message ?? `You get some ${ITEMS[def.item].name.toLowerCase()}.`);
-    if (level) {
-      log(`Level up! ${name} is now level ${level}.`, 'good');
-      floatAt(player.position, `${name} level ${level}!`, 'level', def.skill);
-    }
+    onXp(def.skill, def.xp, node);
+    onStrike?.(node, true);
     if (Math.random() < def.deplete) {
       lifecycle.deplete(node);
       log(def.gone);
       stop();
     }
-    if (!inventory.canAdd(def.item)) bagFull();
+    if (job && !inventory.canAdd(def.item)) bagFull();
   }
 
   function update(dt) {
@@ -101,6 +97,7 @@ export function createGathering({ player, grid, skills, inventory, lifecycle, ui
     if (strikes > job.swung) {
       job.swung = strikes;
       node.shake?.();
+      onStrike?.(node, false);
     }
     ui.setStatus(job.status, Math.min(1, job.elapsed / TICK), def.skill);
     if (job.elapsed < TICK) return;

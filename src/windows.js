@@ -20,12 +20,15 @@ export function createWindow(root, key, title, { onOpen, onClose } = {}) {
   function close() {
     if (shade.hidden) return false;
     shade.hidden = true;
+    if (node.contains(document.activeElement)) document.activeElement.blur();
+    root.classList.toggle('window-open', Boolean(root.querySelector('.window-shade:not([hidden])')));
     onClose?.();
     return true;
   }
   function open() {
     if (!shade.hidden) return;
     shade.hidden = false;
+    root.classList.add('window-open');
     onOpen?.();
   }
 

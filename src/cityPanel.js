@@ -5,6 +5,7 @@ import { button, el } from './dom.js';
 import { createWindow } from './windows.js';
 import { ITEM_PRICES, OUTFITS } from './economy.js';
 import { ITEMS } from './items.js';
+import { SKILL_BY_ID } from './skills.js';
 import { VEHICLE_CATALOG, PAINT_SWATCHES } from './vehicles/catalog.js';
 import {
   DELIVERY_ROUTES, TAXI_FARES, ODD_JOBS, VENDING_SPOTS, CAPERS,
@@ -53,6 +54,8 @@ export function createCityPanel(root, {
     tabButtons.set(id, b);
   }
   const content = el('div', 'city-content', win.body);
+  let shownTab = '';
+  let focusLine = null; // the Focus readout, updated in place while a buff drains it
 
   function renderJobs() {
     const active = jobs.getActive();
@@ -103,7 +106,7 @@ export function createCityPanel(root, {
     VENDING_SPOTS.forEach((v, idx) => {
       const card = el('div', 'city-card', oddGrid);
       el('strong', '', card, `Pop-Up Stand · ${v.label}`);
-      el('small', '', card, 'Attract pedestrians for $58+ & Cooking/Crafting XP.');
+      el('small', '', card, 'Draw a crowd for $58+. Hot food in your bag sells at a premium.');
       const foot = el('div', 'card-foot', card);
       el('span', 'price', foot, '$58+');
       button('action', foot, 'Set Up', () => { jobs.startVending(idx); win.close(); });
@@ -111,7 +114,7 @@ export function createCityPanel(root, {
     for (const j of ODD_JOBS) {
       const card = el('div', 'city-card', oddGrid);
       el('strong', '', card, j.title);
-      el('small', '', card, `${j.spot.label} · +${j.xp} ${j.skill} XP`);
+      el('small', '', card, `${j.spot.label} · +${j.xp} ${SKILL_BY_ID[j.skill].name} XP`);
       const foot = el('div', 'card-foot', card);
       el('span', 'price', foot, `$${j.cash}`);
       button('action', foot, 'Accept', () => { jobs.startOddJob(j.id); win.close(); });
@@ -133,6 +136,8 @@ export function createCityPanel(root, {
     }
   }
 
+  const focusText = (focus) => `Focus Pool: ${focus.points} / ${focus.max} (Focus Lv.${skills.level('focus')})`;
+
   function renderCombatAndHacks() {
     const focus = jobs.getFocusState();
     const focusLv = skills.level('focus');
@@ -141,7 +146,7 @@ export function createCityPanel(root, {
 
     const focusBar = el('div', 'city-banner', content);
     const fInfo = el('div', '', focusBar);
-    el('strong', '', fInfo, `Focus Pool: ${focus.points} / ${focus.max} (Focus Lv.${focusLv})`);
+    focusLine = el('strong', '', fInfo, focusText(focus));
     el('small', '', fInfo, 'Toggle temporary Focus buffs drained over time. Recharge at Coffee House or here.');
     button('action primary', focusBar, 'Recharge Focus', () => { jobs.rechargeFocus(999, 'Focus recharged!'); render(); });
 
@@ -169,8 +174,9 @@ export function createCityPanel(root, {
       el('small', '', card, `${h.desc} (+${h.xp} XP)`);
       const foot = el('div', 'card-foot', card);
       el('span', 'price', foot, `${h.charges} Charge${h.charges > 1 ? 's' : ''} · Lv.${h.level}`);
-      const btn = button('action primary', foot, 'Execute', () => { jobs.castHack(h.id); render(); });
-      btn.disabled = hackLv < h.level || charges < h.charges;
+      const wait = jobs.hackCooldown(h.id);
+      const btn = button('action primary', foot, wait ? 'Cooling off' : 'Execute', () => { jobs.castHack(h.id); render(); });
+      btn.disabled = wait > 0 || hackLv < h.level || charges < h.charges;
     }
 
     el('h3', 'city-sec', content, 'Gym & Range Drills (Attack, Strength, Defence, Marksmanship)');
@@ -180,8 +186,9 @@ export function createCityPanel(root, {
       el('strong', '', card, d.name);
       el('small', '', card, d.desc);
       const foot = el('div', 'card-foot', card);
-      el('span', 'price', foot, `+${d.xp} ${d.skill}`);
-      button('action primary', foot, 'Train', () => { jobs.runCombatDrill(d.id); render(); });
+      el('span', 'price', foot, `+${d.xp} ${SKILL_BY_ID[d.skill].name}`);
+      const btn = button('action primary', foot, jobs.resting ? 'Resting' : 'Train', () => { jobs.runCombatDrill(d.id); render(); });
+      btn.disabled = jobs.resting;
     }
   }
 
@@ -295,7 +302,7 @@ export function createCityPanel(root, {
     const sellGrid = el('div', 'city-grid', content);
     for (const [id, qty] of counts.entries()) {
       const item = ITEMS[id];
-      const unit = ITEM_PRICES[id]?.sell ?? 10;
+      const unit = ITEM_PRICES[id]?.sell ?? 0;
       if (!item || unit <= 0) continue;
       const card = el('div', 'city-card', sellGrid);
       el('strong', '', card, `${item.name} ×${qty}`);
@@ -415,6 +422,12 @@ export function createCityPanel(root, {
     if (!win.isOpen) return;
     cashBadge.textContent = `$${fmt.format(economy.cash)}`;
     for (const [id, b] of tabButtons.entries()) b.setAttribute('aria-pressed', String(id === activeTab));
+    // Rebuilding must not lose the reader's place or the keyboard's.
+    const scroll = shownTab === activeTab ? content.scrollTop : 0;
+    const buttons = [...content.querySelectorAll('button')];
+    const focused = shownTab === activeTab ? buttons.indexOf(document.activeElement) : -1;
+    shownTab = activeTab;
+    focusLine = null;
     content.innerHTML = '';
     if (activeTab === 'jobs') renderJobs();
     else if (activeTab === 'combat') renderCombatAndHacks();
@@ -423,12 +436,38 @@ export function createCityPanel(root, {
     else if (activeTab === 'mart') renderMart();
     else if (activeTab === 'motors') renderMotors();
     else if (activeTab === 'threads') renderThreads();
+    content.scrollTop = scroll;
+    if (focused >= 0) content.querySelectorAll('button')[focused]?.focus({ preventScroll: true });
   }
 
-  economy.onChange(render);
-  inventory.onChange(render);
-  skills.onChange(render);
-  membership?.onChange?.(render);
+  // One purchase changes cash, bag and XP; that is one repaint, not three.
+  let queued = false;
+  function renderSoon() {
+    if (queued || !win.isOpen) return;
+    queued = true;
+    queueMicrotask(() => {
+      queued = false;
+      render();
+    });
+  }
+  economy.onChange(renderSoon);
+  inventory.onChange(renderSoon);
+  skills.onChange(renderSoon);
+  membership?.onChange?.(renderSoon);
+
+  // A draining buff changes the readout every second. Only that line is touched,
+  // so the button under a finger is never swapped out mid-press.
+  let focusKey = '';
+  function refresh() {
+    if (!win.isOpen) return;
+    const focus = jobs.getFocusState();
+    const waits = HACK_SPELLS.map((h) => (jobs.hackCooldown(h.id) > 0 ? 1 : 0)).join('');
+    const key = `${focus.buffs.join()}|${focus.max}|${jobs.resting}|${waits}|${focus.points < 2}`;
+    if (focusLine) focusLine.textContent = focusText(focus);
+    if (key === focusKey) return;
+    focusKey = key;
+    renderSoon();
+  }
 
   function open(tab) {
     if (tab && tabButtons.has(tab)) activeTab = tab;
@@ -439,7 +478,7 @@ export function createCityPanel(root, {
   return {
     open,
     close: win.close,
-    refresh: render,
+    refresh,
     get isOpen() { return win.isOpen; },
     get tab() { return activeTab; },
   };

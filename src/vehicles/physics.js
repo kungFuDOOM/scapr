@@ -4,6 +4,14 @@
 const SUBSTEP = 1 / 60;
 const MAX_FRAME = 0.1;
 const SLICE = 0.22;
+const STOP_BRAKE = 1.7; // how much harder than the pedal an exit stop bites
+
+/** Slow enough to open the door (about 4 km/h). */
+export const STEP_OUT_SPEED = 0.55;
+/** The most a car may still roll once nobody is in it. */
+export const MAX_ROLL_AWAY = 0.6;
+/** An exit stop gives up after this long (wedged or shoved) and lets the driver out. */
+export const MAX_STOP_TIME = 1.4;
 
 export function drivingMultiplier(drivingLevel = 1) {
   const lv = Math.max(1, Math.min(99, Math.floor(drivingLevel)));
@@ -100,7 +108,11 @@ function integrate(state, input, spec, h, canOccupy, boost) {
   const handbrake = Boolean(input.handbrake);
   const absSpeed = Math.abs(state.speed);
 
-  if (handbrake) {
+  if (input.stop) {
+    // The driver is getting out: everything on the brakes, never into reverse.
+    const drag = spec.brake * STOP_BRAKE * h;
+    state.speed = absSpeed <= drag ? 0 : state.speed - Math.sign(state.speed) * drag;
+  } else if (handbrake) {
     const drag = (spec.brake * 0.85 + absSpeed * 0.35) * h;
     state.speed = absSpeed <= drag ? 0 : state.speed - Math.sign(state.speed) * drag;
   } else if (throttle > 0) {
@@ -135,8 +147,8 @@ function integrate(state, input, spec, h, canOccupy, boost) {
   const lateral = state.vx * fz - state.vz * fx;
   const slip = clamp(Math.abs(lateral) / 5.5, 0, 1);
   const grip = spec.grip * (handbrake ? 0.3 : 1 - slip * 0.4);
-  const latKeep = Math.exp(-grip * h);
-  const fwdBlend = 1 - Math.exp(-16 * h);
+  const latKeep = Math.exp(-(input.stop ? Math.max(grip, 14) : grip) * h);
+  const fwdBlend = 1 - Math.exp(-(input.stop ? 26 : 16) * h);
   const newFwd = forward + (state.speed - forward) * fwdBlend;
   const newLat = lateral * latKeep;
   state.vx = newFwd * fx + newLat * fz;
@@ -183,6 +195,64 @@ export function stepVehicle(state, input, spec, dt, canOccupy, drivingLevel = 1)
     distance: Math.hypot(state.x - originX, state.z - originZ),
     driftScore,
   };
+}
+
+export const groundSpeed = (state) => Math.max(Math.abs(state.speed || 0), Math.hypot(state.vx || 0, state.vz || 0));
+
+/**
+ * One frame of braking to a halt so the driver can step out. Returns true once
+ * the car is slow enough, which from top speed takes well under a second.
+ */
+export function brakeToStop(state, spec, dt, canOccupy) {
+  stepVehicle(state, { throttle: 0, steer: 0, handbrake: false, stop: true }, spec, dt, canOccupy);
+  return groundSpeed(state) <= STEP_OUT_SPEED;
+}
+
+/** Cut whatever speed is left down to a harmless roll. */
+export function clampRollAway(state) {
+  const pace = groundSpeed(state);
+  if (pace <= MAX_ROLL_AWAY) return state;
+  const keep = MAX_ROLL_AWAY / pace;
+  state.speed *= keep;
+  state.vx *= keep;
+  state.vz *= keep;
+  state.steer = 0;
+  state.drifting = false;
+  return state;
+}
+
+/**
+ * How deep two car bodies ({x, z, heading, kind}) sit in each other: 0 when
+ * they are clear. Separating-axis test on both cars' axes.
+ */
+export function bodyOverlap(a, b) {
+  const [al, aw] = collisionHalfExtents(a.kind);
+  const [bl, bw] = collisionHalfExtents(b.kind);
+  const dx = b.x - a.x;
+  const dz = b.z - a.z;
+  if (Math.hypot(dx, dz) > Math.hypot(al, aw) + Math.hypot(bl, bw)) return 0;
+  const axes = [a.heading, a.heading + Math.PI / 2, b.heading, b.heading + Math.PI / 2];
+  let depth = Infinity;
+  for (const angle of axes) {
+    const ax = Math.sin(angle);
+    const az = Math.cos(angle);
+    const reach = (heading, l, w) => Math.abs(Math.sin(heading) * ax + Math.cos(heading) * az) * l
+      + Math.abs(Math.cos(heading) * ax - Math.sin(heading) * az) * w;
+    const gap = reach(a.heading, al, aw) + reach(b.heading, bl, bw) - Math.abs(dx * ax + dz * az);
+    if (gap <= 0) return 0;
+    depth = Math.min(depth, gap);
+  }
+  return depth;
+}
+
+/** Is (x, z) inside the car's body, grown by `margin`? */
+export function insideBody(car, x, z, margin = 0) {
+  const [l, w] = collisionHalfExtents(car.kind ?? car.spec?.kind);
+  const dx = x - car.x;
+  const dz = z - car.z;
+  const fx = Math.sin(car.heading || 0);
+  const fz = Math.cos(car.heading || 0);
+  return Math.abs(dx * fx + dz * fz) < l + margin && Math.abs(dx * fz - dz * fx) < w + margin;
 }
 
 const BODY = {

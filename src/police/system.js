@@ -14,6 +14,10 @@ const SPAWN_POINTS = [
   { x: 64, z: -10 },
   { x: -64, z: 6 },
 ];
+const LOST_RANGE = 62; // a cruiser left this far behind is replaced by a closer one
+const SPAWN_REACH = 52; // spawn points farther than this are no use to anybody
+const REPATH = 1.1; // seconds between route checks around buildings
+const RETRY = 2.5; // seconds before trying again where no cruiser can get in
 
 export function createPolice({ world, economy, player, vehicles, onChange, onEvaded, onBusted }) {
   const { grid, materials } = world;
@@ -35,23 +39,49 @@ export function createPolice({ world, economy, player, vehicles, onChange, onEva
       z: sp.z,
       heading: 0,
       speed: 0,
+      route: [],
+      repath: idx * 0.3,
+      retry: 0,
     };
   });
 
+  const driveable = (x, z) => x > WORLD.x0 + 2 && x < WORLD.x1 - 2 && z > WORLD.z0 + 2 && z < WORLD.z1 - 2
+    && !isWater(x, z) && grid.walkableAt(x, z);
+
+  /** Open ground out of sight of the player, for the country with no spawn points. */
+  function openGround(target, turn) {
+    for (let k = 0; k < 16; k++) {
+      const angle = turn + k * 2.4;
+      const x = target.x + Math.sin(angle) * 34;
+      const z = target.z + Math.cos(angle) * 34;
+      if (driveable(x, z) && driveable(x + 1, z) && driveable(x - 1, z) && driveable(x, z + 1)) return { x, z };
+    }
+    return null;
+  }
+
   function spawnCruiserNear(cruiser, target) {
     // Choose a spawn point 22..44 tiles away from the player
-    let best = SPAWN_POINTS[cruiser.idx % SPAWN_POINTS.length];
+    let best = null;
     let bestScore = Infinity;
     for (const sp of SPAWN_POINTS) {
       const d = Math.hypot(sp.x - target.x, sp.z - target.z);
       const score = Math.abs(d - 30);
-      if (score < bestScore) {
+      if (d < SPAWN_REACH && score < bestScore) {
         bestScore = score;
         best = sp;
       }
     }
-    cruiser.x = best.x + (cruiser.idx - 1) * 2.4;
+    best ??= openGround(target, cruiser.idx * 1.9);
+    if (!best) {
+      cruiser.active = cruiser.mesh.visible = false;
+      cruiser.retry = RETRY;
+      return false;
+    }
+    const spread = best.x + (cruiser.idx - 1) * 2.4;
+    cruiser.x = driveable(spread, best.z) ? spread : best.x;
     cruiser.z = best.z;
+    cruiser.route = [];
+    cruiser.repath = 0;
     cruiser.heading = Math.atan2(target.x - cruiser.x, target.z - cruiser.z);
     cruiser.speed = 4.5;
     cruiser.active = true;
@@ -59,6 +89,19 @@ export function createPolice({ world, economy, player, vehicles, onChange, onEva
     cruiser.mesh.visible = true;
     cruiser.mesh.position.set(cruiser.x, heightAt(cruiser.x, cruiser.z), cruiser.z);
     cruiser.mesh.rotation.y = cruiser.heading;
+    return true;
+  }
+
+  /** Where to steer: straight at the player, or along the streets to them. */
+  function nextWaypoint(c, target, dt) {
+    c.repath -= dt;
+    if (c.repath <= 0) {
+      c.repath = REPATH;
+      const clear = !grid.lineClear || grid.lineClear(c, target);
+      c.route = clear ? [] : grid.findPath(c, target).path;
+    }
+    while (c.route.length && Math.hypot(c.route[0].x - c.x, c.route[0].z - c.z) < 1.8) c.route.shift();
+    return c.route[0] ?? target;
   }
 
   function hideCruisers() {
@@ -75,6 +118,15 @@ export function createPolice({ world, economy, player, vehicles, onChange, onEva
     cruiser.active = false;
     cruiser.speed = 0;
     cruiser.mesh.visible = true;
+    return true;
+  }
+
+  /** An abandoned cruiser rejoins the force. */
+  function releaseCruiser(cruiser) {
+    if (!cruiser?.hijacked) return false;
+    cruiser.hijacked = false;
+    cruiser.active = false;
+    cruiser.mesh.visible = false;
     return true;
   }
 
@@ -139,7 +191,10 @@ export function createPolice({ world, economy, player, vehicles, onChange, onEva
         continue;
       }
       activeAssigned += 1;
-      if (!c.active) spawnCruiserNear(c, playerPos);
+      if (!c.active) {
+        c.retry -= dt;
+        if (c.retry > 0 || !spawnCruiserNear(c, playerPos)) continue;
+      }
 
       const dx = playerPos.x - c.x;
       const dz = playerPos.z - c.z;
@@ -151,7 +206,7 @@ export function createPolice({ world, economy, player, vehicles, onChange, onEva
       }
 
       // Respawn cruiser closer if player sped way across the map while seen
-      if (dist > 62) {
+      if (dist > LOST_RANGE) {
         spawnCruiserNear(c, playerPos);
         continue;
       }
@@ -164,6 +219,11 @@ export function createPolice({ world, economy, player, vehicles, onChange, onEva
       let aimX = dx;
       let aimZ = dz;
       const hold = isDriving ? 5.2 : 3.6;
+      if (dist > 9) {
+        const next = nextWaypoint(c, playerPos, dt);
+        aimX = next.x - c.x;
+        aimZ = next.z - c.z;
+      }
       if (isDriving && dist < 9) {
         const flank = (i % 2 === 0 ? 1 : -1) * (dist < hold ? 3.6 : 1.8);
         const inv = 1 / (dist || 1);
@@ -180,8 +240,7 @@ export function createPolice({ world, economy, player, vehicles, onChange, onEva
 
       const nx = c.x + Math.sin(c.heading) * c.speed * dt;
       const nz = c.z + Math.cos(c.heading) * c.speed * dt;
-      const inBounds = nx > WORLD.x0 + 2 && nx < WORLD.x1 - 2 && nz > WORLD.z0 + 2 && nz < WORLD.z1 - 2;
-      if (inBounds && !isWater(nx, nz) && grid.walkableAt(nx, nz)) {
+      if (driveable(nx, nz)) {
         c.x = nx;
         c.z = nz;
       } else {
@@ -221,6 +280,7 @@ export function createPolice({ world, economy, player, vehicles, onChange, onEva
     fineForStars: () => fineForStars(state.stars),
     update,
     takeOverCruiser,
+    releaseCruiser,
     getAllCruisers: () => cruisers,
     getCruisers: () => cruisers.filter((c) => c.active && !c.hijacked),
   };

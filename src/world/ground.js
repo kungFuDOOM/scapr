@@ -94,9 +94,9 @@ function heightGrid(bounds, uvRect, kind) {
       if (kind === 'greyreach') {
         const rock = Math.min(1, Math.max(0, (slope - 1.7) / 0.8));
         const grass = 1 - rock;
-        colors[k * 3] = shade * (0.8 * grass + 0.5 * rock);
-        colors[k * 3 + 1] = shade * (0.92 * grass + 0.48 * rock);
-        colors[k * 3 + 2] = shade * (0.64 * grass + 0.44 * rock);
+        colors[k * 3] = shade * (0.9 * grass + 0.56 * rock);
+        colors[k * 3 + 1] = shade * (0.92 * grass + 0.54 * rock);
+        colors[k * 3 + 2] = shade * (0.72 * grass + 0.49 * rock);
       } else {
         colors[k * 3] = colors[k * 3 + 1] = colors[k * 3 + 2] = shade;
       }

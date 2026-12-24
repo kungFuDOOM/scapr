@@ -225,6 +225,7 @@ export const PARKED_CARS = [
 ];
 
 const RANGE = 88;
+const RELEASE_CLEARANCE = 60;
 const U_TURN = NS_ROAD.end - 0.8;
 
 export function createTraffic(materials) {
@@ -244,6 +245,8 @@ export function createTraffic(materials) {
   ];
   const b = createBatch();
   for (const car of cars) {
+    car.start = { pos: car.min, dir: 1, lane: car.dir > 0 ? car.lane : car.lane - 1.7 };
+    if (car.axis === 'x') car.start = { pos: -car.dir * RANGE, dir: car.dir, lane: car.lane };
     const [length, width] = SIZES[car.kind];
     car.half = length / 2;
     carModel(b, car.color, car.kind, rngFor('traffic', car.kind, car.pos), car.livery);
@@ -278,6 +281,19 @@ export function createTraffic(materials) {
     car.speed = 0;
     crossing.delete(car);
     car.model.visible = true;
+  }
+
+  /** Put a hijacked car back at the start of its route. False if that is in view. */
+  function release(car, player) {
+    if (!car?.hijacked) return false;
+    const { pos, dir, lane } = car.start;
+    const x = car.axis === 'x' ? pos : lane;
+    const z = car.axis === 'x' ? lane : pos;
+    if (Math.hypot(x - player.x, z - player.z) < RELEASE_CLEARANCE) return false;
+    Object.assign(car, { hijacked: false, turn: null, pos, dir, lane, x, z, speed: car.cruise });
+    car.model.rotation.y = car.heading = car.axis === 'x' ? car.dir * HALF_PI : 0;
+    car.model.position.set(x, ROAD_Y, z);
+    return true;
   }
 
   function turnRound(car, dt) {
@@ -354,5 +370,5 @@ export function createTraffic(materials) {
   }
   update(0, { x: 0, z: 99 });
 
-  return { group, update, cars, hijack };
+  return { group, update, cars, hijack, release };
 }

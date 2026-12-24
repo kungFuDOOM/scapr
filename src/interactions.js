@@ -85,6 +85,15 @@ export function createInteractions({
     else if (hit.point && !isDriving?.()) walkTo(hit.point);
   }
 
+  /** The entity a click at (x, y) would act on, and the words for it. */
+  function hover(x, y) {
+    const hit = world.pick(toNdc(x, y), camera);
+    const entity = hit?.primary;
+    if (!entity) return null;
+    const action = entity.actions.find((a) => a.id === entity.defaultAction);
+    return action ? { entity, verb: action.verb, name: entity.name, tone: entity.kind } : null;
+  }
+
   function optionsFor({ entities: stack, point }) {
     const named = (entity) => ({ target: entity.name, tone: entity.kind, entityId: entity.id });
     const actions = stack.flatMap((entity) => [...entity.actions]
@@ -132,5 +141,5 @@ export function createInteractions({
     return true;
   }
 
-  return { tap, context, contextFor, examine };
+  return { tap, hover, context, contextFor, examine };
 }

@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { createBatch, rngFor } from './batch.js';
 import { CHOPPABLE, choppableTree } from './flora.js';
 import { FISHING_LOCATIONS, FISHING_SPOTS, TREE_SPOTS, ROCK_SPOTS } from './districts.js';
+import { heightAt } from './layout.js';
 import { NODE_TYPES } from '../gather/nodes.js';
 
 function trunk(b, radius, height, hex) {
@@ -219,7 +220,7 @@ export function createSpots(grid, materials, culler) {
   for (const s of solids) {
     const rng = rngFor('spot', s.id);
     const size = rng.range(0.92, 1.08);
-    dummy.position.set(s.x, 0, s.z);
+    dummy.position.set(s.x, heightAt(s.x, s.z), s.z); // the biomes are not flat
     dummy.rotation.set(0, rng() * Math.PI * 2, 0);
     dummy.scale.set(size, size * rng.range(0.94, 1.08), size);
     dummy.updateMatrix();
@@ -271,10 +272,12 @@ export function createSpots(grid, materials, culler) {
     const def = NODE_TYPES[data.type];
     const { placed, full, fullIndex, empty, emptyIndex } = parts.get(data.id);
     const [w, h] = model.hit;
+    const level = heightAt(data.x, data.z);
     let depleted = false;
     let wobbling = 0;
     const spot = {
       ...data,
+      y: level,
       def,
       name: def.name,
       timer: 0,
@@ -287,7 +290,7 @@ export function createSpots(grid, materials, culler) {
         setAt(empty, emptyIndex, value ? placed : HIDDEN);
         const height = value ? 0.8 : h;
         spot.hit.scale.y = height;
-        spot.hit.position.y = height / 2;
+        spot.hit.position.y = level + height / 2;
         spot.hit.updateMatrixWorld(true);
       },
       shake() {
@@ -304,12 +307,17 @@ export function createSpots(grid, materials, culler) {
         return wobbling > 0;
       },
     };
-    spot.hit = hitBox(spot, w, h, h / 2);
+    spot.hit = hitBox(spot, w, h, level + h / 2);
     spot.setDepleted(false);
     list.push(spot);
     hits.push(spot.hit);
     grid.blockTile(data.x, data.z);
-    ground.decal(model.shade, model.shade, data.x, 0.016, data.z, 0x0f1420, 'ao:round');
+    // Tip the contact shadow to lie along the slope.
+    const reach = model.shade / 2;
+    const slope = (dx, dz) => (heightAt(data.x + dx, data.z + dz) - heightAt(data.x - dx, data.z - dz)) / (reach * 2);
+    ground.decal(model.shade, model.shade, data.x, level + (level ? 0.05 : 0.016), data.z, 0x0f1420, 'ao:round', {
+      rx: -Math.atan(slope(0, reach)), rz: Math.atan(slope(reach, 0)),
+    });
   }
 
   const fishing = FISHING_SPOTS.map((data) => {

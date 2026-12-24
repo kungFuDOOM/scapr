@@ -1,4 +1,5 @@
-// Every quest, as data. `locked` entries are placeholders for later.
+// Every quest, as data. Each one asks for `need.qty` of an item and pays a skill
+// reward and cash; what the giver says about it is in dialog/trees.js.
 export const QUESTS = [
   {
     id: 'timber',
@@ -12,8 +13,106 @@ export const QUESTS = [
       done: 'The noticeboard stands again. Ranger Oakes is delighted.',
     },
     need: { item: 'logs', qty: 5 },
-    reward: { skill: 'woodcutting', xp: 150, coins: 250 },
+    reward: { skill: 'woodcutting', xp: 150, cash: 250 },
   },
-  { id: 'oat-carton', name: 'The Last Oat Carton', locked: true, summary: 'Something has gone missing behind a certain coffee counter.' },
-  { id: 'pier-three', name: 'Lost Property, Pier Three', locked: true, summary: 'A crate on the quay is ticking. Probably a clock. Probably.' },
+  {
+    id: 'oat-carton',
+    name: 'The Last Oat Carton',
+    giver: 'npc:barista',
+    summary: 'The last oat carton has gone missing from behind the coffee counter. The prime suspect has feathers.',
+    objectives: {
+      new: 'Talk to Maya outside the Coffee House, Downtown.',
+      active: 'Catch 4 Minnows in the shallows off Harbor Row. The gull takes bribes.',
+      ready: 'You have the ransom. Bring the Minnows to Maya, Downtown.',
+      done: 'The carton came home with one beak mark. Maya calls it "artisanal".',
+    },
+    need: { item: 'minnows', qty: 4 },
+    reward: { skill: 'cooking', xp: 180, cash: 220 },
+  },
+  {
+    id: 'pier-three',
+    name: 'Lost Property, Pier Three',
+    giver: 'npc:dockhand',
+    summary: 'A crate on the quay is ticking. Probably a clock. Probably.',
+    objectives: {
+      new: 'Talk to Dockhand Dre on Harbor Row.',
+      active: 'Smelt 2 Copper Bars (City, Artisan) from Copper Ore to brace the crate.',
+      ready: 'You have the bars. Take them to Dockhand Dre on Harbor Row.',
+      done: 'It was a clock. It is now four minutes fast and nobody will touch it.',
+    },
+    need: { item: 'copper_bar', qty: 2 },
+    reward: { skill: 'smithing', xp: 220, cash: 280 },
+  },
+  {
+    id: 'cairns',
+    name: 'Cairns on the Ridge',
+    giver: 'npc:surveyor',
+    summary: 'The wind took three of the marker cairns on Greyreach, and the ridge path with them.',
+    objectives: {
+      new: 'Talk to Nell the Surveyor in Greyreach.',
+      active: 'Mine 8 Grey Stone from the outcrops along the ridge.',
+      ready: 'You have enough stone. Bring it to Nell in Greyreach.',
+      done: 'The cairns stand again. Nell has numbered them, then the numbers.',
+    },
+    need: { item: 'grey_stone', qty: 8 },
+    reward: { skill: 'mining', xp: 260, cash: 260 },
+  },
+  {
+    id: 'patchwork',
+    name: 'Patchwork Roof',
+    giver: 'npc:yardmaster',
+    summary: 'The long shed in Cinder Yard has more holes than roof. Soot wants it fixed before the pigeons unionise.',
+    objectives: {
+      new: 'Talk to Soot in Cinder Yard.',
+      active: 'Mine 6 Copper Ore for flashing. There are seams between the sidings.',
+      ready: 'You have the ore. Bring it to Soot in Cinder Yard.',
+      done: 'The roof holds. It now leaks only on principle.',
+    },
+    need: { item: 'copper_ore', qty: 6 },
+    reward: { skill: 'smithing', xp: 280, cash: 320 },
+  },
+  {
+    id: 'planks',
+    name: 'Mostly a Bridge',
+    giver: 'npc:reeds',
+    summary: 'Two boards of the Reedwash plank bridge have gone downstream to seek their fortune.',
+    objectives: {
+      new: 'Talk to Willa in Reedwash, south of the river.',
+      active: 'Chop 3 Oak Logs (Woodcutting level 5). Oaks grow along the banks.',
+      ready: 'You have the oak. Bring it to Willa in Reedwash.',
+      done: 'The bridge is once again entirely a bridge.',
+    },
+    need: { item: 'oak_logs', qty: 3 },
+    reward: { skill: 'woodcutting', xp: 300, cash: 300 },
+  },
+  {
+    id: 'tide-supper',
+    name: 'Supper at Low Tide',
+    giver: 'npc:comber',
+    summary: 'Ivo has a driftwood table, a view and nothing to put on it.',
+    objectives: {
+      new: 'Talk to Ivo on the Saltreach coast.',
+      active: 'Net 4 Mackerel (Fishing level 10) off the coast or the harbor.',
+      ready: 'You have the Mackerel. Take them to Ivo on Saltreach.',
+      done: 'Supper was served. The gulls sent a strongly worded letter.',
+    },
+    need: { item: 'mackerel', qty: 4 },
+    reward: { skill: 'fishing', xp: 420, cash: 380 },
+  },
+  {
+    id: 'pine-tar',
+    name: 'Knots and Pine Tar',
+    giver: 'npc:forester',
+    summary: 'The rope bridge into Ashwood needs fresh tar, and tar comes out of pines.',
+    objectives: {
+      new: 'Talk to Moss in Ashwood.',
+      active: 'Fell 3 Pine Logs (Woodcutting level 15) among the tall timber.',
+      ready: 'You have the pine. Bring it to Moss in Ashwood.',
+      done: 'The ropes are tarred. So, regrettably, is Moss.',
+    },
+    need: { item: 'pine_logs', qty: 3 },
+    reward: { skill: 'firemaking', xp: 520, cash: 440 },
+  },
 ];
+
+export const questsBy = (npcId) => QUESTS.filter((q) => q.giver === npcId && !q.locked);

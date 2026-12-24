@@ -120,7 +120,7 @@ export function registerNodes(entities, nodes) {
       get actions() { return node.depleted ? [] : actions; },
       get position() {
         const low = node.depleted && def.group !== 'fishing'; // stump or rubble
-        return { x: node.x, y: low ? 0.3 : SPOT_AIM[type], z: node.z };
+        return { x: node.x, y: (node.y ?? 0) + (low ? 0.3 : SPOT_AIM[type]), z: node.z };
       },
     });
   }

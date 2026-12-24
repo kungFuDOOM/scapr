@@ -293,7 +293,7 @@ export const ICONS = {
   car: line('<path d="M5 14l2-5h10l2 5v4H5Z"/><circle cx="8" cy="18" r="1.5"/><circle cx="16" cy="18" r="1.5"/>'),
   star: svg('<path d="m16 4 3.6 7.4 8.2 1.2-5.9 5.8 1.4 8.2L16 22.8 8.7 26.6l1.4-8.2-5.9-5.8 8.2-1.2Z" fill="currentColor"/>'),
   brand: svg(
-    '<rect width="32" height="32" rx="9" fill="#1d2547"/><circle cx="16" cy="21" r="8" fill="#ff9a78"/>'
-    + '<path d="M5 27V15h6v12Zm8 0V8h6v19Zm8 0V13h6v14Z" fill="#5fd9cc"/><path d="M15 11h2m-2 4h2m-2 4h2M7 18h2m14-2h2" stroke="#1d2547" stroke-width="1.600"/>',
+    '<rect width="32" height="32" rx="6" fill="#3a2d1f"/><circle cx="16" cy="21" r="8" fill="#c9793f"/>'
+    + '<path d="M5 27V15h6v12Zm8 0V8h6v19Zm8 0V13h6v14Z" fill="#e3cd9c"/><path d="M15 11h2m-2 4h2m-2 4h2M7 18h2m14-2h2" stroke="#3a2d1f" stroke-width="1.600"/>',
   ),
 };

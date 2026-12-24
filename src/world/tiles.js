@@ -9,7 +9,7 @@ export const TILE_PX = 32;
 export const TILE_WORLD = 2; // one tile spans this many world units: 16 px each
 
 /** Layer order of the texture array. 'flat' must stay first. */
-export const TILE_NAMES = ['flat', 'brick', 'concrete', 'stone', 'corrugated', 'planks', 'tar', 'asphalt', 'paving', 'cobble', 'plaster', 'turf', 'dirt', 'gravel'];
+export const TILE_NAMES = ['flat', 'brick', 'concrete', 'stone', 'corrugated', 'planks', 'tar', 'asphalt', 'paving', 'cobble', 'plaster', 'turf', 'dirt', 'gravel', 'rock', 'rusted', 'hazard'];
 export const TILE_LAYER = Object.fromEntries(TILE_NAMES.map((n, k) => [n, k]));
 
 function rand(seed) {
@@ -181,8 +181,61 @@ function paint(name) {
       fill(x, y, 2, 2, 0.72 + rng() * 0.62);
       fill(x, y + 2, 2, 1, 0.66);
     }
+  } else if (name === 'rock') {
+    // weathered bedding: wavering bands, pits and a few splits
+    for (let y = 0; y < N; y++) {
+      const band = 0.94 + 0.12 * Math.sin((y / N) * Math.PI * 6) + (y % 11 === 0 ? -0.16 : 0);
+      for (let x = 0; x < N; x++) set(x, y + Math.round(Math.sin((x / N) * Math.PI * 4) * 1.4), band);
+    }
+    grain(0.24);
+    blotches(20, 3, 0.8, 1.16);
+    crack(26, 0.66);
+    crack(18, 0.72);
+  } else if (name === 'rusted') {
+    for (let x = 0; x < N; x++) fill(x, 0, 1, N, [1.2, 1.06, 0.88, 0.72][x % 4]);
+    grain(0.12);
+    fill(0, 15, N, 1, 0.6);
+    blotches(12, 4, 0.72, 0.94);
+  } else if (name === 'hazard') {
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) set(x, y, (x + y) % 16 < 8 ? 1.05 : 0.16);
+    grain(0.2);
+    blotches(10, 3, 0.6, 0.9);
   }
   return data;
+}
+
+/**
+ * Colour some tiles carry on top of their shading: [r, g, b] multipliers per
+ * texel, or null. Rust runs down from the sheet laps, lichen sits on the stone.
+ */
+function tint(name) {
+  const N = TILE_PX;
+  if (name !== 'rusted' && name !== 'rock') return null;
+  const out = new Float32Array(N * N * 3).fill(1);
+  const rng = rand(77 + TILE_LAYER[name] * 19);
+  const stain = (x, y, [r, g, b]) => {
+    const k = ((((y % N) + N) % N) * N + (((x % N) + N) % N)) * 3;
+    out[k] = r;
+    out[k + 1] = g;
+    out[k + 2] = b;
+  };
+  if (name === 'rusted') {
+    for (let n = 0; n < 17; n++) {
+      const x = Math.floor(rng() * N);
+      const top = rng() < 0.6 ? 15 : 31;
+      const run = 4 + Math.floor(rng() * 12);
+      const wide = 1 + Math.floor(rng() * 3);
+      for (let y = 0; y < run; y++) for (let i = 0; i < wide; i++) if (rng() < 1.1 - y / run) stain(x + i, top - y, [1.12, 0.7, 0.48]);
+    }
+  } else {
+    for (let n = 0; n < 9; n++) {
+      const cx = Math.floor(rng() * N);
+      const cy = Math.floor(rng() * N);
+      const hue = rng() < 0.55 ? [0.92, 1.02, 0.74] : [1.12, 1.02, 0.7];
+      for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) if (x * x + y * y < 6 && rng() < 0.62) stain(cx + x, cy + y, hue);
+    }
+  }
+  return out;
 }
 
 const cache = new Map();
@@ -200,8 +253,9 @@ export function groundTile(name, hex) {
   const g = c.getContext('2d');
   const image = g.createImageData(TILE_PX, TILE_PX);
   const base = [1, 3, 5].map((k) => parseInt(hex.slice(k, k + 2), 16));
+  const hue = tint(name);
   field(name).forEach((m, k) => {
-    for (let n = 0; n < 3; n++) image.data[k * 4 + n] = byte(base[n] * m);
+    for (let n = 0; n < 3; n++) image.data[k * 4 + n] = byte(base[n] * m * (hue ? hue[k * 3 + n] : 1));
     image.data[k * 4 + 3] = 255;
   });
   g.putImageData(image, 0, 0);
@@ -212,9 +266,10 @@ export function groundTile(name, hex) {
 export function createTileArray() {
   const data = new Uint8Array(TILE_PX * TILE_PX * 4 * TILE_NAMES.length);
   TILE_NAMES.forEach((name, layer) => {
+    const hue = tint(name);
     field(name).forEach((m, k) => {
       const at = (layer * TILE_PX * TILE_PX + k) * 4;
-      data[at] = data[at + 1] = data[at + 2] = byte(m * 128);
+      for (let n = 0; n < 3; n++) data[at + n] = byte(m * 128 * (hue ? hue[k * 3 + n] : 1));
       data[at + 3] = 255;
     });
   });

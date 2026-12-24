@@ -58,16 +58,25 @@ export function createUI(root, {
   });
   const heatBar = el('div', 'bar heat-bar', heatBox);
   const heatFill = el('i', '', heatBar);
+  let heatKey = '';
 
+  /** Runs every frame while wanted, so nothing is touched unless it changed. */
   function setHeat(state) {
     const stars = state?.stars ?? 0;
+    const busting = stars > 0 && state.bustProgress > 0.02;
+    const evading = stars > 0 && !busting && !state.seen && state.evadeDuration > 0;
+    const part = busting ? state.bustProgress : evading ? 1 - state.evadeTimer / state.evadeDuration : 0;
+    const percent = Math.round(Math.max(0, Math.min(1, part)) * 100);
+    const key = `${stars}:${busting}:${evading}:${percent}`;
+    if (key === heatKey) return;
+    heatKey = key;
     heatBox.hidden = stars <= 0;
     if (stars <= 0) return;
     starNodes.forEach((n, i) => n.classList.toggle('lit', i < stars));
-    const evading = !state.seen && state.evadeDuration > 0;
     heatBox.classList.toggle('evading', evading);
-    const pct = evading ? Math.max(0, Math.min(1, 1 - state.evadeTimer / state.evadeDuration)) : 0;
-    heatFill.style.width = `${Math.round(pct * 100)}%`;
+    heatBox.classList.toggle('busting', busting);
+    heatBox.title = busting ? 'Boxed in: get moving!' : evading ? 'Out of sight: losing them' : 'Metro Patrol can see you';
+    heatFill.style.width = `${percent}%`;
   }
 
   // Active job objective card below topbar
@@ -213,11 +222,11 @@ export function createUI(root, {
 
   const touchUi = window.matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
   let lastDriveState = '';
-  function setDriveState({ driving, nearCar, nearCarName = '', speedKmh = 0 }) {
+  function setDriveState({ driving, stopping = false, nearCar, nearCarName = '', speedKmh = 0 }) {
     const showHud = Boolean(driving || nearCar);
     const compactLabel = query.matches;
     const shortName = nearCarName && nearCarName.length > 16 ? `${nearCarName.slice(0, 15)}…` : nearCarName;
-    const label = touchUi
+    const label = stopping ? 'Stopping…' : touchUi
       ? (driving ? 'Get out' : shortName && !compactLabel ? `Get in · ${shortName}` : 'Get in')
       : driving
         ? (compactLabel ? 'Get out' : 'Get out (E)')
@@ -265,6 +274,23 @@ export function createUI(root, {
   }
   const hideBanner = () => banner.classList.remove('show');
 
+  // ---- what the mouse is over
+  const hoverTip = el('div', 'hover-tip', root);
+  hoverTip.setAttribute('aria-hidden', 'true');
+  hoverTip.hidden = true;
+  const hoverVerb = el('span', '', hoverTip);
+  const hoverName = el('b', '', hoverTip);
+  function setHover(hit, at) {
+    hoverTip.hidden = !hit || !at;
+    if (hoverTip.hidden) return;
+    if (hoverVerb.textContent !== hit.verb) hoverVerb.textContent = hit.verb;
+    if (hoverName.textContent !== hit.name) hoverName.textContent = hit.name;
+    hoverName.className = `tone-${hit.tone}`;
+    const x = Math.min(at.x + 16, root.clientWidth - hoverTip.offsetWidth - 8);
+    const y = Math.min(at.y + 18, root.clientHeight - hoverTip.offsetHeight - 8);
+    hoverTip.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+  }
+
   const floats = el('div', 'floats', root);
   const area = el('div', 'panels', root);
   const logSlot = el('div', 'slot-left', area);
@@ -285,7 +311,7 @@ export function createUI(root, {
     return { node, extra, body: el('div', 'panel-body', node) };
   }
 
-  // ---- classic 3-column × 8-row OSRS-style Skills panel (24 skills: 15 free + 9 members)
+  // ---- the 3-column by 8-row Skills panel (24 skills: 15 free + 9 members)
   const skillsPanel = panel('skills', 'Skills', sideSlot);
   const skillsGrid = el('div', 'skills-grid', skillsPanel.body);
   skillsGrid.dataset.testid = 'skills-grid';
@@ -655,7 +681,7 @@ export function createUI(root, {
     topbar: top, corner, market, questList, settingsPanel: settings,
     onPanelClose: (key, fn) => closers.set(key, fn),
     toast: showToast, notice, setStatus, floatText, setPlayerName, placeNameplate,
-    setHeat, setJob, setDriveState, setCityOpen, refreshSkills,
+    setHover, setHeat, setJob, setDriveState, setCityOpen, refreshSkills,
     showBanner, hideBanner, openPanel, closePanels: closeAll,
   };
 }
